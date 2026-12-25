@@ -15,8 +15,9 @@ public final class GameSession {
     public static final int MAX_BRICKS = 64;
     public static final int MAX_PARTICLES = 256;
     public static final int SCENE_BRICKS_OFF = 16;
-    public static final int SCENE_PARTICLES_OFF = 16 + MAX_BRICKS * 4;
-    public static final int SCENE_FLOATS = 16 + MAX_BRICKS * 4 + MAX_PARTICLES * 8;
+    public static final int SCENE_BRICK_STRIDE = 7;
+    public static final int SCENE_PARTICLES_OFF = 16 + MAX_BRICKS * SCENE_BRICK_STRIDE;
+    public static final int SCENE_FLOATS = 16 + MAX_BRICKS * SCENE_BRICK_STRIDE + MAX_PARTICLES * 8;
 
     public static final class Particle {
         public float x;
@@ -38,7 +39,6 @@ public final class GameSession {
     private final HudSink sink;
     private final Random rng = new Random(1337L);
     private final Map<Integer, float[]> prevBricks = new HashMap<>();
-    private final float[] tmpColor = new float[3];
     private volatile float touchTarget = 0f;
     private volatile boolean launchQueued = false;
     private volatile boolean paused = false;
@@ -87,24 +87,7 @@ public final class GameSession {
         updateHud();
     }
 
-    private static void brickColor(int hp, float[] out) {
-        if (hp >= 3) {
-            out[0] = 1.0f;
-            out[1] = 0.55f;
-            out[2] = 0.10f;
-        } else if (hp == 2) {
-            out[0] = 1.0f;
-            out[1] = 0.22f;
-            out[2] = 0.72f;
-        } else {
-            out[0] = 0.10f;
-            out[1] = 0.82f;
-            out[2] = 1.0f;
-        }
-    }
-
-    private void spawnBurst(float x, float y, float z, int hp, int count) {
-        brickColor(hp, tmpColor);
+    private void spawnBurst(float x, float y, float z, float r, float g, float b, int count) {
         for (int i = 0; i < count; i++) {
             Particle p = new Particle();
             p.x = x + (rng.nextFloat() - 0.5f) * 0.5f;
@@ -119,9 +102,9 @@ public final class GameSession {
             p.maxLife = 0.45f + rng.nextFloat() * 0.45f;
             p.life = p.maxLife;
             float k = 1.0f + rng.nextFloat() * 0.5f;
-            p.r = Math.min(1f, tmpColor[0] * k + 0.08f);
-            p.g = Math.min(1f, tmpColor[1] * k + 0.08f);
-            p.b = Math.min(1f, tmpColor[2] * k + 0.08f);
+            p.r = Math.min(1f, r * k + 0.08f);
+            p.g = Math.min(1f, g * k + 0.08f);
+            p.b = Math.min(1f, b * k + 0.08f);
             particles.add(p);
         }
     }
@@ -138,14 +121,14 @@ public final class GameSession {
                 float[] prev = e.getValue();
                 GameCore.Brick b = cur.get(e.getKey());
                 if (b == null) {
-                    spawnBurst(prev[0], prev[1], prev[2], (int) prev[3], 18);
+                    spawnBurst(prev[0], prev[1], prev[2], prev[4], prev[5], prev[6], 18);
                 } else if (b.hp < (int) prev[3]) {
-                    spawnBurst(b.x, b.y, b.z, (int) prev[3], 5);
+                    spawnBurst(b.x, b.y, b.z, b.r, b.g, b.b, 5);
                 }
             }
             Map<Integer, float[]> next = new HashMap<>();
             for (GameCore.Brick b : cur.values()) {
-                next.put(b.bodyId, new float[]{b.x, b.y, b.z, b.hp});
+                next.put(b.bodyId, new float[]{b.x, b.y, b.z, b.hp, b.r, b.g, b.b});
             }
             prevBricks.clear();
             prevBricks.putAll(next);
@@ -194,11 +177,14 @@ public final class GameSession {
         out[8] = nb;
         for (int i = 0; i < nb; i++) {
             GameCore.Brick b = core.bricks.get(i);
-            int o = SCENE_BRICKS_OFF + i * 4;
+            int o = SCENE_BRICKS_OFF + i * SCENE_BRICK_STRIDE;
             out[o] = b.x;
             out[o + 1] = b.y;
             out[o + 2] = b.z;
             out[o + 3] = b.hp;
+            out[o + 4] = b.r;
+            out[o + 5] = b.g;
+            out[o + 6] = b.b;
         }
         int np = Math.min(particles.size(), MAX_PARTICLES);
         out[9] = np;

@@ -27,8 +27,9 @@
 static const int MAX_BRICKS = 64;
 static const int MAX_PARTICLES = 256;
 static const int SCENE_BRICK_OFF = 16;
-static const int SCENE_PARTICLE_OFF = 16 + MAX_BRICKS * 4;
-static const int SCENE_FLOATS = 16 + MAX_BRICKS * 4 + MAX_PARTICLES * 8;
+static const int BRICK_STRIDE = 7;
+static const int SCENE_PARTICLE_OFF = 16 + MAX_BRICKS * BRICK_STRIDE;
+static const int SCENE_FLOATS = 16 + MAX_BRICKS * BRICK_STRIDE + MAX_PARTICLES * 8;
 static const int MAX_FRAMES = 2;
 
 struct Mesh {
@@ -882,27 +883,11 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     int brickCount = (int) scene[8];
     if (brickCount > MAX_BRICKS) brickCount = MAX_BRICKS;
     for (int i = 0; i < brickCount; i++) {
-        const float* b = &scene[SCENE_BRICK_OFF + i * 4];
+        const float* b = &scene[SCENE_BRICK_OFF + i * BRICK_STRIDE];
         int hp = (int) b[3];
-        float cr;
-        float cg;
-        float cb;
-        if (hp >= 3) {
-            cr = 1.0f;
-            cg = 0.55f;
-            cb = 0.10f;
-        } else if (hp == 2) {
-            cr = 1.0f;
-            cg = 0.22f;
-            cb = 0.72f;
-        } else {
-            cr = 0.10f;
-            cg = 0.82f;
-            cb = 1.0f;
-        }
-        int hsh = (i * 7 + 3) % 5;
-        float vv = 0.86f + 0.14f * (hsh / 4.0f);
-        draw_mesh(c, cmd, &c->cube, b[0], b[1], b[2], nullptr, 0.76f, 0.84f, 0.56f, cr * vv, cg * vv, cb * vv, 0.42f, 0.38f, 0.55f, 1.0f, 0.0f);
+        float v = 0.72f + 0.14f * (float) (hp - 1);
+        float em = 0.24f + 0.16f * (float) (hp - 1);
+        draw_mesh(c, cmd, &c->cube, b[0], b[1], b[2], nullptr, 0.76f, 0.84f, 0.56f, b[4] * v, b[5] * v, b[6] * v, em, 0.38f, 0.55f, 1.0f, 0.0f);
     }
 
     float paddleX = scene[7];
@@ -1359,20 +1344,41 @@ static void build_demo_scene(float* s) {
     s[5] = ax[1] * sh;
     s[6] = ax[2] * sh;
     s[7] = 0.35f;
-    int rows = 3;
-    int cols = 9;
-    int hpRow[5] = {1, 2, 1, 2, 3};
+    static const float demo_bricks[22][7] = {
+        {-3.6000f, 0.4200f, -5.6000f, 1.0f, 0.5750f, 0.3056f, 0.9599f},
+        {-1.8000f, 0.4200f, -5.6000f, 1.0f, 0.2788f, 0.2488f, 0.9869f},
+        {-0.9000f, 0.4200f, -5.6000f, 1.0f, 0.2342f, 0.6206f, 0.9792f},
+        {0.0000f, 0.4200f, -5.6000f, 1.0f, 0.1461f, 0.1665f, 0.9824f},
+        {0.9000f, 0.4200f, -5.6000f, 1.0f, 0.1570f, 0.3086f, 0.8823f},
+        {1.8000f, 0.4200f, -5.6000f, 1.0f, 0.4242f, 0.9546f, 0.0662f},
+        {2.7000f, 0.4200f, -5.6000f, 1.0f, 0.6548f, 0.9290f, 0.0517f},
+        {3.6000f, 0.4200f, -5.6000f, 1.0f, 0.9585f, 0.2999f, 0.9754f},
+        {-2.7000f, 0.4200f, -6.3600f, 2.0f, 0.9994f, 0.4827f, 0.0685f},
+        {-1.8000f, 0.4200f, -6.3600f, 2.0f, 0.1124f, 0.8926f, 0.9410f},
+        {-0.9000f, 0.4200f, -6.3600f, 2.0f, 0.1943f, 0.9341f, 0.6911f},
+        {0.0000f, 0.4200f, -6.3600f, 2.0f, 0.4947f, 0.0632f, 0.9407f},
+        {0.9000f, 0.4200f, -6.3600f, 2.0f, 0.6604f, 0.0989f, 0.8946f},
+        {1.8000f, 0.4200f, -6.3600f, 2.0f, 0.5048f, 0.8839f, 0.2770f},
+        {2.7000f, 0.4200f, -6.3600f, 2.0f, 0.4860f, 0.2583f, 0.9814f},
+        {3.6000f, 0.4200f, -6.3600f, 2.0f, 0.7658f, 0.1495f, 0.9322f},
+        {-2.7000f, 0.4200f, -7.1200f, 1.0f, 0.5161f, 0.9419f, 0.1994f},
+        {-1.8000f, 0.4200f, -7.1200f, 1.0f, 0.1220f, 0.5809f, 0.9169f},
+        {-0.9000f, 0.4200f, -7.1200f, 1.0f, 0.1216f, 0.8956f, 0.7508f},
+        {0.9000f, 0.4200f, -7.1200f, 1.0f, 0.9529f, 0.1212f, 0.9152f},
+        {1.8000f, 0.4200f, -7.1200f, 1.0f, 0.6354f, 0.2788f, 0.9230f},
+        {2.7000f, 0.4200f, -7.1200f, 1.0f, 0.9674f, 0.7395f, 0.2233f},
+    };
     int nb = 0;
-    for (int r = 0; r < rows; r++) {
-        for (int c = 0; c < cols; c++) {
-            if (r == rows - 1 && (c == 0 || c == cols - 1)) continue;
-            float* b = &s[SCENE_BRICK_OFF + nb * 4];
-            b[0] = -3.6f + c * 0.9f;
-            b[1] = 0.42f;
-            b[2] = -5.6f - r * 0.76f;
-            b[3] = (float) hpRow[r];
-            nb++;
-        }
+    for (int i = 0; i < 22; i++) {
+        float* b = &s[SCENE_BRICK_OFF + nb * BRICK_STRIDE];
+        b[0] = demo_bricks[i][0];
+        b[1] = demo_bricks[i][1];
+        b[2] = demo_bricks[i][2];
+        b[3] = demo_bricks[i][3];
+        b[4] = demo_bricks[i][4];
+        b[5] = demo_bricks[i][5];
+        b[6] = demo_bricks[i][6];
+        nb++;
     }
     s[8] = (float) nb;
     int np = 0;

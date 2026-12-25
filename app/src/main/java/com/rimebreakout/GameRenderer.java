@@ -146,7 +146,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] view = new float[16];
     private final float[] viewProj = new float[16];
     private final float[] ballRotMat = new float[9];
-    private final float[] tmpColor = new float[3];
     private float aspect = 20f / 9f;
     private long lastNano = 0L;
 
@@ -247,22 +246,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         draw();
     }
 
-    private static void brickColor(int hp, float[] out) {
-        if (hp >= 3) {
-            out[0] = 1.0f;
-            out[1] = 0.55f;
-            out[2] = 0.10f;
-        } else if (hp == 2) {
-            out[0] = 1.0f;
-            out[1] = 0.22f;
-            out[2] = 0.72f;
-        } else {
-            out[0] = 0.10f;
-            out[1] = 0.82f;
-            out[2] = 1.0f;
-        }
-    }
-
     private void quatToMat3(float[] q, float[] out) {
         float w = q[0];
         float x = q[1];
@@ -345,10 +328,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
         for (int i = 0; i < core.bricks.size(); i++) {
             GameCore.Brick b = core.bricks.get(i);
-            brickColor(b.hp, tmpColor);
-            int h = (b.col * 7 + b.row * 13) % 5;
-            float v = 0.86f + 0.14f * (h / 4.0f);
-            drawMesh(cube, b.x, b.y, b.z, IDENT3, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f, tmpColor[0] * v, tmpColor[1] * v, tmpColor[2] * v, 0.42f, 0.38f, 0.55f, 1f, 0f);
+            float v = 0.72f + 0.14f * (b.hp - 1);
+            float em = 0.24f + 0.16f * (b.hp - 1);
+            drawMesh(cube, b.x, b.y, b.z, IDENT3, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f, b.r * v, b.g * v, b.b * v, em, 0.38f, 0.55f, 1f, 0f);
         }
 
         drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f);

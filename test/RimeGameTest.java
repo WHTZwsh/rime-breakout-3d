@@ -2,6 +2,9 @@ import com.rimebreakout.GameCore;
 import com.rimebreakout.GameSession;
 import com.rimebreakout.UpdateChecker;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public final class RimeGameTest {
     private static boolean finite(float v) {
         return !Float.isNaN(v) && !Float.isInfinite(v);
@@ -91,7 +94,7 @@ public final class RimeGameTest {
         if (last[0] == null || !last[0].startsWith("SCORE") || !last[1].contains("TAP TO LAUNCH")) {
             throw new AssertionError("hud/status not pushed: " + last[0] + " | " + last[1]);
         }
-        if (s.core.state != GameCore.STATE_READY || s.core.bricks.size() != 25) throw new AssertionError("initial state");
+        if (s.core.state != GameCore.STATE_READY || s.core.bricks.size() != 22) throw new AssertionError("initial state");
         s.onTouch(750f, 1000, true);
         for (int i = 0; i < 6 && s.core.state == GameCore.STATE_READY; i++) {
             s.tick(1f / 60f);
@@ -111,8 +114,9 @@ public final class RimeGameTest {
         if ((int) scene[8] != nb) throw new AssertionError("brick count " + scene[8] + " vs " + nb);
         for (int i = 0; i < nb; i++) {
             GameCore.Brick b = s.core.bricks.get(i);
-            int o = GameSession.SCENE_BRICKS_OFF + i * 4;
-            if (scene[o] != b.x || scene[o + 1] != b.y || scene[o + 2] != b.z || (int) scene[o + 3] != b.hp) throw new AssertionError("brick data mismatch " + i);
+            int o = GameSession.SCENE_BRICKS_OFF + i * GameSession.SCENE_BRICK_STRIDE;
+            if (scene[o] != b.x || scene[o + 1] != b.y || scene[o + 2] != b.z || (int) scene[o + 3] != b.hp
+                    || scene[o + 4] != b.r || scene[o + 5] != b.g || scene[o + 6] != b.b) throw new AssertionError("brick data mismatch " + i);
         }
         int np = Math.min(s.particles.size(), GameSession.MAX_PARTICLES);
         if ((int) scene[9] != np) throw new AssertionError("particle count " + scene[9] + " vs " + np);
@@ -122,6 +126,48 @@ public final class RimeGameTest {
         if (s.core.ballPos[0] != bx) throw new AssertionError("paused session moved ball");
         s.setPaused(false);
         System.out.printf("session OK: state=%d bricks=%d particles=%d paddle=%.3f sceneFloats=%d%n", s.core.state, nb, np, scene[7], GameSession.SCENE_FLOATS);
+    }
+
+    private static void testBrickLayout() {
+        GameCore g = new GameCore();
+        if (g.remaining != 22 || g.bricks.size() != 22) throw new AssertionError("level 1 bricks " + g.remaining);
+        boolean[][] present = new boolean[3][9];
+        Set<Integer> colors = new HashSet<>();
+        for (GameCore.Brick b : g.bricks) {
+            if (present[b.row][b.col]) throw new AssertionError("duplicate brick " + b.row + "," + b.col);
+            present[b.row][b.col] = true;
+            if (!finite(b.r) || !finite(b.g) || !finite(b.b)) throw new AssertionError("bad brick color");
+            if (b.r < 0f || b.r > 1f || b.g < 0f || b.g > 1f || b.b < 0f || b.b > 1f) throw new AssertionError("color range");
+            int key = ((int) (b.r * 255f) << 16) | ((int) (b.g * 255f) << 8) | (int) (b.b * 255f);
+            colors.add(key);
+        }
+        if (colors.size() < 6) throw new AssertionError("random colors too uniform: " + colors.size());
+        int holes = 0;
+        for (int r = 0; r < 3; r++) {
+            int rowHoles = 0;
+            for (int c = 0; c < 9; c++) {
+                boolean original = !(r == 2 && (c == 0 || c == 8));
+                if (original && !present[r][c]) {
+                    holes++;
+                    rowHoles++;
+                }
+            }
+            if (rowHoles != 1) throw new AssertionError("row " + r + " holes " + rowHoles);
+        }
+        if (holes != 3) throw new AssertionError("level 1 holes " + holes);
+        GameCore again = new GameCore();
+        for (int i = 0; i < g.bricks.size(); i++) {
+            GameCore.Brick a = g.bricks.get(i);
+            GameCore.Brick b = again.bricks.get(i);
+            if (a.row != b.row || a.col != b.col || a.x != b.x || a.z != b.z || a.hp != b.hp || a.r != b.r || a.g != b.g || a.b != b.b) {
+                throw new AssertionError("layout not deterministic at " + i);
+            }
+        }
+        again.loadLevel(2);
+        if (again.remaining != 30) throw new AssertionError("level 2 bricks " + again.remaining);
+        again.loadLevel(3);
+        if (again.remaining != 36) throw new AssertionError("level 3 bricks " + again.remaining);
+        System.out.printf("brick layout OK: level1=%d (holes=3, colors=%d), level2=%d, level3=%d%n", g.remaining, colors.size(), 30, 36);
     }
 
     private static void testUpdateChecker() {
@@ -147,18 +193,19 @@ public final class RimeGameTest {
     public static void main(String[] args) {
         testSettings();
         testSession();
+        testBrickLayout();
         testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());
         GameCore game = new GameCore();
         System.out.printf("level 1: bricks=%d%n", game.remaining);
-        if (game.remaining != 25) throw new AssertionError("level 1 brick count " + game.remaining);
+        if (game.remaining != 22) throw new AssertionError("level 1 brick count " + game.remaining);
         play(game, 1, 60 * 600, true, 3, false);
 
         GameCore loose = new GameCore();
         play(loose, 2, 60 * 300, false, 99, true);
         if (loose.lives != 0) throw new AssertionError("lives should be 0");
         loose.update(1f / 60f, 0f, true);
-        if (loose.state != GameCore.STATE_READY || loose.lives != 3 || loose.level != 1 || loose.score != 0 || loose.remaining != 25) {
+        if (loose.state != GameCore.STATE_READY || loose.lives != 3 || loose.level != 1 || loose.score != 0 || loose.remaining != 22) {
             throw new AssertionError("restart failed state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " score=" + loose.score + " remaining=" + loose.remaining);
         }
         System.out.println("restart OK: state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " bricks=" + loose.remaining);
