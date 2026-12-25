@@ -6,6 +6,12 @@
 
 ![vulkan preview](screenshot_vulkan_preview.png)
 
+## 下载
+
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v1.4](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.4/RimeBreakout3D.apk)
+- **源码归档**：[RimeBreakout3D-v1.4-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.4/RimeBreakout3D-v1.4-source.zip)
+- 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
+
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD 与右上角设置按钮。
 
 ## 功能
@@ -128,7 +134,7 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.p
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"` |
 
-APK 未提交到仓库，按上文 `./build.sh` 生成。
+APK 不提交到 Git 仓库，已作为 [v1.4 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v1.4) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
