@@ -1,0 +1,214 @@
+package com.rime.physics;
+
+public final class RimeWorld implements AutoCloseable {
+    public static final int DYNAMIC = 0;
+    public static final int STATIC = 1;
+    public static final int KINEMATIC = 2;
+
+    private long ptr;
+    private final int[] idBuf = new int[2];
+    private final float[] dataBuf = new float[9];
+
+    public RimeWorld() {
+        ptr = RimeNative.createWorld();
+        if (ptr == 0) {
+            throw new IllegalStateException("rime world creation failed");
+        }
+    }
+
+    public RimeWorld(float gx, float gy, float gz) {
+        this();
+        setGravity(gx, gy, gz);
+    }
+
+    public static String version() {
+        return RimeNative.version();
+    }
+
+    private long p() {
+        if (ptr == 0) {
+            throw new IllegalStateException("world is closed");
+        }
+        return ptr;
+    }
+
+    public void setGravity(float x, float y, float z) {
+        RimeNative.setGravity(p(), x, y, z);
+    }
+
+    public float[] getGravity() {
+        float[] out = new float[3];
+        RimeNative.getGravity(p(), out);
+        return out;
+    }
+
+    public void setSolver(int velocityIterations, int positionIterations) {
+        RimeNative.setSolver(p(), velocityIterations, positionIterations);
+    }
+
+    public void setSleepEnabled(boolean enabled) {
+        RimeNative.setSleepEnabled(p(), enabled);
+    }
+
+    public void step(float dt) {
+        RimeNative.step(p(), dt);
+    }
+
+    public int addSphere(float radius, float density, float x, float y, float z, int kind) {
+        return RimeNative.addSphere(p(), radius, density, x, y, z, kind);
+    }
+
+    public int addSphere(float radius, float density, float x, float y, float z) {
+        return addSphere(radius, density, x, y, z, DYNAMIC);
+    }
+
+    public int addBox(float hx, float hy, float hz, float density, float x, float y, float z, int kind) {
+        return addBox(hx, hy, hz, density, x, y, z, 1f, 0f, 0f, 0f, kind);
+    }
+
+    public int addBox(float hx, float hy, float hz, float density, float x, float y, float z, float qw, float qx, float qy, float qz, int kind) {
+        return RimeNative.addBox(p(), hx, hy, hz, density, x, y, z, qw, qx, qy, qz, kind);
+    }
+
+    public boolean removeBody(int id) {
+        return RimeNative.removeBody(p(), id);
+    }
+
+    public boolean exists(int id) {
+        return RimeNative.bodyExists(p(), id);
+    }
+
+    public int bodyCount() {
+        return RimeNative.bodyCount(p());
+    }
+
+    public long memoryUsage() {
+        return RimeNative.memoryUsage(p());
+    }
+
+    public void setPosition(int id, float x, float y, float z) {
+        RimeNative.setPosition(p(), id, x, y, z);
+    }
+
+    public float[] getPosition(int id) {
+        float[] out = new float[3];
+        RimeNative.getPosition(p(), id, out);
+        return out;
+    }
+
+    public void setRotation(int id, float qw, float qx, float qy, float qz) {
+        RimeNative.setRotation(p(), id, qw, qx, qy, qz);
+    }
+
+    public float[] getRotation(int id) {
+        float[] out = new float[4];
+        RimeNative.getRotation(p(), id, out);
+        return out;
+    }
+
+    public void setVelocity(int id, float vx, float vy, float vz) {
+        RimeNative.setVelocity(p(), id, vx, vy, vz);
+    }
+
+    public float[] getVelocity(int id) {
+        float[] out = new float[3];
+        RimeNative.getVelocity(p(), id, out);
+        return out;
+    }
+
+    public void setAngularVelocity(int id, float wx, float wy, float wz) {
+        RimeNative.setAngularVelocity(p(), id, wx, wy, wz);
+    }
+
+    public float[] getAngularVelocity(int id) {
+        float[] out = new float[3];
+        RimeNative.getAngularVelocity(p(), id, out);
+        return out;
+    }
+
+    public void setFriction(int id, float value) {
+        RimeNative.setFriction(p(), id, value);
+    }
+
+    public float getFriction(int id) {
+        return RimeNative.getFriction(p(), id);
+    }
+
+    public void setRestitution(int id, float value) {
+        RimeNative.setRestitution(p(), id, value);
+    }
+
+    public float getRestitution(int id) {
+        return RimeNative.getRestitution(p(), id);
+    }
+
+    public void setLinearDamping(int id, float value) {
+        RimeNative.setLinearDamping(p(), id, value);
+    }
+
+    public void setAngularDamping(int id, float value) {
+        RimeNative.setAngularDamping(p(), id, value);
+    }
+
+    public void setGravityScale(int id, float value) {
+        RimeNative.setGravityScale(p(), id, value);
+    }
+
+    public void applyImpulse(int id, float ix, float iy, float iz, float px, float py, float pz) {
+        RimeNative.applyImpulse(p(), id, ix, iy, iz, px, py, pz);
+    }
+
+    public void applyForce(int id, float fx, float fy, float fz, float px, float py, float pz) {
+        RimeNative.applyForce(p(), id, fx, fy, fz, px, py, pz);
+    }
+
+    public void setUserData(int id, long value) {
+        RimeNative.setUserData(p(), id, value);
+    }
+
+    public long getUserData(int id) {
+        return RimeNative.getUserData(p(), id);
+    }
+
+    public float getMass(int id) {
+        return RimeNative.getMass(p(), id);
+    }
+
+    public boolean isSleeping(int id) {
+        return RimeNative.isSleeping(p(), id);
+    }
+
+    public void wake(int id) {
+        RimeNative.wake(p(), id);
+    }
+
+    public int eventCount() {
+        return RimeNative.eventCount(p());
+    }
+
+    public RimeContact getEvent(int index) {
+        if (RimeNative.getEvent(p(), index, idBuf, dataBuf)) {
+            return new RimeContact(idBuf[0], idBuf[1], dataBuf[0], dataBuf[1], dataBuf[2], dataBuf[3], dataBuf[4], dataBuf[5], 0f, dataBuf[6], dataBuf[7]);
+        }
+        return null;
+    }
+
+    public int contactCount() {
+        return RimeNative.contactCount(p());
+    }
+
+    public RimeContact getContact(int index) {
+        if (RimeNative.getContact(p(), index, idBuf, dataBuf)) {
+            return new RimeContact(idBuf[0], idBuf[1], dataBuf[0], dataBuf[1], dataBuf[2], dataBuf[3], dataBuf[4], dataBuf[5], dataBuf[6], dataBuf[7], dataBuf[8]);
+        }
+        return null;
+    }
+
+    @Override
+    public void close() {
+        if (ptr != 0) {
+            RimeNative.destroyWorld(ptr);
+            ptr = 0;
+        }
+    }
+}

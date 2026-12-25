@@ -1,0 +1,127 @@
+package com.rimebreakout;
+
+import android.content.Context;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+
+public final class VulkanView extends SurfaceView implements SurfaceHolder.Callback, Runnable {
+    private final GameSession session;
+    private final Runnable onFatal;
+    private final float[] scene = new float[GameSession.SCENE_FLOATS];
+    private Thread thread;
+    private volatile boolean running = false;
+    private volatile int width = 0;
+    private volatile int height = 0;
+
+    public VulkanView(Context context, GameSession session, Runnable onFatal) {
+        super(context);
+        this.session = session;
+        this.onFatal = onFatal;
+        getHolder().addCallback(this);
+        setFocusable(true);
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        width = holder.getSurfaceFrame().width();
+        height = holder.getSurfaceFrame().height();
+        startLoop();
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+        width = w;
+        height = h;
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        stopLoop();
+    }
+
+    public void onPause() {
+        stopLoop();
+    }
+
+    public void onResume() {
+        startLoop();
+    }
+
+    private synchronized void startLoop() {
+        if (running) return;
+        Surface s = getHolder().getSurface();
+        if (s == null || !s.isValid()) return;
+        running = true;
+        thread = new Thread(this, "rime-vulkan");
+        thread.start();
+    }
+
+    private synchronized void stopLoop() {
+        running = false;
+        Thread t = thread;
+        thread = null;
+        if (t != null && t != Thread.currentThread()) {
+            try {
+                t.join(2000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    @Override
+    public void run() {
+        Surface surface = getHolder().getSurface();
+        if (surface == null || !surface.isValid()) {
+            postFatal();
+            return;
+        }
+        long handle = VulkanNative.create(surface);
+        if (handle == 0) {
+            postFatal();
+            return;
+        }
+        long last = 0;
+        int fail = 0;
+        while (running) {
+            long now = System.nanoTime();
+            float dt = last == 0 ? 1f / 60f : (now - last) / 1e9f;
+            last = now;
+            if (dt < 0.001f) dt = 0.001f;
+            if (dt > 0.05f) dt = 0.05f;
+            session.tick(dt);
+            session.packScene(scene);
+            int w = width;
+            int h = height;
+            if (w <= 0 || h <= 0) {
+                try {
+                    Thread.sleep(4);
+                } catch (InterruptedException e) {
+                    break;
+                }
+                continue;
+            }
+            int rc = VulkanNative.render(handle, scene, w, h);
+            if (rc != 0) {
+                fail++;
+                if (fail >= 3) break;
+            } else {
+                fail = 0;
+            }
+        }
+        VulkanNative.destroy(handle);
+        if (fail >= 3) {
+            postFatal();
+        }
+    }
+
+    private void postFatal() {
+        post(new Runnable() {
+            @Override
+            public void run() {
+                onFatal.run();
+            }
+        });
+    }
+}

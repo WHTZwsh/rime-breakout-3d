@@ -1,0 +1,90 @@
+package com.rime.physics;
+
+final class RimeNative {
+    static {
+        System.loadLibrary("rime_jni");
+    }
+
+    private RimeNative() {
+    }
+
+    static native String version();
+
+    static native long createWorld();
+
+    static native void destroyWorld(long world);
+
+    static native void setGravity(long world, float x, float y, float z);
+
+    static native void getGravity(long world, float[] out);
+
+    static native void setSolver(long world, int velocityIterations, int positionIterations);
+
+    static native void setSleepEnabled(long world, boolean enabled);
+
+    static native void step(long world, float dt);
+
+    static native int addSphere(long world, float radius, float density, float x, float y, float z, int kind);
+
+    static native int addBox(long world, float hx, float hy, float hz, float density, float x, float y, float z, float qw, float qx, float qy, float qz, int kind);
+
+    static native boolean removeBody(long world, int id);
+
+    static native boolean bodyExists(long world, int id);
+
+    static native int bodyCount(long world);
+
+    static native long memoryUsage(long world);
+
+    static native int eventCount(long world);
+
+    static native boolean getEvent(long world, int index, int[] ids, float[] data);
+
+    static native int contactCount(long world);
+
+    static native boolean getContact(long world, int index, int[] ids, float[] data);
+
+    static native void setPosition(long world, int id, float x, float y, float z);
+
+    static native void getPosition(long world, int id, float[] out);
+
+    static native void setRotation(long world, int id, float qw, float qx, float qy, float qz);
+
+    static native void getRotation(long world, int id, float[] out);
+
+    static native void setVelocity(long world, int id, float vx, float vy, float vz);
+
+    static native void getVelocity(long world, int id, float[] out);
+
+    static native void setAngularVelocity(long world, int id, float wx, float wy, float wz);
+
+    static native void getAngularVelocity(long world, int id, float[] out);
+
+    static native void setFriction(long world, int id, float value);
+
+    static native float getFriction(long world, int id);
+
+    static native void setRestitution(long world, int id, float value);
+
+    static native float getRestitution(long world, int id);
+
+    static native void setLinearDamping(long world, int id, float value);
+
+    static native void setAngularDamping(long world, int id, float value);
+
+    static native void setGravityScale(long world, int id, float value);
+
+    static native void applyImpulse(long world, int id, float ix, float iy, float iz, float px, float py, float pz);
+
+    static native void applyForce(long world, int id, float fx, float fy, float fz, float px, float py, float pz);
+
+    static native void setUserData(long world, int id, long value);
+
+    static native long getUserData(long world, int id);
+
+    static native float getMass(long world, int id);
+
+    static native boolean isSleeping(long world, int id);
+
+    static native void wake(long world, int id);
+}

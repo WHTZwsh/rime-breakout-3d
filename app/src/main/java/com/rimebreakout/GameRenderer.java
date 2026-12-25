@@ -1,0 +1,366 @@
+package com.rimebreakout;
+
+import android.opengl.GLES20;
+import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
+
+import java.nio.FloatBuffer;
+import java.util.List;
+
+import javax.microedition.khronos.egl.EGLConfig;
+import javax.microedition.khronos.opengles.GL10;
+
+public final class GameRenderer implements GLSurfaceView.Renderer {
+    private static final float FOV = 44f;
+    private static final float[] EYE = {0f, 8.5f, 4.6f};
+    private static final float[] CENTER = {0f, 0.1f, -4.6f};
+    private static final float[] IDENT3 = {1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f};
+
+    private static final String OBJ_VS =
+            "uniform mat4 uViewProj;\n" +
+            "uniform vec3 uPos;\n" +
+            "uniform mat3 uRot;\n" +
+            "uniform vec3 uScale;\n" +
+            "attribute vec3 aPos;\n" +
+            "attribute vec3 aNormal;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vNormal;\n" +
+            "varying vec3 vObj;\n" +
+            "void main() {\n" +
+            "    vec3 local = aPos * uScale;\n" +
+            "    vec3 world = uPos + uRot * local;\n" +
+            "    vWorld = world;\n" +
+            "    vNormal = normalize(uRot * (aNormal / max(uScale, vec3(0.0001))));\n" +
+            "    vObj = aPos;\n" +
+            "    gl_Position = uViewProj * vec4(world, 1.0);\n" +
+            "}\n";
+
+    private static final String OBJ_FS =
+            "precision mediump float;\n" +
+            "uniform vec3 uCamera;\n" +
+            "uniform vec3 uColor;\n" +
+            "uniform float uEmissive;\n" +
+            "uniform float uSpec;\n" +
+            "uniform float uRim;\n" +
+            "uniform float uAlpha;\n" +
+            "uniform float uPattern;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vNormal;\n" +
+            "varying vec3 vObj;\n" +
+            "void main() {\n" +
+            "    vec3 n = normalize(vNormal);\n" +
+            "    vec3 v = normalize(uCamera - vWorld);\n" +
+            "    vec3 l = normalize(vec3(-0.35, 0.9, 0.35));\n" +
+            "    float diff = max(dot(n, l), 0.0);\n" +
+            "    vec3 h = normalize(l + v);\n" +
+            "    float spec = pow(max(dot(n, h), 0.0), 48.0) * uSpec;\n" +
+            "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * uRim;\n" +
+            "    vec3 base = uColor;\n" +
+            "    if (uPattern > 0.5) {\n" +
+            "        float cap = smoothstep(0.45, 0.62, abs(vObj.y));\n" +
+            "        base = mix(uColor, vec3(0.06, 0.45, 1.0), cap * 0.85);\n" +
+            "    }\n" +
+            "    vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * uEmissive;\n" +
+            "    float fog = smoothstep(30.0, 62.0, length(vWorld - uCamera));\n" +
+            "    col = mix(col, vec3(0.012, 0.02, 0.05), fog);\n" +
+            "    gl_FragColor = vec4(col, uAlpha);\n" +
+            "}\n";
+
+    private static final String BG_VS =
+            "attribute vec2 aPos;\n" +
+            "varying vec2 vUv;\n" +
+            "void main() {\n" +
+            "    vUv = aPos * 0.5 + 0.5;\n" +
+            "    gl_Position = vec4(aPos, 0.0, 1.0);\n" +
+            "}\n";
+
+    private static final String BG_FS =
+            "precision mediump float;\n" +
+            "uniform float uAspect;\n" +
+            "varying vec2 vUv;\n" +
+            "void main() {\n" +
+            "    vec3 top = vec3(0.008, 0.018, 0.05);\n" +
+            "    vec3 bottom = vec3(0.055, 0.018, 0.10);\n" +
+            "    vec3 col = mix(bottom, top, smoothstep(0.0, 1.0, vUv.y));\n" +
+            "    vec2 c = (vUv - vec2(0.5, 0.58)) * vec2(uAspect, 1.0);\n" +
+            "    float glow = exp(-dot(c, c) * 2.2);\n" +
+            "    col += vec3(0.04, 0.13, 0.26) * glow * 0.9;\n" +
+            "    vec2 vg = (vUv - 0.5) * vec2(uAspect * 0.7, 1.0);\n" +
+            "    float vig = smoothstep(1.25, 0.2, length(vg));\n" +
+            "    col *= 0.5 + 0.5 * vig;\n" +
+            "    gl_FragColor = vec4(col, 1.0);\n" +
+            "}\n";
+
+    private static final String FLOOR_FS =
+            "precision mediump float;\n" +
+            "uniform vec3 uCamera;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vNormal;\n" +
+            "varying vec3 vObj;\n" +
+            "void main() {\n" +
+            "    vec2 cell = vWorld.xz * 2.0;\n" +
+            "    vec2 g = abs(fract(cell) - 0.5);\n" +
+            "    float d = min(g.x, g.y);\n" +
+            "    float line = 1.0 - smoothstep(0.0, 0.045, d);\n" +
+            "    vec3 dark = vec3(0.016, 0.028, 0.06);\n" +
+            "    vec3 glow = vec3(0.05, 0.36, 0.55);\n" +
+            "    float dist = length(vWorld.xz - uCamera.xz);\n" +
+            "    float fade = 1.0 - smoothstep(10.0, 32.0, dist);\n" +
+            "    vec3 col = mix(dark, glow, line * 0.5 * fade);\n" +
+            "    float inside = step(abs(vWorld.x), 4.0) * step(vWorld.z, 0.9) * step(-11.0, vWorld.z);\n" +
+            "    col += vec3(0.012, 0.03, 0.05) * inside;\n" +
+            "    float fog = smoothstep(28.0, 60.0, length(vWorld - uCamera));\n" +
+            "    col = mix(col, vec3(0.012, 0.02, 0.05), fog);\n" +
+            "    gl_FragColor = vec4(col, 1.0);\n" +
+            "}\n";
+
+    private final GameSession session;
+    private int progObj;
+    private int progBg;
+    private int progFloor;
+    private int uViewProj;
+    private int uCamera;
+    private int uPos;
+    private int uRot;
+    private int uScale;
+    private int uColor;
+    private int uEmissive;
+    private int uSpec;
+    private int uRim;
+    private int uAlpha;
+    private int uPattern;
+    private int uBgAspect;
+    private int uFloorViewProj;
+    private int uFloorCamera;
+    private int uFloorPos;
+    private int uFloorRot;
+    private int uFloorScale;
+
+    private Mesh cube;
+    private Mesh sphere;
+    private Mesh plane;
+    private Mesh disc;
+    private FloatBuffer bgQuad;
+
+    private final float[] proj = new float[16];
+    private final float[] view = new float[16];
+    private final float[] viewProj = new float[16];
+    private final float[] ballRotMat = new float[9];
+    private final float[] tmpColor = new float[3];
+    private float aspect = 20f / 9f;
+    private long lastNano = 0L;
+
+    public GameRenderer(GameSession session) {
+        this.session = session;
+        float[] quad = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
+        bgQuad = Mesh.floatBuffer(quad);
+    }
+
+    private static int compileShader(int type, String src) {
+        int s = GLES20.glCreateShader(type);
+        GLES20.glShaderSource(s, src);
+        GLES20.glCompileShader(s);
+        int[] ok = new int[1];
+        GLES20.glGetShaderiv(s, GLES20.GL_COMPILE_STATUS, ok, 0);
+        if (ok[0] == 0) {
+            String log = GLES20.glGetShaderInfoLog(s);
+            GLES20.glDeleteShader(s);
+            throw new RuntimeException("Rime shader compile failed: " + log);
+        }
+        return s;
+    }
+
+    private static int linkProgram(String vs, String fs, String[] attribs) {
+        int v = compileShader(GLES20.GL_VERTEX_SHADER, vs);
+        int f = compileShader(GLES20.GL_FRAGMENT_SHADER, fs);
+        int p = GLES20.glCreateProgram();
+        GLES20.glAttachShader(p, v);
+        GLES20.glAttachShader(p, f);
+        for (int i = 0; i < attribs.length; i++) {
+            GLES20.glBindAttribLocation(p, i, attribs[i]);
+        }
+        GLES20.glLinkProgram(p);
+        int[] ok = new int[1];
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, ok, 0);
+        GLES20.glDeleteShader(v);
+        GLES20.glDeleteShader(f);
+        if (ok[0] == 0) {
+            String log = GLES20.glGetProgramInfoLog(p);
+            GLES20.glDeleteProgram(p);
+            throw new RuntimeException("Rime program link failed: " + log);
+        }
+        return p;
+    }
+
+    @Override
+    public void onSurfaceCreated(GL10 gl, EGLConfig config) {
+        GLES20.glClearColor(0.008f, 0.018f, 0.05f, 1f);
+        GLES20.glDisable(GLES20.GL_CULL_FACE);
+        GLES20.glDepthFunc(GLES20.GL_LEQUAL);
+
+        progObj = linkProgram(OBJ_VS, OBJ_FS, new String[]{"aPos", "aNormal"});
+        progBg = linkProgram(BG_VS, BG_FS, new String[]{"aPos"});
+        progFloor = linkProgram(OBJ_VS, FLOOR_FS, new String[]{"aPos", "aNormal"});
+
+        uViewProj = GLES20.glGetUniformLocation(progObj, "uViewProj");
+        uCamera = GLES20.glGetUniformLocation(progObj, "uCamera");
+        uPos = GLES20.glGetUniformLocation(progObj, "uPos");
+        uRot = GLES20.glGetUniformLocation(progObj, "uRot");
+        uScale = GLES20.glGetUniformLocation(progObj, "uScale");
+        uColor = GLES20.glGetUniformLocation(progObj, "uColor");
+        uEmissive = GLES20.glGetUniformLocation(progObj, "uEmissive");
+        uSpec = GLES20.glGetUniformLocation(progObj, "uSpec");
+        uRim = GLES20.glGetUniformLocation(progObj, "uRim");
+        uAlpha = GLES20.glGetUniformLocation(progObj, "uAlpha");
+        uPattern = GLES20.glGetUniformLocation(progObj, "uPattern");
+        uBgAspect = GLES20.glGetUniformLocation(progBg, "uAspect");
+        uFloorViewProj = GLES20.glGetUniformLocation(progFloor, "uViewProj");
+        uFloorCamera = GLES20.glGetUniformLocation(progFloor, "uCamera");
+        uFloorPos = GLES20.glGetUniformLocation(progFloor, "uPos");
+        uFloorRot = GLES20.glGetUniformLocation(progFloor, "uRot");
+        uFloorScale = GLES20.glGetUniformLocation(progFloor, "uScale");
+
+        cube = Mesh.cube();
+        sphere = Mesh.sphere(18, 28);
+        plane = Mesh.plane();
+        disc = Mesh.disc(28);
+        lastNano = 0L;
+    }
+
+    @Override
+    public void onSurfaceChanged(GL10 gl, int width, int height) {
+        GLES20.glViewport(0, 0, width, height);
+        aspect = height > 0 ? (float) width / (float) height : 20f / 9f;
+        Matrix.perspectiveM(proj, 0, FOV, aspect, 0.1f, 150f);
+        Matrix.setLookAtM(view, 0, EYE[0], EYE[1], EYE[2], CENTER[0], CENTER[1], CENTER[2], 0f, 1f, 0f);
+        Matrix.multiplyMM(viewProj, 0, proj, 0, view, 0);
+    }
+
+    @Override
+    public void onDrawFrame(GL10 gl) {
+        long now = System.nanoTime();
+        float dt = lastNano == 0L ? 1f / 60f : (now - lastNano) / 1e9f;
+        lastNano = now;
+        if (dt < 0.001f) dt = 0.001f;
+        if (dt > 0.05f) dt = 0.05f;
+        session.tick(dt);
+        draw();
+    }
+
+    private static void brickColor(int hp, float[] out) {
+        if (hp >= 3) {
+            out[0] = 1.0f;
+            out[1] = 0.55f;
+            out[2] = 0.10f;
+        } else if (hp == 2) {
+            out[0] = 1.0f;
+            out[1] = 0.22f;
+            out[2] = 0.72f;
+        } else {
+            out[0] = 0.10f;
+            out[1] = 0.82f;
+            out[2] = 1.0f;
+        }
+    }
+
+    private void quatToMat3(float[] q, float[] out) {
+        float w = q[0];
+        float x = q[1];
+        float y = q[2];
+        float z = q[3];
+        out[0] = 1f - 2f * (y * y + z * z);
+        out[1] = 2f * (x * y + w * z);
+        out[2] = 2f * (x * z - w * y);
+        out[3] = 2f * (x * y - w * z);
+        out[4] = 1f - 2f * (x * x + z * z);
+        out[5] = 2f * (y * z + w * x);
+        out[6] = 2f * (x * z + w * y);
+        out[7] = 2f * (y * z - w * x);
+        out[8] = 1f - 2f * (x * x + y * y);
+    }
+
+    private void drawMesh(Mesh mesh, float px, float py, float pz, float[] rot, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
+        GLES20.glUniform3f(uPos, px, py, pz);
+        GLES20.glUniformMatrix3fv(uRot, 1, false, rot, 0);
+        GLES20.glUniform3f(uScale, sx, sy, sz);
+        GLES20.glUniform3f(uColor, r, g, b);
+        GLES20.glUniform1f(uEmissive, emissive);
+        GLES20.glUniform1f(uSpec, spec);
+        GLES20.glUniform1f(uRim, rim);
+        GLES20.glUniform1f(uAlpha, alpha);
+        GLES20.glUniform1f(uPattern, pattern);
+        mesh.draw();
+    }
+
+    private void drawBox(float cx, float cy, float cz, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim) {
+        drawMesh(cube, cx, cy, cz, IDENT3, sx, sy, sz, r, g, b, emissive, spec, rim, 1f, 0f);
+    }
+
+    private void draw() {
+        GameCore core = session.core;
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(false);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glUseProgram(progBg);
+        GLES20.glUniform1f(uBgAspect, aspect);
+        GLES20.glDisableVertexAttribArray(Mesh.ATTR_NORMAL);
+        GLES20.glEnableVertexAttribArray(Mesh.ATTR_POS);
+        bgQuad.position(0);
+        GLES20.glVertexAttribPointer(Mesh.ATTR_POS, 2, GLES20.GL_FLOAT, false, 0, bgQuad);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+
+        GLES20.glUseProgram(progFloor);
+        GLES20.glUniformMatrix4fv(uFloorViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uFloorCamera, EYE[0], EYE[1], EYE[2]);
+        GLES20.glUniform3f(uFloorPos, 0f, 0f, -8f);
+        GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
+        GLES20.glUniform3f(uFloorScale, 80f, 1f, 90f);
+        plane.draw();
+
+        GLES20.glUseProgram(progObj);
+        GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
+
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(true);
+
+        drawBox(-4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
+        drawBox(4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
+        drawBox(0f, 1.8f, -11.15f, 9.0f, 3.6f, 0.5f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
+
+        drawBox(-4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f);
+        drawBox(4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f);
+        drawBox(0f, 1.55f, -10.88f, 8.0f, 0.06f, 0.04f, 0.85f, 0.28f, 1.0f, 1.3f, 0.1f, 0.0f);
+
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glDepthMask(false);
+        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - GameCore.BALL_RADIUS) / 1.0f));
+        float shadowD = GameCore.BALL_RADIUS * 2.5f * (1.0f - 0.25f * hFactor);
+        drawMesh(disc, core.ballPos[0], 0.02f, core.ballPos[2], IDENT3, shadowD, 1f, shadowD, 0f, 0f, 0f, 0f, 0f, 0f, 0.42f - 0.18f * hFactor, 0f);
+        GLES20.glDepthMask(true);
+        GLES20.glDisable(GLES20.GL_BLEND);
+
+        for (int i = 0; i < core.bricks.size(); i++) {
+            GameCore.Brick b = core.bricks.get(i);
+            brickColor(b.hp, tmpColor);
+            int h = (b.col * 7 + b.row * 13) % 5;
+            float v = 0.86f + 0.14f * (h / 4.0f);
+            drawMesh(cube, b.x, b.y, b.z, IDENT3, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f, tmpColor[0] * v, tmpColor[1] * v, tmpColor[2] * v, 0.42f, 0.38f, 0.55f, 1f, 0f);
+        }
+
+        drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f);
+
+        quatToMat3(core.ballRot, ballRotMat);
+        drawMesh(sphere, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1f, 1f);
+
+        List<GameSession.Particle> particles = session.particles;
+        for (int i = 0; i < particles.size(); i++) {
+            GameSession.Particle p = particles.get(i);
+            float s = p.size * (0.35f + 0.65f * (p.life / p.maxLife));
+            drawMesh(cube, p.x, p.y, p.z, IDENT3, s, s, s, p.r, p.g, p.b, 1.0f, 0.25f, 0.0f, 1f, 0f);
+        }
+    }
+}

@@ -1,0 +1,219 @@
+package com.rimebreakout;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+
+public final class GameSession {
+    public interface HudSink {
+        void postHud(String hud, String status);
+    }
+
+    public static final int MAX_BRICKS = 64;
+    public static final int MAX_PARTICLES = 256;
+    public static final int SCENE_BRICKS_OFF = 16;
+    public static final int SCENE_PARTICLES_OFF = 16 + MAX_BRICKS * 4;
+    public static final int SCENE_FLOATS = 16 + MAX_BRICKS * 4 + MAX_PARTICLES * 8;
+
+    public static final class Particle {
+        public float x;
+        public float y;
+        public float z;
+        public float vx;
+        public float vy;
+        public float vz;
+        public float size;
+        public float life;
+        public float maxLife;
+        public float r;
+        public float g;
+        public float b;
+    }
+
+    public final GameCore core = new GameCore();
+    public final List<Particle> particles = new ArrayList<>();
+    private final HudSink sink;
+    private final Random rng = new Random(1337L);
+    private final Map<Integer, float[]> prevBricks = new HashMap<>();
+    private final float[] tmpColor = new float[3];
+    private volatile float touchTarget = 0f;
+    private volatile boolean launchQueued = false;
+    private volatile boolean paused = false;
+    private String lastHud = "";
+    private String lastStatus = "";
+
+    public GameSession(HudSink sink) {
+        this.sink = sink;
+    }
+
+    public void onTouch(float x, int width, boolean down) {
+        float f = width > 0 ? x / width : 0.5f;
+        touchTarget = core.mapTouch(f);
+        if (down) {
+            launchQueued = true;
+        }
+    }
+
+    public void setPaused(boolean value) {
+        paused = value;
+        if (value) {
+            launchQueued = false;
+        }
+    }
+
+    public void setLanguage(int value) {
+        core.setLanguage(value);
+        lastHud = "";
+        lastStatus = "";
+    }
+
+    public void setSensitivity(float value) {
+        core.setSensitivity(value);
+    }
+
+    public void tick(float dt) {
+        if (!paused) {
+            float target = touchTarget;
+            boolean action = launchQueued;
+            launchQueued = false;
+            core.update(dt, target, action);
+            updateEffects(dt);
+        } else {
+            launchQueued = false;
+        }
+        updateHud();
+    }
+
+    private static void brickColor(int hp, float[] out) {
+        if (hp >= 3) {
+            out[0] = 1.0f;
+            out[1] = 0.55f;
+            out[2] = 0.10f;
+        } else if (hp == 2) {
+            out[0] = 1.0f;
+            out[1] = 0.22f;
+            out[2] = 0.72f;
+        } else {
+            out[0] = 0.10f;
+            out[1] = 0.82f;
+            out[2] = 1.0f;
+        }
+    }
+
+    private void spawnBurst(float x, float y, float z, int hp, int count) {
+        brickColor(hp, tmpColor);
+        for (int i = 0; i < count; i++) {
+            Particle p = new Particle();
+            p.x = x + (rng.nextFloat() - 0.5f) * 0.5f;
+            p.y = y + (rng.nextFloat() - 0.5f) * 0.6f;
+            p.z = z + (rng.nextFloat() - 0.5f) * 0.4f;
+            double a = rng.nextDouble() * Math.PI * 2.0;
+            float sp = 1.8f + rng.nextFloat() * 3.8f;
+            p.vx = (float) Math.cos(a) * sp;
+            p.vz = (float) Math.sin(a) * sp * 0.8f;
+            p.vy = 1.2f + rng.nextFloat() * 4.2f;
+            p.size = 0.07f + rng.nextFloat() * 0.10f;
+            p.maxLife = 0.45f + rng.nextFloat() * 0.45f;
+            p.life = p.maxLife;
+            float k = 1.0f + rng.nextFloat() * 0.5f;
+            p.r = Math.min(1f, tmpColor[0] * k + 0.08f);
+            p.g = Math.min(1f, tmpColor[1] * k + 0.08f);
+            p.b = Math.min(1f, tmpColor[2] * k + 0.08f);
+            particles.add(p);
+        }
+    }
+
+    private void updateEffects(float dt) {
+        if (core.state == GameCore.STATE_GAME_OVER) {
+            prevBricks.clear();
+        } else {
+            Map<Integer, GameCore.Brick> cur = new HashMap<>();
+            for (GameCore.Brick b : core.bricks) {
+                cur.put(b.bodyId, b);
+            }
+            for (Map.Entry<Integer, float[]> e : prevBricks.entrySet()) {
+                float[] prev = e.getValue();
+                GameCore.Brick b = cur.get(e.getKey());
+                if (b == null) {
+                    spawnBurst(prev[0], prev[1], prev[2], (int) prev[3], 18);
+                } else if (b.hp < (int) prev[3]) {
+                    spawnBurst(b.x, b.y, b.z, (int) prev[3], 5);
+                }
+            }
+            Map<Integer, float[]> next = new HashMap<>();
+            for (GameCore.Brick b : cur.values()) {
+                next.put(b.bodyId, new float[]{b.x, b.y, b.z, b.hp});
+            }
+            prevBricks.clear();
+            prevBricks.putAll(next);
+        }
+        Iterator<Particle> it = particles.iterator();
+        while (it.hasNext()) {
+            Particle p = it.next();
+            p.life -= dt;
+            if (p.life <= 0f) {
+                it.remove();
+                continue;
+            }
+            p.vy -= 13f * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.z += p.vz * dt;
+            if (p.y < 0.04f) {
+                p.y = 0.04f;
+                p.vy = -p.vy * 0.35f;
+                p.vx *= 0.72f;
+                p.vz *= 0.72f;
+            }
+        }
+    }
+
+    private void updateHud() {
+        String hud = core.hudText();
+        String status = core.statusText();
+        if (!hud.equals(lastHud) || !status.equals(lastStatus)) {
+            lastHud = hud;
+            lastStatus = status;
+            sink.postHud(hud, status);
+        }
+    }
+
+    public void packScene(float[] out) {
+        out[0] = core.ballPos[0];
+        out[1] = core.ballPos[1];
+        out[2] = core.ballPos[2];
+        out[3] = core.ballRot[0];
+        out[4] = core.ballRot[1];
+        out[5] = core.ballRot[2];
+        out[6] = core.ballRot[3];
+        out[7] = core.paddleX;
+        int nb = Math.min(core.bricks.size(), MAX_BRICKS);
+        out[8] = nb;
+        for (int i = 0; i < nb; i++) {
+            GameCore.Brick b = core.bricks.get(i);
+            int o = SCENE_BRICKS_OFF + i * 4;
+            out[o] = b.x;
+            out[o + 1] = b.y;
+            out[o + 2] = b.z;
+            out[o + 3] = b.hp;
+        }
+        int np = Math.min(particles.size(), MAX_PARTICLES);
+        out[9] = np;
+        for (int i = 0; i < np; i++) {
+            Particle p = particles.get(i);
+            int o = SCENE_PARTICLES_OFF + i * 8;
+            float s = p.size * (0.35f + 0.65f * (p.life / p.maxLife));
+            out[o] = p.x;
+            out[o + 1] = p.y;
+            out[o + 2] = p.z;
+            out[o + 3] = s;
+            out[o + 4] = p.r;
+            out[o + 5] = p.g;
+            out[o + 6] = p.b;
+            out[o + 7] = 0f;
+        }
+    }
+}

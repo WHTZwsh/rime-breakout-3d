@@ -1,0 +1,171 @@
+# Rime Breakout 3D
+
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 2.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。
+
+![opengl preview](screenshot_preview.png)
+
+![vulkan preview](screenshot_vulkan_preview.png)
+
+> 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD 与右上角设置按钮。
+
+## 功能
+
+- **物理**：Rime Physics Engine 0.1.1（Rust 核心 + JNI）。真实重力 `(0, -9.81, 0)` m/s²、球体 / 盒体碰撞、库仑摩擦、恢复系数、角动量与滚动、休眠与接触事件。
+- **双渲染后端**：
+  - OpenGL ES 2.0（GLSurfaceView + 内嵌 GLSL ES 100 着色器）
+  - Vulkan 1.0（原生 C++：`VK_KHR_android_surface` + swapchain + 深度缓冲 + 3 条图形管线；128 字节 push constants 逐物体变换，80 字节相机 UBO；SPIR-V 着色器）
+  - 设置中切换后立即重建游戏视图，`GameSession` 保留当前关卡、分数、生命、球与挡板状态；设备不支持 Vulkan（`FEATURE_VULKAN_HARDWARE_VERSION`）或初始化 / 连续渲染失败时自动回退 OpenGL 并记住选择。
+- **设置（右上角按钮）**：
+  - 语言：English / 中文，默认 **English**；HUD、状态提示、设置界面即时切换并持久化。
+  - 渲染器：OpenGL / Vulkan，持久化。
+  - 灵敏度：`0.5×–2.5×`（步进 0.1，默认 1.0×），持久化；触摸映射与挡板最大速度同步缩放。
+  - 关于：显示制作者与开源说明，Close 右侧 GitHub 图标按钮（与整体 UI 同风格）点击跳转 https://github.com/WHTZwsh/rime-physics-engine 。
+  - 弹窗打开期间物理暂停，关闭恢复。
+- **玩法**：3 条命；砖块 1–3 点耐久（青 1 / 洋红 2 / 琥珀 3）；每次命中 +10，击碎额外 `40 × 最大耐久`；逐关增加排数至 5 排并提高球速（`8.0 + 0.7 × (关卡 − 1)` m/s，上限 12 m/s）；球出界扣命，清空砖块过关；GAME OVER 后点击重开。
+- **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、背景渐变、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）。
+
+## 操作
+
+- **拖动**：挡板横向跟随手指移动。默认 1.0× 灵敏度时最大速度 28 m/s（`14 + 14 × 灵敏度`，范围 21–49 m/s），比 v1.1 的 16 m/s 更跟手。
+- **点击**：READY 状态发球；GAME OVER 后点击重开。
+- **右上角按钮**：打开设置。
+
+## 灵敏度与街机规则
+
+- 触摸映射：`worldX = (2 × 屏幕横向比例 − 1) × 4.35 × 灵敏度`，再钳制到 `±2.9`。
+- 挡板是运动学刚体，最大跟随速度 `14 + 14 × 灵敏度` m/s；碰撞仍由引擎按真实物理计算。
+- 每帧对球施加沿速度方向的中心冲量，把速度稳定在关卡目标值，并保证 `|vx| ≥ 0.18 v`、`|vz| ≥ 0.30 v`，避免纯横向 / 纯纵向死循环。
+- 材质：球 restitution 0.05、friction 0.03；砖块 restitution 1.0、friction 0.15；侧壁 / 后壁 restitution 1.0；挡板 restitution 1.0、friction 0.7；桌面 friction 0.01。恢复系数混合取 `max`，摩擦混合取 `√(μA μB)`。
+
+## 工程结构
+
+```
+RimeBreakout3D/
+├── app/src/main/
+│   ├── AndroidManifest.xml
+│   ├── assets/github_icon.png
+│   ├── java/com/rime/physics/          Rime 引擎 Java 绑定（JNI）
+│   ├── java/com/rimebreakout/
+│   │   ├── GameCore.java               纯 Java 物理世界、关卡、计分、状态机（不依赖 Android）
+│   │   ├── GameSession.java            共享会话：输入、暂停、粒子、HUD 节流、Vulkan 场景打包（不依赖 Android）
+│   │   ├── GameRenderer.java           OpenGL ES 2.0 渲染器
+│   │   ├── VulkanView.java             SurfaceView + 渲染线程
+│   │   ├── VulkanNative.java           Vulkan JNI 声明
+│   │   ├── Mesh.java                   GL 程序化网格
+│   │   └── MainActivity.java           界面、设置 / 关于弹窗、渲染器切换
+│   ├── cpp/
+│   │   ├── vulkan_renderer.cpp         Vulkan 渲染器（Android swapchain / 离屏测试双路径）
+│   │   ├── vk_shaders.h                内嵌 SPIR-V 数组（自动生成）
+│   │   └── shaders/*.vert|frag         Vulkan GLSL 450 源码
+│   └── res/                            图标与字符串
+├── tools/gen_vk_shaders.py             SPIR-V → C 头文件
+├── test/                               桌面 JVM 自动化测试（GameCore / GameSession）
+├── build.sh                            手工构建链（无需 Gradle）
+├── screenshot_preview.png              OpenGL 路径预览
+└── screenshot_vulkan_preview.png       Vulkan 路径预览
+```
+
+## 构建
+
+依赖：
+
+- Android SDK：platform `android-34`、build-tools `34.0.0`
+- Android NDK r26（API 24；提供 `libvulkan.so`、`libandroid.so` 桩库与 clang++）
+- JDK 11+、Python 3
+- 引擎侧 Android JNI 库：`librime_jni.so`（由 Rime Physics Engine 的 `make android` 生成）
+
+引擎与游戏放在同级目录，或通过 `RIME_ENGINE_DIR` 指定引擎路径：
+
+```bash
+git clone https://github.com/WHTZwsh/rime-physics-engine.git
+git clone https://github.com/WHTZwsh/rime-breakout-3d.git
+cd rime-physics-engine
+export ANDROID_NDK_HOME=/path/to/android-ndk
+rustup target add aarch64-linux-android x86_64-linux-android
+make android                      # 生成 build/android/<abi>/librime_jni.so
+cd ../rime-breakout-3d
+export ANDROID_HOME=/path/to/android-sdk
+./build.sh                        # 生成 RimeBreakout3D.apk
+```
+
+`build.sh` 的流程：`javac`（Java 8 字节码）→ `d8` → `aapt2 compile/link`（含 assets）→ NDK clang++ 编译 `libgame_vk.so`（`arm64-v8a`、`x86_64`，`-static-libstdc++`）→ 合并 `classes.dex` 与 4 个 `.so` → `zipalign` → `apksigner`。首次构建会在 `build/` 生成自签名 keystore（`rimebreakout`），不会提交到仓库。
+
+### Vulkan 着色器重新生成（可选）
+
+仓库已包含生成的 `vk_shaders.h`，普通构建不需要 `glslang`。在仓库根目录执行：
+
+```bash
+cd app/src/main/cpp/shaders
+for f in obj.vert obj.frag floor.frag bg.vert bg.frag; do
+  glslangValidator -V --target-env vulkan1.0 "$f" -o "$f.spv"
+  spirv-val "$f.spv"
+done
+cd ../../../..
+python3 tools/gen_vk_shaders.py
+```
+
+### 桌面 Vulkan 离屏验证（可选）
+
+`vulkan_renderer.cpp` 在定义 `VK_OFFSCREEN_TEST` 时会编译为桌面程序（不依赖 Android / JNI），用同一套管线把示例场景渲染到离屏图像并写出 PPM：
+
+```bash
+g++ -O2 -std=c++17 -DVK_OFFSCREEN_TEST app/src/main/cpp/vulkan_renderer.cpp -lvulkan -lm -o build/vk_offscreen
+VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.ppm 1600 720
+```
+
+## APK 信息（v1.3）
+
+| 项 | 值 |
+| --- | --- |
+| 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
+| versionCode / versionName | 4 / 1.3 |
+| minSdk / targetSdk | 24（Android 7.0）/ 34 |
+| ABI | `arm64-v8a`、`x86_64` |
+| 文件大小 | 1,303,361 字节（约 1.24 MB） |
+| APK SHA-256 | `6e54765f8cf8f1c136ec4d11260fbc65f45cefc764945ee7144ca3eeb577280c` |
+| 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
+| 原生库 | `librime_jni.so` 1,141,704 / 1,175,184 字节；`libgame_vk.so` 324,776 / 315,488 字节（arm64 / x86_64） |
+| 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
+| 清单属性 | `android:extractNativeLibs="true"` |
+
+APK 未提交到仓库，按上文 `./build.sh` 生成。
+
+## 验证情况
+
+已执行并通过：
+
+- **核心逻辑（桌面 JVM 调用引擎 Linux JNI）**：`test/RimeGameTest.java`
+  - 设置：默认英文 HUD；中 / 英文案切换；`mapTouch`（2.0× 时 0.75 → 2.9；0.5× → 1.0875）；灵敏度钳制 0.5–2.5；挡板最大速度 28 / 49 m/s 与单帧位移 0.467 / 0.817 m。
+  - 会话：HUD 回调推送；点击发球进入 PLAYING；`packScene` 中球位置 / 四元数 / 挡板 / 25 块砖 / 粒子计数与对象状态逐项一致；暂停期间球不动。
+  - 关卡：AI 追球约 143 秒清完第 1–2 关进入第 3 关；长时测试（`test/LongRun.java`）415.5 秒进入第 6 关、3 条命未丢、无 NaN；漏球测试 3 条命依次丢失进入 GAME OVER，点击后分数 / 关卡 / 砖块 / 生命重置。
+- **着色器**：5 个 GLSL ES 100 着色器通过 `glslangValidator`；5 个 Vulkan GLSL 450 着色器通过 `glslangValidator -V` 与 `spirv-val`。
+- **Vulkan 渲染路径**：桌面 lavapipe 离屏渲染成功生成 `screenshot_vulkan_preview.png`，与 OpenGL 预览构图、配色、几何一致（本次调试中修复了透视矩阵列主序位置错误）。
+- **OpenGL 渲染路径**：同一相机 / 网格 / 着色器经转译后在桌面软件 EGL 下渲染生成 `screenshot_preview.png`。
+- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号与 Java native 方法一致、`classes.dex` 内新文案与设置项字符串均已确认。
+
+未执行：
+
+- 未在真实 Android 设备或模拟器上安装运行；v1.3 的 Vulkan swapchain 路径（`VK_KHR_android_surface`、`vkQueuePresentKHR`、surface 生命周期）与设置弹窗点击流程只经过编译、静态检查与桌面离屏渲染验证，尚未在真我 V11s（Android 11，Mali-G57）实机确认。如 Vulkan 初始化失败会自动回退 OpenGL。
+- 未在真机上验证触摸手感、帧率与 GPU 兼容性。
+
+## 更新记录
+
+- **v1.3（versionCode 4）**：设置新增渲染器选项（OpenGL / Vulkan，即时切换并保留游戏状态，不支持时自动回退 OpenGL）；默认语言改为 English；关于文案更新为「游戏本体已开源」并在 Close 右侧新增 GitHub 图标按钮（点击打开引擎仓库）；新增 Vulkan 原生渲染器（`libgame_vk.so`）、Vulkan SPIR-V 着色器与离屏验证路径；抽取 `GameSession` 使两套后端共享同一份游戏状态。
+- **v1.2（versionCode 3）**：新增设置（语言 / 灵敏度 / 关于）；挡板最大速度由 16 m/s 提升到默认 28 m/s 并随灵敏度缩放；设置弹窗打开时暂停物理。
+- **v1.1（versionCode 2）**：修复启动闪退 —— 旧 JNI 库动态依赖 `libc++_shared.so` 但 APK 未打包，改为 `-static-libstdc++` 静态链接并在清单声明 `extractNativeLibs="true"`。
+- **v1.0（versionCode 1）**：首个构建。
+
+## 已知限制
+
+- Vulkan 路径未真机验证；部分厂商驱动对 push constant / 布局要求更严格，若出现异常会在连续 3 次渲染失败后自动回退 OpenGL。
+- 仅横屏；仅响应主触摸点。
+- 无音效、震动、排行榜；分数仅本地显示。
+- 自签名证书，安装时系统会提示「未知来源应用」。
+
+## 许可证
+
+MIT，详见 [LICENSE](LICENSE)。
+
+## 致谢
+
+物理引擎：[Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine)（MIT）。如果喜欢本项目，欢迎给引擎仓库点个 star。

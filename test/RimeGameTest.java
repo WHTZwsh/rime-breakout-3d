@@ -1,0 +1,145 @@
+import com.rimebreakout.GameCore;
+import com.rimebreakout.GameSession;
+
+public final class RimeGameTest {
+    private static boolean finite(float v) {
+        return !Float.isNaN(v) && !Float.isInfinite(v);
+    }
+
+    private static void play(GameCore game, long seed, int maxFrames, boolean track, int targetLevel, boolean expectGameOver) {
+        int frames = 0;
+        int startLevel = game.level;
+        float minY = 10f;
+        float maxY = -10f;
+        while (frames < maxFrames) {
+            float target;
+            if (track) {
+                target = game.ballPos[0];
+            } else {
+                target = game.ballPos[0] > 0f ? -3.4f : 3.4f;
+            }
+            boolean action = game.state == GameCore.STATE_READY;
+            game.update(1f / 60f, target, action);
+            frames++;
+            if (game.state == GameCore.STATE_PLAYING) {
+                minY = Math.min(minY, game.ballPos[1]);
+                maxY = Math.max(maxY, game.ballPos[1]);
+            }
+            if (!finite(game.ballPos[0]) || !finite(game.ballPos[1]) || !finite(game.ballPos[2])) {
+                throw new AssertionError("ball position NaN/Inf at frame " + frames);
+            }
+            if (game.state == GameCore.STATE_GAME_OVER) {
+                if (!expectGameOver) throw new AssertionError("unexpected game over at frame " + frames + " level=" + game.level + " score=" + game.score);
+                System.out.printf("game over reached after %.1fs, score=%d, level=%d, bricksLeft=%d%n", frames / 60f, game.score, game.level, game.remaining);
+                return;
+            }
+            if (!expectGameOver && game.level >= targetLevel) {
+                System.out.printf("cleared levels up to %d in %.1fs, score=%d, lives=%d, ballY=[%.3f, %.3f]%n", game.level, frames / 60f, game.score, game.lives, minY, maxY);
+                return;
+            }
+        }
+        throw new AssertionError("goal not reached: state=" + game.state + " level=" + game.level + " remaining=" + game.remaining + " score=" + game.score + " ball=" + game.ballPos[0] + "," + game.ballPos[1] + "," + game.ballPos[2]);
+    }
+
+    private static void testSettings() {
+        GameCore g = new GameCore();
+        g.setLanguage(1);
+        if (!g.hudText().startsWith("SCORE")) throw new AssertionError("en hud: " + g.hudText());
+        if (!g.statusText().contains("TAP TO LAUNCH")) throw new AssertionError("en status: " + g.statusText());
+        g.setLanguage(0);
+        if (!g.hudText().startsWith("分数")) throw new AssertionError("zh hud: " + g.hudText());
+        if (!g.statusText().contains("点击发球")) throw new AssertionError("zh status: " + g.statusText());
+        g.setSensitivity(2.0f);
+        float tx = g.mapTouch(0.75f);
+        if (Math.abs(tx - 2.9f) > 1e-4f) throw new AssertionError("mapTouch high " + tx);
+        g.setSensitivity(0.5f);
+        tx = g.mapTouch(0.75f);
+        if (Math.abs(tx - 1.0875f) > 1e-3f) throw new AssertionError("mapTouch low " + tx);
+        g.setSensitivity(5.0f);
+        if (Math.abs(g.sensitivity - 2.5f) > 1e-4f) throw new AssertionError("clamp high " + g.sensitivity);
+        g.setSensitivity(0.1f);
+        if (Math.abs(g.sensitivity - 0.5f) > 1e-4f) throw new AssertionError("clamp low " + g.sensitivity);
+        g.setSensitivity(1.0f);
+        if (Math.abs(g.paddleMaxSpeed() - 28.0f) > 1e-4f) throw new AssertionError("speed " + g.paddleMaxSpeed());
+        float x0 = g.paddleX;
+        g.update(1f / 60f, 2.0f, false);
+        float step1 = g.paddleX - x0;
+        if (Math.abs(step1 - 28f / 60f) > 0.01f) throw new AssertionError("paddle step " + step1);
+        for (int i = 0; i < 8; i++) g.update(1f / 60f, 2.0f, false);
+        if (Math.abs(g.paddleX - 2.0f) > 0.01f) throw new AssertionError("paddle settle " + g.paddleX);
+        g.setSensitivity(2.5f);
+        float before = g.paddleX;
+        g.update(1f / 60f, -2.9f, false);
+        float fast = before - g.paddleX;
+        if (Math.abs(fast - 49f / 60f) > 0.02f) throw new AssertionError("fast step " + fast);
+        GameCore def = new GameCore();
+        if (!def.hudText().startsWith("SCORE")) throw new AssertionError("default language should be English: " + def.hudText());
+        System.out.printf("settings OK: default=en, zh/en strings, mapTouch, clamp, paddle 28/49 m/s (steps %.3f / %.3f m)%n", step1, fast);
+    }
+
+    private static void testSession() {
+        final String[] last = new String[2];
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+                last[0] = hud;
+                last[1] = status;
+            }
+        });
+        s.tick(1f / 60f);
+        if (last[0] == null || !last[0].startsWith("SCORE") || !last[1].contains("TAP TO LAUNCH")) {
+            throw new AssertionError("hud/status not pushed: " + last[0] + " | " + last[1]);
+        }
+        if (s.core.state != GameCore.STATE_READY || s.core.bricks.size() != 25) throw new AssertionError("initial state");
+        s.onTouch(750f, 1000, true);
+        for (int i = 0; i < 6 && s.core.state == GameCore.STATE_READY; i++) {
+            s.tick(1f / 60f);
+        }
+        if (s.core.state != GameCore.STATE_PLAYING) throw new AssertionError("should be playing after launch, state=" + s.core.state);
+        for (int i = 0; i < 24; i++) {
+            s.tick(1f / 60f);
+            if (s.core.state != GameCore.STATE_PLAYING) break;
+        }
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.packScene(scene);
+        if (scene[0] != s.core.ballPos[0] || scene[1] != s.core.ballPos[1] || scene[2] != s.core.ballPos[2]) throw new AssertionError("ball scene mismatch");
+        if (scene[3] != s.core.ballRot[0] || scene[6] != s.core.ballRot[3]) throw new AssertionError("quat scene mismatch");
+        if (Math.abs(scene[7] - s.core.paddleX) > 1e-6f) throw new AssertionError("paddle mismatch");
+        if (scene[7] < 1.0f) throw new AssertionError("paddle did not follow touch: " + scene[7]);
+        int nb = s.core.bricks.size();
+        if ((int) scene[8] != nb) throw new AssertionError("brick count " + scene[8] + " vs " + nb);
+        for (int i = 0; i < nb; i++) {
+            GameCore.Brick b = s.core.bricks.get(i);
+            int o = GameSession.SCENE_BRICKS_OFF + i * 4;
+            if (scene[o] != b.x || scene[o + 1] != b.y || scene[o + 2] != b.z || (int) scene[o + 3] != b.hp) throw new AssertionError("brick data mismatch " + i);
+        }
+        int np = Math.min(s.particles.size(), GameSession.MAX_PARTICLES);
+        if ((int) scene[9] != np) throw new AssertionError("particle count " + scene[9] + " vs " + np);
+        s.setPaused(true);
+        float bx = s.core.ballPos[0];
+        for (int i = 0; i < 30; i++) s.tick(1f / 60f);
+        if (s.core.ballPos[0] != bx) throw new AssertionError("paused session moved ball");
+        s.setPaused(false);
+        System.out.printf("session OK: state=%d bricks=%d particles=%d paddle=%.3f sceneFloats=%d%n", s.core.state, nb, np, scene[7], GameSession.SCENE_FLOATS);
+    }
+
+    public static void main(String[] args) {
+        testSettings();
+        testSession();
+        System.out.println("rime version " + com.rime.physics.RimeWorld.version());
+        GameCore game = new GameCore();
+        System.out.printf("level 1: bricks=%d%n", game.remaining);
+        if (game.remaining != 25) throw new AssertionError("level 1 brick count " + game.remaining);
+        play(game, 1, 60 * 600, true, 3, false);
+
+        GameCore loose = new GameCore();
+        play(loose, 2, 60 * 300, false, 99, true);
+        if (loose.lives != 0) throw new AssertionError("lives should be 0");
+        loose.update(1f / 60f, 0f, true);
+        if (loose.state != GameCore.STATE_READY || loose.lives != 3 || loose.level != 1 || loose.score != 0 || loose.remaining != 25) {
+            throw new AssertionError("restart failed state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " score=" + loose.score + " remaining=" + loose.remaining);
+        }
+        System.out.println("restart OK: state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " bricks=" + loose.remaining);
+        System.out.println("game core tests OK");
+    }
+}

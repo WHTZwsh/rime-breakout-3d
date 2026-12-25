@@ -1,0 +1,9 @@
+build/
+*.apk
+*.zip
+*.spv
+*.keystore
+__pycache__/
+*.pyc
+.DS_Store
+*.idsig
