@@ -971,15 +971,27 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     VkSurfaceCapabilitiesKHR caps;
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(c->phys, c->surface, &caps) != VK_SUCCESS) return 0;
     VkExtent2D ext;
-    if (caps.currentExtent.width != 0xFFFFFFFFu) {
-        ext = caps.currentExtent;
-    } else {
+    VkSurfaceTransformFlagBitsKHR preTransform;
+    if ((caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) != 0) {
+        preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
         ext.width = (uint32_t) wantW;
         ext.height = (uint32_t) wantH;
         if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
         if (ext.width > caps.maxImageExtent.width) ext.width = caps.maxImageExtent.width;
         if (ext.height < caps.minImageExtent.height) ext.height = caps.minImageExtent.height;
         if (ext.height > caps.maxImageExtent.height) ext.height = caps.maxImageExtent.height;
+    } else {
+        preTransform = caps.currentTransform;
+        if (caps.currentExtent.width != 0xFFFFFFFFu) {
+            ext = caps.currentExtent;
+        } else {
+            ext.width = (uint32_t) wantW;
+            ext.height = (uint32_t) wantH;
+            if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
+            if (ext.width > caps.maxImageExtent.width) ext.width = caps.maxImageExtent.width;
+            if (ext.height < caps.minImageExtent.height) ext.height = caps.minImageExtent.height;
+            if (ext.height > caps.maxImageExtent.height) ext.height = caps.maxImageExtent.height;
+        }
     }
     if (ext.width == 0 || ext.height == 0) return 0;
     uint32_t count = caps.minImageCount + 1;
@@ -995,7 +1007,7 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    ci.preTransform = caps.currentTransform;
+    ci.preTransform = preTransform;
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     ci.clipped = VK_TRUE;

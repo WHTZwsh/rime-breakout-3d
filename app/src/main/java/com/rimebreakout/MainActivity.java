@@ -50,6 +50,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private TextView dlgRendererLabel;
     private TextView dlgSensLabel;
     private TextView dlgSensValue;
+    private TextView dlgSensHint;
     private TextView dlgLow;
     private TextView dlgHigh;
     private TextView dlgAboutBtn;
@@ -301,6 +302,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgRendererLabel = null;
                     dlgSensLabel = null;
                     dlgSensValue = null;
+                    dlgSensHint = null;
                     dlgLow = null;
                     dlgHigh = null;
                     dlgAboutBtn = null;
@@ -324,30 +326,46 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(22), dp(18), dp(22), dp(16));
+        box.setPadding(dp(20), dp(14), dp(20), dp(14));
         box.setBackground(panelBg());
 
-        dlgTitle = makeLabel("", 21f, 0xFF9FF6FF, true);
+        dlgTitle = makeLabel("", 20f, 0xFF9FF6FF, true);
         box.addView(dlgTitle);
 
-        dlgLangLabel = makeLabel("", 15f, 0xFFCFE9FF, false);
-        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ll.topMargin = dp(14);
-        box.addView(dlgLangLabel, ll);
+        LinearLayout cols = new LinearLayout(this);
+        cols.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams colsp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        colsp.topMargin = dp(10);
+        box.addView(cols, colsp);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        llp.rightMargin = dp(12);
+        cols.addView(left, llp);
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.leftMargin = dp(12);
+        cols.addView(right, rlp);
+
+        dlgLangLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
+        left.addView(dlgLangLabel);
 
         LinearLayout langRow = new LinearLayout(this);
         langRow.setOrientation(LinearLayout.HORIZONTAL);
-        dlgBtnZh = makePill("中文", lang == 0, 15f);
-        dlgBtnEn = makePill("English", lang == 1, 15f);
+        dlgBtnZh = makePill("中文", lang == 0, 14f);
+        dlgBtnEn = makePill("English", lang == 1, 14f);
         LinearLayout.LayoutParams zlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        zlp.rightMargin = dp(5);
+        zlp.rightMargin = dp(4);
         langRow.addView(dlgBtnZh, zlp);
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        elp.leftMargin = dp(5);
+        elp.leftMargin = dp(4);
         langRow.addView(dlgBtnEn, elp);
         LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lrp.topMargin = dp(8);
-        box.addView(langRow, lrp);
+        lrp.topMargin = dp(6);
+        left.addView(langRow, lrp);
         dlgBtnZh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -361,24 +379,24 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             }
         });
 
-        dlgRendererLabel = makeLabel("", 15f, 0xFFCFE9FF, false);
+        dlgRendererLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rl.topMargin = dp(14);
-        box.addView(dlgRendererLabel, rl);
+        rl.topMargin = dp(10);
+        left.addView(dlgRendererLabel, rl);
 
         LinearLayout renderRow = new LinearLayout(this);
         renderRow.setOrientation(LinearLayout.HORIZONTAL);
-        dlgBtnGl = makePill("OpenGL", rendererMode == 0, 15f);
-        dlgBtnVk = makePill("Vulkan", rendererMode == 1, 15f);
+        dlgBtnGl = makePill("OpenGL", rendererMode == 0, 14f);
+        dlgBtnVk = makePill("Vulkan", rendererMode == 1, 14f);
         LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        glp.rightMargin = dp(5);
+        glp.rightMargin = dp(4);
         renderRow.addView(dlgBtnGl, glp);
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        vlp.leftMargin = dp(5);
+        vlp.leftMargin = dp(4);
         renderRow.addView(dlgBtnVk, vlp);
         LinearLayout.LayoutParams rrp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rrp.topMargin = dp(8);
-        box.addView(renderRow, rrp);
+        rrp.topMargin = dp(6);
+        left.addView(renderRow, rrp);
         dlgBtnGl.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -394,21 +412,19 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
         LinearLayout sensHead = new LinearLayout(this);
         sensHead.setOrientation(LinearLayout.HORIZONTAL);
-        dlgSensLabel = makeLabel("", 15f, 0xFFCFE9FF, false);
+        dlgSensLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
         sensHead.addView(dlgSensLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        dlgSensValue = makeLabel(String.format(Locale.US, "%.1f×", sens), 16f, 0xFF6FE7FF, true);
+        dlgSensValue = makeLabel(String.format(Locale.US, "%.1f×", sens), 15f, 0xFF6FE7FF, true);
         dlgSensValue.setGravity(Gravity.END);
         sensHead.addView(dlgSensValue, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams shp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        shp.topMargin = dp(14);
-        box.addView(sensHead, shp);
+        right.addView(sensHead, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         SeekBar bar = new SeekBar(this);
         bar.setMax(Math.round((GameCore.SENS_MAX - GameCore.SENS_MIN) / 0.1f));
         bar.setProgress(Math.round((sens - GameCore.SENS_MIN) / 0.1f));
         bar.getProgressDrawable().setTint(0xFF4DD9F0);
         bar.getThumb().setTint(0xFF6FE7FF);
-        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
@@ -431,8 +447,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             }
         });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(2);
-        box.addView(bar, bp);
+        bp.topMargin = dp(4);
+        right.addView(bar, bp);
 
         LinearLayout scaleRow = new LinearLayout(this);
         scaleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -441,7 +457,12 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         dlgHigh.setGravity(Gravity.END);
         scaleRow.addView(dlgLow, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         scaleRow.addView(dlgHigh, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        box.addView(scaleRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        right.addView(scaleRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        dlgSensHint = makeLabel("", 11.5f, 0xFF7FA2BE, false);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hp.topMargin = dp(4);
+        right.addView(dlgSensHint, hp);
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -454,7 +475,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         clp.leftMargin = dp(5);
         actionRow.addView(dlgCloseBtn, clp);
         LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        arp.topMargin = dp(16);
+        arp.topMargin = dp(14);
         box.addView(actionRow, arp);
         dlgAboutBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -475,7 +496,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         dialog.setCanceledOnTouchOutside(true);
         trackDialog(dialog);
         dialog.show();
-        applyDialogStyle(dialog, 0.74f, 460);
+        applyDialogStyle(dialog, 0.86f, 560);
     }
 
     private void openGithub() {
@@ -576,6 +597,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));
+        if (dlgSensHint != null) dlgSensHint.setText(t("同时缩放触摸范围与挡板速度", "Scales touch range and paddle speed"));
         if (dlgLow != null) dlgLow.setText(t("低", "Low"));
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));
         if (dlgAboutBtn != null) dlgAboutBtn.setText(t("关于", "About"));

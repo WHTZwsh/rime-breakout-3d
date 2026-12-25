@@ -13,9 +13,9 @@
 - **物理**：Rime Physics Engine 0.1.1（Rust 核心 + JNI）。真实重力 `(0, -9.81, 0)` m/s²、球体 / 盒体碰撞、库仑摩擦、恢复系数、角动量与滚动、休眠与接触事件。
 - **双渲染后端**：
   - OpenGL ES 2.0（GLSurfaceView + 内嵌 GLSL ES 100 着色器）
-  - Vulkan 1.0（原生 C++：`VK_KHR_android_surface` + swapchain + 深度缓冲 + 3 条图形管线；128 字节 push constants 逐物体变换，80 字节相机 UBO；SPIR-V 着色器）
+  - Vulkan 1.0（原生 C++：`VK_KHR_android_surface` + swapchain + 深度缓冲 + 3 条图形管线；128 字节 push constants 逐物体变换，80 字节相机 UBO；SPIR-V 着色器；swapchain 使用 `VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR` 与 SurfaceView 横屏尺寸，避免 Android 预旋转导致的 90° 画面旋转）
   - 设置中切换后立即重建游戏视图，`GameSession` 保留当前关卡、分数、生命、球与挡板状态；设备不支持 Vulkan（`FEATURE_VULKAN_HARDWARE_VERSION`）或初始化 / 连续渲染失败时自动回退 OpenGL 并记住选择。
-- **设置（右上角按钮）**：
+- **设置（右上角按钮，横屏双列紧凑布局，约 250 dp 高，适配 360 dp 高度的手机）**：
   - 语言：English / 中文，默认 **English**；HUD、状态提示、设置界面即时切换并持久化。
   - 渲染器：OpenGL / Vulkan，持久化。
   - 灵敏度：`0.5×–2.5×`（步进 0.1，默认 1.0×），持久化；触摸映射与挡板最大速度同步缩放。
@@ -113,18 +113,18 @@ g++ -O2 -std=c++17 -DVK_OFFSCREEN_TEST app/src/main/cpp/vulkan_renderer.cpp -lvu
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.ppm 1600 720
 ```
 
-## APK 信息（v1.3）
+## APK 信息（v1.4）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 4 / 1.3 |
+| versionCode / versionName | 5 / 1.4 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
 | 文件大小 | 1,303,361 字节（约 1.24 MB） |
-| APK SHA-256 | `6e54765f8cf8f1c136ec4d11260fbc65f45cefc764945ee7144ca3eeb577280c` |
+| APK SHA-256 | `ab35f9fda66e78f4bfafb6d765354f30eff3931a6a400624e7e035817bed41a1` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
-| 原生库 | `librime_jni.so` 1,141,704 / 1,175,184 字节；`libgame_vk.so` 324,776 / 315,488 字节（arm64 / x86_64） |
+| 原生库 | `librime_jni.so` 1,141,704 / 1,175,184 字节；`libgame_vk.so` 324,792 / 315,552 字节（arm64 / x86_64） |
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"` |
 
@@ -145,11 +145,12 @@ APK 未提交到仓库，按上文 `./build.sh` 生成。
 
 未执行：
 
-- 未在真实 Android 设备或模拟器上安装运行；v1.3 的 Vulkan swapchain 路径（`VK_KHR_android_surface`、`vkQueuePresentKHR`、surface 生命周期）与设置弹窗点击流程只经过编译、静态检查与桌面离屏渲染验证，尚未在真我 V11s（Android 11，Mali-G57）实机确认。如 Vulkan 初始化失败会自动回退 OpenGL。
+- 未在真实 Android 设备或模拟器上安装运行；v1.4 针对真机反馈修复了 Vulkan 画面旋转与设置弹窗裁剪，但修复后的 Vulkan swapchain 路径（`VK_KHR_android_surface`、`preTransform`、`vkQueuePresentKHR`、surface 生命周期）与双列设置弹窗只经过编译、静态检查与桌面离屏渲染验证，尚未在真我 V11s（Android 11，Mali-G57）上再次实机确认。如 Vulkan 初始化失败会自动回退 OpenGL。
 - 未在真机上验证触摸手感、帧率与 GPU 兼容性。
 
 ## 更新记录
 
+- **v1.4（versionCode 5）**：修复 v1.3 真机反馈的两个问题：① Vulkan 画面旋转 90° —— swapchain 原先使用 `preTransform = caps.currentTransform` 且直接采用 `caps.currentExtent`，在 Android 横屏下触发预旋转；现改为在支持时使用 `VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR` 并以 SurfaceView 实际横屏像素尺寸作为 extent，由系统按窗口方向合成。② 设置弹窗新增渲染器一栏后在 360 dp 高度的横屏手机上纵向溢出，底部 About / Close 行被裁掉导致「关于」入口不可见；现改为左右双列紧凑布局（左列语言 + 渲染器，右列灵敏度 + 说明），整体高度约 250 dp。功能与文案与 v1.3 相同。
 - **v1.3（versionCode 4）**：设置新增渲染器选项（OpenGL / Vulkan，即时切换并保留游戏状态，不支持时自动回退 OpenGL）；默认语言改为 English；关于文案更新为「游戏本体已开源」并在 Close 右侧新增 GitHub 图标按钮（点击打开引擎仓库）；新增 Vulkan 原生渲染器（`libgame_vk.so`）、Vulkan SPIR-V 着色器与离屏验证路径；抽取 `GameSession` 使两套后端共享同一份游戏状态。
 - **v1.2（versionCode 3）**：新增设置（语言 / 灵敏度 / 关于）；挡板最大速度由 16 m/s 提升到默认 28 m/s 并随灵敏度缩放；设置弹窗打开时暂停物理。
 - **v1.1（versionCode 2）**：修复启动闪退 —— 旧 JNI 库动态依赖 `libc++_shared.so` 但 APK 未打包，改为 `-static-libstdc++` 静态链接并在清单声明 `extractNativeLibs="true"`。
