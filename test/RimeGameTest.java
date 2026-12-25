@@ -1,5 +1,6 @@
 import com.rimebreakout.GameCore;
 import com.rimebreakout.GameSession;
+import com.rimebreakout.UpdateChecker;
 
 public final class RimeGameTest {
     private static boolean finite(float v) {
@@ -123,9 +124,30 @@ public final class RimeGameTest {
         System.out.printf("session OK: state=%d bricks=%d particles=%d paddle=%.3f sceneFloats=%d%n", s.core.state, nb, np, scene[7], GameSession.SCENE_FLOATS);
     }
 
+    private static void testUpdateChecker() {
+        if (UpdateChecker.compareVersions("1.10", "1.9") != 1) throw new AssertionError("1.10 > 1.9");
+        if (UpdateChecker.compareVersions("v2.0", "1.99") != 1) throw new AssertionError("2.0 > 1.99");
+        if (UpdateChecker.compareVersions("1.5", "v1.5") != 0) throw new AssertionError("1.5 == v1.5");
+        if (UpdateChecker.compareVersions("1.4", "1.5") != -1) throw new AssertionError("1.4 < 1.5");
+        int[] p = UpdateChecker.parseVersion("v1.15.2-beta");
+        if (p[0] != 1 || p[1] != 15 || p[2] != 2) throw new AssertionError("parseVersion");
+        String json = "{\"tag_name\":\"v1.6\",\"html_url\":\"https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v1.6\",\"assets\":[{\"name\":\"src.zip\",\"browser_download_url\":\"https://x/rime-source.zip\"},{\"name\":\"RimeBreakout3D.apk\",\"browser_download_url\":\"https://x/RimeBreakout3D.apk\"}]}";
+        UpdateChecker.Result r = UpdateChecker.parseLatestRelease(json, "1.5");
+        if (!r.ok || !r.hasUpdate) throw new AssertionError("expected update");
+        if (!"1.6".equals(r.latestVersion)) throw new AssertionError("latest " + r.latestVersion);
+        if (r.apkUrl == null || !r.apkUrl.endsWith("RimeBreakout3D.apk")) throw new AssertionError("apk " + r.apkUrl);
+        if (r.releaseUrl == null || !r.releaseUrl.contains("/releases/tag/v1.6")) throw new AssertionError("releaseUrl " + r.releaseUrl);
+        UpdateChecker.Result same = UpdateChecker.parseLatestRelease(json, "1.6");
+        if (!same.ok || same.hasUpdate) throw new AssertionError("same version marked update");
+        UpdateChecker.Result bad = UpdateChecker.parseLatestRelease("{\"message\":\"rate limited\"}", "1.5");
+        if (bad.ok) throw new AssertionError("malformed json should fail");
+        System.out.println("update checker OK: compareVersions, parseVersion, release parse, apk asset");
+    }
+
     public static void main(String[] args) {
         testSettings();
         testSession();
+        testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());
         GameCore game = new GameCore();
         System.out.printf("level 1: bricks=%d%n", game.remaining);

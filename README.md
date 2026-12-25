@@ -8,8 +8,8 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v1.4](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.4/RimeBreakout3D.apk)
-- **源码归档**：[RimeBreakout3D-v1.4-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.4/RimeBreakout3D-v1.4-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v1.5](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.5/RimeBreakout3D.apk)
+- **源码归档**：[RimeBreakout3D-v1.5-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.5/RimeBreakout3D-v1.5-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD 与右上角设置按钮。
@@ -25,8 +25,12 @@
   - 语言：English / 中文，默认 **English**；HUD、状态提示、设置界面即时切换并持久化。
   - 渲染器：OpenGL / Vulkan，持久化。
   - 灵敏度：`0.5×–2.5×`（步进 0.1，默认 1.0×），持久化；触摸映射与挡板最大速度同步缩放。
-  - 关于：显示制作者与开源说明，Close 右侧 GitHub 图标按钮（与整体 UI 同风格）点击跳转 https://github.com/WHTZwsh/rime-physics-engine 。
+  - 关于：显示制作者与开源说明，Close 右侧 GitHub 图标按钮（与整体 UI 同风格）点击跳转 https://github.com/WHTZwsh/rime-physics-engine ；新增「检测新版本 / Check for updates」按钮，请求 GitHub API 比较最新 Release 与当前版本，有新版本时提示是否跳转更新，没有时提示已是最新版本。
   - 弹窗打开期间物理暂停，关闭恢复。
+- **更新检测**：
+  - 启动进入游戏时异步请求 `https://api.github.com/repos/WHTZwsh/rime-breakout-3d/releases/latest`，解析 `tag_name` 与当前 `versionName` 比较（`major.minor.patch` 数值比较）；有更高版本时弹出「发现新版本 vX，是否跳转更新？」对话框，「前往更新 / Update」跳转对应 Release 页面，「稍后 / Later」关闭；无新版本或网络失败时启动流程保持静默。
+  - 关于页手动检测使用同一逻辑，结果始终提示：发现新版本（前往更新 / 稍后）、已是最新版本（确定）、检测失败请检查网络（确定）。
+  - 依赖新增 `android.permission.INTERNET`；使用 `HttpURLConnection`（连接 / 读取超时 6 秒，`User-Agent: RimeBreakout3D-Android`），在后台线程执行，不阻塞渲染与物理；弹窗打开期间物理暂停。
 - **玩法**：3 条命；砖块 1–3 点耐久（青 1 / 洋红 2 / 琥珀 3）；每次命中 +10，击碎额外 `40 × 最大耐久`；逐关增加排数至 5 排并提高球速（`8.0 + 0.7 × (关卡 − 1)` m/s，上限 12 m/s）；球出界扣命，清空砖块过关；GAME OVER 后点击重开。
 - **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、背景渐变、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）。
 
@@ -119,22 +123,22 @@ g++ -O2 -std=c++17 -DVK_OFFSCREEN_TEST app/src/main/cpp/vulkan_renderer.cpp -lvu
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.ppm 1600 720
 ```
 
-## APK 信息（v1.4）
+## APK 信息（v1.5）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 5 / 1.4 |
+| versionCode / versionName | 6 / 1.5 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
-| 文件大小 | 1,303,361 字节（约 1.24 MB） |
-| APK SHA-256 | `ab35f9fda66e78f4bfafb6d765354f30eff3931a6a400624e7e035817bed41a1` |
+| 文件大小 | 1,307,457 字节（约 1.25 MB） |
+| APK SHA-256 | `9bc210780b81ad9b6dbb796ec935ee39cb63b04053fd5168c0078b7071daa2fe` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
 | 原生库 | `librime_jni.so` 1,141,704 / 1,175,184 字节；`libgame_vk.so` 324,792 / 315,552 字节（arm64 / x86_64） |
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
-| 清单属性 | `android:extractNativeLibs="true"` |
+| 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v1.4 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v1.4) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v1.5 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v1.5) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
@@ -143,19 +147,22 @@ APK 不提交到 Git 仓库，已作为 [v1.4 Release](https://github.com/WHTZws
 - **核心逻辑（桌面 JVM 调用引擎 Linux JNI）**：`test/RimeGameTest.java`
   - 设置：默认英文 HUD；中 / 英文案切换；`mapTouch`（2.0× 时 0.75 → 2.9；0.5× → 1.0875）；灵敏度钳制 0.5–2.5；挡板最大速度 28 / 49 m/s 与单帧位移 0.467 / 0.817 m。
   - 会话：HUD 回调推送；点击发球进入 PLAYING；`packScene` 中球位置 / 四元数 / 挡板 / 25 块砖 / 粒子计数与对象状态逐项一致；暂停期间球不动。
+  - 更新检测：`UpdateChecker` 版本解析（`v1.15.2-beta` → 1.15.2）、多位数版本比较（1.10 > 1.9、2.0 > 1.99、1.5 == v1.5）、Release JSON 解析（tag / release 页面 / APK 资产 URL）、同版本不误报、异常 JSON 返回失败；另用真实 GitHub API 验证：当前 1.3 对最新 v1.4 返回可更新，当前 1.4 返回已是最新。
   - 关卡：AI 追球约 143 秒清完第 1–2 关进入第 3 关；长时测试（`test/LongRun.java`）415.5 秒进入第 6 关、3 条命未丢、无 NaN；漏球测试 3 条命依次丢失进入 GAME OVER，点击后分数 / 关卡 / 砖块 / 生命重置。
 - **着色器**：5 个 GLSL ES 100 着色器通过 `glslangValidator`；5 个 Vulkan GLSL 450 着色器通过 `glslangValidator -V` 与 `spirv-val`。
 - **Vulkan 渲染路径**：桌面 lavapipe 离屏渲染成功生成 `screenshot_vulkan_preview.png`，与 OpenGL 预览构图、配色、几何一致（本次调试中修复了透视矩阵列主序位置错误）。
 - **OpenGL 渲染路径**：同一相机 / 网格 / 着色器经转译后在桌面软件 EGL 下渲染生成 `screenshot_preview.png`。
-- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号与 Java native 方法一致、`classes.dex` 内新文案与设置项字符串均已确认。
+- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 6 / versionName 1.5、INTERNET 权限）、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号与 Java native 方法一致、`classes.dex` 内新文案与设置项字符串均已确认；APK 内 `lib/arm64-v8a/librime_jni.so` 与 `lib/x86_64/librime_jni.so` 的 SHA-256 与引擎 0.1.1 最新构建产物逐一相同（`7e6396fb…` / `845031fe…`），游戏内 Java 绑定与引擎 `bindings/java` 三个文件完全一致。
 
 未执行：
 
-- 未在真实 Android 设备或模拟器上安装运行；v1.4 针对真机反馈修复了 Vulkan 画面旋转与设置弹窗裁剪，但修复后的 Vulkan swapchain 路径（`VK_KHR_android_surface`、`preTransform`、`vkQueuePresentKHR`、surface 生命周期）与双列设置弹窗只经过编译、静态检查与桌面离屏渲染验证，尚未在真我 V11s（Android 11，Mali-G57）上再次实机确认。如 Vulkan 初始化失败会自动回退 OpenGL。
+- 未在真实 Android 设备或模拟器上安装运行；v1.5 新增的启动更新检测、关于页「检测新版本」按钮与更新弹窗只完成了编译、桌面单测与真实 GitHub API 响应解析验证，尚未在真我 V11s（Android 11，Mali-G57）上点击与弹窗实机确认。
+- v1.4 修复的 Vulkan 画面旋转与设置弹窗裁剪同样只经过编译、静态检查与桌面离屏渲染验证，尚未实机复测；v1.5 在关于弹窗中新增「检测新版本」一行，弹窗高度增加约 50 dp，仍未在 360 dp 高度真机上确认显示完整。如 Vulkan 初始化失败会自动回退 OpenGL。
 - 未在真机上验证触摸手感、帧率与 GPU 兼容性。
 
 ## 更新记录
 
+- **v1.5（versionCode 6）**：① 新增 GitHub 更新检测：进入游戏时异步检查 `WHTZwsh/rime-breakout-3d` 最新 Release，有新版本时弹出提示并可跳转 Release 页面；在设置 → 关于中新增「检测新版本」按钮，手动检测有更新时提示是否跳转、无更新时提示已是最新版本、网络失败时提示重试；新增 `UpdateChecker`（纯 Java，可桌面单测）与 `android.permission.INTERNET`。② 同步至引擎 0.1.1 最新构建：重新执行引擎 `make test`、`make android`，核对游戏内 Java 绑定与引擎源码一致，APK 内两种 ABI 的 `librime_jni.so` 哈希与引擎最新产物相同。
 - **v1.4（versionCode 5）**：修复 v1.3 真机反馈的两个问题：① Vulkan 画面旋转 90° —— swapchain 原先使用 `preTransform = caps.currentTransform` 且直接采用 `caps.currentExtent`，在 Android 横屏下触发预旋转；现改为在支持时使用 `VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR` 并以 SurfaceView 实际横屏像素尺寸作为 extent，由系统按窗口方向合成。② 设置弹窗新增渲染器一栏后在 360 dp 高度的横屏手机上纵向溢出，底部 About / Close 行被裁掉导致「关于」入口不可见；现改为左右双列紧凑布局（左列语言 + 渲染器，右列灵敏度 + 说明），整体高度约 250 dp。功能与文案与 v1.3 相同。
 - **v1.3（versionCode 4）**：设置新增渲染器选项（OpenGL / Vulkan，即时切换并保留游戏状态，不支持时自动回退 OpenGL）；默认语言改为 English；关于文案更新为「游戏本体已开源」并在 Close 右侧新增 GitHub 图标按钮（点击打开引擎仓库）；新增 Vulkan 原生渲染器（`libgame_vk.so`）、Vulkan SPIR-V 着色器与离屏验证路径；抽取 `GameSession` 使两套后端共享同一份游戏状态。
 - **v1.2（versionCode 3）**：新增设置（语言 / 灵敏度 / 关于）；挡板最大速度由 16 m/s 提升到默认 28 m/s 并随灵敏度缩放；设置弹窗打开时暂停物理。
@@ -167,6 +174,7 @@ APK 不提交到 Git 仓库，已作为 [v1.4 Release](https://github.com/WHTZws
 - Vulkan 路径未真机验证；部分厂商驱动对 push constant / 布局要求更严格，若出现异常会在连续 3 次渲染失败后自动回退 OpenGL。
 - 仅横屏；仅响应主触摸点。
 - 无音效、震动、排行榜；分数仅本地显示。
+- 更新检测依赖 GitHub 公共 API（未认证请求每 IP 每小时 60 次），超时 6 秒；无网络或触发限流时启动检查静默跳过，手动检测提示失败。更新通过浏览器跳转 Release 页面，未实现应用内下载安装。
 - 自签名证书，安装时系统会提示「未知来源应用」。
 
 ## 许可证

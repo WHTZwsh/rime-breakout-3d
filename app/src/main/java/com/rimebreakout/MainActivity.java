@@ -27,6 +27,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.InputStream;
 import java.util.Locale;
@@ -34,6 +35,8 @@ import java.util.Locale;
 public final class MainActivity extends Activity implements GameSession.HudSink {
     private static final String PREFS = "rime_breakout";
     private static final String GITHUB_URL = "https://github.com/WHTZwsh/rime-physics-engine";
+    private static final String UPDATE_API = "https://api.github.com/repos/WHTZwsh/rime-breakout-3d/releases/latest";
+    private static final String RELEASES_URL = "https://github.com/WHTZwsh/rime-breakout-3d/releases/latest";
     private static final String ABOUT_TEXT = "制作者：WHTZwsh\n 本游戏基于rime physics engine 引擎制作，游戏本体已开源，如果喜欢请给我们的项目点个 star！";
 
     private GameSession session;
@@ -45,6 +48,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private SharedPreferences prefs;
     private Dialog settingsDialog;
     private Dialog aboutDialog;
+    private Dialog updateDialog;
+    private boolean updateChecking = false;
+    private boolean updateManual = false;
     private TextView dlgTitle;
     private TextView dlgLangLabel;
     private TextView dlgRendererLabel;
@@ -150,6 +156,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
         setContentView(root);
         installGameView();
+        checkForUpdates(false);
     }
 
     private String t(String zh, String en) {
@@ -314,6 +321,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                 }
                 if (dialog == aboutDialog) {
                     aboutDialog = null;
+                }
+                if (dialog == updateDialog) {
+                    updateDialog = null;
                 }
             }
         });
@@ -499,11 +509,152 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         applyDialogStyle(dialog, 0.86f, 560);
     }
 
-    private void openGithub() {
+    private String currentVersion() {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_URL)));
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "0";
+        }
+    }
+
+    private void openUrl(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (Exception e) {
         }
+    }
+
+    private void openGithub() {
+        openUrl(GITHUB_URL);
+    }
+
+    private void checkForUpdates(final boolean manual) {
+        if (manual) updateManual = true;
+        if (updateChecking) {
+            if (manual) Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        updateChecking = true;
+        final String current = currentVersion();
+        if (manual) Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+        UpdateChecker.checkAsync(UPDATE_API, current, new UpdateChecker.Callback() {
+            @Override
+            public void onResult(final UpdateChecker.Result result) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        updateChecking = false;
+                        boolean requested = updateManual || manual;
+                        updateManual = false;
+                        if (isFinishing()) return;
+                        if (Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+                        if (result.ok && result.hasUpdate) {
+                            if (requested || !anyDialogShowing()) {
+                                showUpdateDialog(result);
+                            }
+                        } else if (requested) {
+                            showUpdateDialog(result);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private boolean anyDialogShowing() {
+        return (settingsDialog != null && settingsDialog.isShowing())
+                || (aboutDialog != null && aboutDialog.isShowing())
+                || (updateDialog != null && updateDialog.isShowing());
+    }
+
+    private void showUpdateDialog(final UpdateChecker.Result result) {
+        if (aboutDialog != null && aboutDialog.isShowing()) {
+            aboutDialog.dismiss();
+        }
+        if (updateDialog != null && updateDialog.isShowing()) {
+            updateDialog.dismiss();
+        }
+        final boolean hasUpdate = result.ok && result.hasUpdate;
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(18), dp(22), dp(16));
+        box.setBackground(panelBg());
+
+        String titleText;
+        String msgText;
+        if (!result.ok) {
+            titleText = t("检测更新", "Check for updates");
+            msgText = t("检测新版本失败，请检查网络后重试。", "Update check failed. Please check your network and try again.");
+        } else if (hasUpdate) {
+            titleText = t("发现新版本", "Update available");
+            msgText = t("当前版本 v" + result.currentVersion + "，发现新版本 v" + result.latestVersion + "，是否跳转更新？",
+                    "Current version v" + result.currentVersion + ", new version v" + result.latestVersion + " is available. Open the release page to update?");
+        } else {
+            titleText = t("检查更新", "Check for updates");
+            msgText = t("当前版本 v" + result.currentVersion + " 已是最新版本，没有新版本。",
+                    "Version v" + result.currentVersion + " is up to date. No new version is available.");
+        }
+
+        TextView title = makeLabel(titleText, 21f, 0xFF9FF6FF, true);
+        box.addView(title);
+
+        TextView msg = makeLabel(msgText, 15.5f, 0xFFE6F5FF, false);
+        msg.setLineSpacing(dp(4), 1.0f);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = dp(12);
+        box.addView(msg, mlp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        if (hasUpdate) {
+            TextView later = makePill(t("稍后", "Later"), false, 15f);
+            TextView update = makePill(t("前往更新", "Update"), true, 15f);
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp1.rightMargin = dp(5);
+            row.addView(later, lp1);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp2.leftMargin = dp(5);
+            row.addView(update, lp2);
+            later.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                }
+            });
+            update.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    String target = result.releaseUrl;
+                    if (target == null || !target.startsWith("http")) {
+                        target = RELEASES_URL;
+                    }
+                    openUrl(target);
+                }
+            });
+        } else {
+            TextView ok = makePill(t("确定", "OK"), true, 15f);
+            row.addView(ok, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            ok.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                }
+            });
+        }
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rlp.topMargin = dp(16);
+        box.addView(row, rlp);
+
+        updateDialog = dialog;
+        dialog.setContentView(box);
+        dialog.setCanceledOnTouchOutside(true);
+        trackDialog(dialog);
+        dialog.show();
+        applyDialogStyle(dialog, 0.74f, 480);
     }
 
     private void showAbout() {
@@ -526,6 +677,17 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         mlp.topMargin = dp(14);
         box.addView(msg, mlp);
+
+        TextView checkBtn = makePill(t("检测新版本", "Check for updates"), false, 15f);
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ulp.topMargin = dp(12);
+        box.addView(checkBtn, ulp);
+        checkBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                checkForUpdates(true);
+            }
+        });
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
@@ -564,7 +726,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         });
         bottom.addView(ghBtn, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(18);
+        blp.topMargin = dp(12);
         box.addView(bottom, blp);
 
         close.setOnClickListener(new View.OnClickListener() {
@@ -685,6 +847,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         }
         if (aboutDialog != null && aboutDialog.isShowing()) {
             aboutDialog.dismiss();
+        }
+        if (updateDialog != null && updateDialog.isShowing()) {
+            updateDialog.dismiss();
         }
         super.onDestroy();
     }
