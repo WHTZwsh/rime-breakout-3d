@@ -81,6 +81,40 @@ public final class RimeGameTest {
         System.out.printf("settings OK: default=en, zh/en strings, mapTouch, clamp, paddle 28/49 m/s (steps %.3f / %.3f m)%n", step1, fast);
     }
 
+
+    private static void testParticleCap() {
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        GameCore g = s.core;
+        g.setSensitivity(2.5f);
+        boolean spawned = false;
+        for (int frame = 0; frame < 60 * 600 && g.state != GameCore.STATE_GAME_OVER; frame++) {
+            boolean action = g.state == GameCore.STATE_READY;
+            g.update(1f / 60f, g.ballPos[0], action);
+            s.tick(1f / 60f);
+            if (s.particles.size() > GameSession.MAX_PARTICLES) {
+                throw new AssertionError("particle list unbounded: " + s.particles.size());
+            }
+            if (s.particles.size() > 0) spawned = true;
+        }
+        if (!spawned) throw new AssertionError("no particles spawned during play");
+        if (g.state != GameCore.STATE_GAME_OVER) throw new AssertionError("did not reach game over");
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.packScene(scene);
+        int np = (int) scene[9];
+        if (np != s.particles.size()) throw new AssertionError("packed " + np + " vs list " + s.particles.size());
+        if (np > GameSession.MAX_PARTICLES) throw new AssertionError("packed over cap: " + np);
+        if (np > 0) {
+            int lastOff = GameSession.SCENE_PARTICLES_OFF + (np - 1) * 8;
+            GameSession.Particle newest = s.particles.get(np - 1);
+            if (scene[lastOff] != newest.x || scene[lastOff + 1] != newest.y) throw new AssertionError("packed particle mismatch");
+        }
+        System.out.println("particle cap OK: max=" + GameSession.MAX_PARTICLES + " packed=" + np);
+    }
+
     private static void testSession() {
         final String[] last = new String[2];
         GameSession s = new GameSession(new GameSession.HudSink() {
@@ -192,6 +226,7 @@ public final class RimeGameTest {
 
     public static void main(String[] args) {
         testSettings();
+        testParticleCap();
         testSession();
         testBrickLayout();
         testUpdateChecker();

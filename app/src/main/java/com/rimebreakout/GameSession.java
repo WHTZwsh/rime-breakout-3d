@@ -105,7 +105,12 @@ public final class GameSession {
             p.r = Math.min(1f, r * k + 0.08f);
             p.g = Math.min(1f, g * k + 0.08f);
             p.b = Math.min(1f, b * k + 0.08f);
-            particles.add(p);
+            if (particles.size() < MAX_PARTICLES) {
+                particles.add(p);
+            } else {
+                particles.remove(0);
+                particles.add(p);
+            }
         }
     }
 
