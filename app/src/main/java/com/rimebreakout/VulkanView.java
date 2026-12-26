@@ -84,6 +84,8 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
         }
         long last = 0;
         int fail = 0;
+        int bgVersion = -1;
+        int glowState = -1;
         while (running) {
             long now = System.nanoTime();
             float dt = last == 0 ? 1f / 60f : (now - last) / 1e9f;
@@ -92,6 +94,16 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
             if (dt > 0.05f) dt = 0.05f;
             session.tick(dt);
             session.packScene(scene);
+            int wantGlow = session.lighting ? 1 : 0;
+            if (wantGlow != glowState) {
+                glowState = wantGlow;
+                VulkanNative.setLighting(handle, wantGlow == 1 ? 1.0f : 0.0f);
+            }
+            int bv = session.backgroundVersion;
+            if (bv != bgVersion) {
+                bgVersion = bv;
+                VulkanNative.setBackground(handle, session.backgroundPixels, session.backgroundWidth, session.backgroundHeight);
+            }
             int w = width;
             int h = height;
             if (w <= 0 || h <= 0) {

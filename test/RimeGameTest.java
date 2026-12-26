@@ -224,10 +224,41 @@ public final class RimeGameTest {
         System.out.println("update checker OK: compareVersions, parseVersion, release parse, apk asset");
     }
 
+    private static void testSessionExtras() {
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        if (!s.lighting) throw new AssertionError("lighting should default to on");
+        s.setLighting(false);
+        if (s.lighting) throw new AssertionError("lighting toggle failed");
+        s.setLighting(true);
+        if (!s.lighting) throw new AssertionError("lighting restore failed");
+        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0) throw new AssertionError("background should default to empty");
+        int v0 = s.backgroundVersion;
+        int[] px = new int[]{0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF};
+        s.setBackgroundPixels(px, 2, 2);
+        if (s.backgroundVersion != v0 + 1 || s.backgroundPixels != px || s.backgroundWidth != 2 || s.backgroundHeight != 2) {
+            throw new AssertionError("background set failed");
+        }
+        s.setBackgroundPixels(new int[3], 2, 2);
+        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0 || s.backgroundVersion != v0 + 2) {
+            throw new AssertionError("short background buffer should reset");
+        }
+        s.setBackgroundPixels(px, 2, 2);
+        s.setBackgroundPixels(null, 0, 0);
+        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0 || s.backgroundVersion != v0 + 4) {
+            throw new AssertionError("background clear failed");
+        }
+        System.out.println("session extras OK: lighting toggle, background pixels/version=" + s.backgroundVersion);
+    }
+
     public static void main(String[] args) {
         testSettings();
         testParticleCap();
         testSession();
+        testSessionExtras();
         testBrickLayout();
         testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());

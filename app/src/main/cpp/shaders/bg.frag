@@ -1,7 +1,11 @@
 #version 450
 layout(push_constant) uniform BgPC {
     float aspect;
+    float hasTex;
+    float pad0;
+    float pad1;
 } pc;
+layout(set = 0, binding = 1) uniform sampler2D uBgTex;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 fragColor;
 void main() {
@@ -16,5 +20,10 @@ void main() {
     vec2 vg = (uv - 0.5) * vec2(pc.aspect * 0.7, 1.0);
     float vig = smoothstep(1.25, 0.2, length(vg));
     col *= 0.5 + 0.5 * vig;
+    if (pc.hasTex > 0.5) {
+        vec2 tuv = vec2(vUv.x, vUv.y);
+        vec3 tex = texture(uBgTex, tuv).rgb;
+        col = mix(col, tex, 0.92);
+    }
     fragColor = vec4(col, 1.0);
 }

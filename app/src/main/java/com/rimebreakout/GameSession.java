@@ -42,6 +42,11 @@ public final class GameSession {
     private volatile float touchTarget = 0f;
     private volatile boolean launchQueued = false;
     private volatile boolean paused = false;
+    public volatile boolean lighting = true;
+    public volatile int[] backgroundPixels = null;
+    public volatile int backgroundWidth = 0;
+    public volatile int backgroundHeight = 0;
+    public volatile int backgroundVersion = 0;
     private String lastHud = "";
     private String lastStatus = "";
 
@@ -72,6 +77,23 @@ public final class GameSession {
 
     public void setSensitivity(float value) {
         core.setSensitivity(value);
+    }
+
+    public void setLighting(boolean value) {
+        lighting = value;
+    }
+
+    public void setBackgroundPixels(int[] pixels, int width, int height) {
+        if (pixels == null || width <= 0 || height <= 0 || pixels.length < width * height) {
+            backgroundWidth = 0;
+            backgroundHeight = 0;
+            backgroundPixels = null;
+        } else {
+            backgroundWidth = width;
+            backgroundHeight = height;
+            backgroundPixels = pixels;
+        }
+        backgroundVersion++;
     }
 
     public void tick(float dt) {

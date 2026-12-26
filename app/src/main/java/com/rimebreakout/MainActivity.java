@@ -25,10 +25,13 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.Locale;
 
@@ -65,6 +68,21 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private TextView dlgBtnEn;
     private TextView dlgBtnGl;
     private TextView dlgBtnVk;
+    private TextView dlgSecDisplay;
+    private TextView dlgSecControls;
+    private TextView dlgSecGeneral;
+    private TextView dlgLightLabel;
+    private TextView dlgBtnLightOn;
+    private TextView dlgBtnLightOff;
+    private TextView dlgBgLabel;
+    private TextView dlgBgState;
+    private TextView dlgBgPick;
+    private TextView dlgBgReset;
+    private static final int REQ_PICK_BG = 101;
+    private static final int BG_MAX_DIM = 1280;
+    private static final String BG_FILE = "bg_custom.jpg";
+    private boolean lighting = true;
+    private boolean bgCustom = false;
     private int lang = 1;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
@@ -94,6 +112,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (Float.isNaN(sens) || sens < GameCore.SENS_MIN) sens = GameCore.SENS_MIN;
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
+        lighting = prefs.getBoolean("lighting", true);
+        bgCustom = prefs.getInt("bg_mode", 0) == 1;
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -102,6 +122,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         session = new GameSession(this);
         session.setLanguage(lang);
         session.setSensitivity(sens);
+        session.setLighting(lighting);
+        loadBackground();
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF050914);
@@ -318,6 +340,16 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgBtnEn = null;
                     dlgBtnGl = null;
                     dlgBtnVk = null;
+                    dlgSecDisplay = null;
+                    dlgSecControls = null;
+                    dlgSecGeneral = null;
+                    dlgLightLabel = null;
+                    dlgBtnLightOn = null;
+                    dlgBtnLightOff = null;
+                    dlgBgLabel = null;
+                    dlgBgState = null;
+                    dlgBgPick = null;
+                    dlgBgReset = null;
                 }
                 if (dialog == aboutDialog) {
                     aboutDialog = null;
@@ -327,6 +359,65 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                 }
             }
         });
+    }
+
+    private LinearLayout makeSection(TextView title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(14));
+        g.setColor(0x99101E34);
+        g.setStroke(dp(1), 0x3346D6E8);
+        card.setBackground(g);
+        card.setPadding(dp(14), dp(10), dp(14), dp(12));
+        title.setTextSize(12.5f);
+        title.setTextColor(0xFF6FE7FF);
+        title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        title.setLetterSpacing(0.12f);
+        title.setIncludeFontPadding(false);
+        card.addView(title);
+        return card;
+    }
+
+    private void addRow(LinearLayout card, TextView label, View control, boolean top) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = top ? dp(8) : dp(6);
+        row.addView(label, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(control, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        card.addView(row, lp);
+    }
+
+    private LinearLayout pillGroup(int pillWidthDp, TextView a, TextView b) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(dp(pillWidthDp), LinearLayout.LayoutParams.WRAP_CONTENT);
+        p1.rightMargin = dp(6);
+        row.addView(a, p1);
+        row.addView(b, new LinearLayout.LayoutParams(dp(pillWidthDp), LinearLayout.LayoutParams.WRAP_CONTENT));
+        return row;
+    }
+
+    private LinearLayout.LayoutParams sectionLp(int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(topDp);
+        return lp;
+    }
+
+    private void applyWindowBox(Dialog dialog, int width, int height) {
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        WindowManager.LayoutParams lp = w.getAttributes();
+        lp.dimAmount = 0.62f;
+        lp.width = width;
+        lp.height = height;
+        lp.gravity = Gravity.CENTER;
+        w.setAttributes(lp);
     }
 
     private void showSettings() {
@@ -342,71 +433,15 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         dlgTitle = makeLabel("", 20f, 0xFF9FF6FF, true);
         box.addView(dlgTitle);
 
-        LinearLayout cols = new LinearLayout(this);
-        cols.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams colsp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        colsp.topMargin = dp(10);
-        box.addView(cols, colsp);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        llp.rightMargin = dp(12);
-        cols.addView(left, llp);
+        dlgSecDisplay = makeLabel("", 12.5f, 0xFF6FE7FF, true);
+        LinearLayout displayCard = makeSection(dlgSecDisplay);
 
-        LinearLayout right = new LinearLayout(this);
-        right.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        rlp.leftMargin = dp(12);
-        cols.addView(right, rlp);
-
-        dlgLangLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
-        left.addView(dlgLangLabel);
-
-        LinearLayout langRow = new LinearLayout(this);
-        langRow.setOrientation(LinearLayout.HORIZONTAL);
-        dlgBtnZh = makePill("中文", lang == 0, 14f);
-        dlgBtnEn = makePill("English", lang == 1, 14f);
-        LinearLayout.LayoutParams zlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        zlp.rightMargin = dp(4);
-        langRow.addView(dlgBtnZh, zlp);
-        LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        elp.leftMargin = dp(4);
-        langRow.addView(dlgBtnEn, elp);
-        LinearLayout.LayoutParams lrp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lrp.topMargin = dp(6);
-        left.addView(langRow, lrp);
-        dlgBtnZh.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                applyLanguage(0);
-            }
-        });
-        dlgBtnEn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                applyLanguage(1);
-            }
-        });
-
-        dlgRendererLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rl.topMargin = dp(10);
-        left.addView(dlgRendererLabel, rl);
-
-        LinearLayout renderRow = new LinearLayout(this);
-        renderRow.setOrientation(LinearLayout.HORIZONTAL);
-        dlgBtnGl = makePill("OpenGL", rendererMode == 0, 14f);
-        dlgBtnVk = makePill("Vulkan", rendererMode == 1, 14f);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        glp.rightMargin = dp(4);
-        renderRow.addView(dlgBtnGl, glp);
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        vlp.leftMargin = dp(4);
-        renderRow.addView(dlgBtnVk, vlp);
-        LinearLayout.LayoutParams rrp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rrp.topMargin = dp(6);
-        left.addView(renderRow, rrp);
+        dlgRendererLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        dlgBtnGl = makePill("OpenGL", rendererMode == 0, 13.5f);
+        dlgBtnVk = makePill("Vulkan", rendererMode == 1, 13.5f);
         dlgBtnGl.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -419,15 +454,68 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                 applyRenderer(1);
             }
         });
+        addRow(displayCard, dlgRendererLabel, pillGroup(82, dlgBtnGl, dlgBtnVk), true);
+
+        dlgLightLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        dlgBtnLightOn = makePill("", lighting, 13.5f);
+        dlgBtnLightOff = makePill("", !lighting, 13.5f);
+        dlgBtnLightOn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyLighting(true);
+            }
+        });
+        dlgBtnLightOff.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyLighting(false);
+            }
+        });
+        addRow(displayCard, dlgLightLabel, pillGroup(58, dlgBtnLightOn, dlgBtnLightOff), false);
+
+        dlgBgLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        dlgBgState = makeLabel("", 13f, 0xFFCFE9FF, true);
+        dlgBgState.setGravity(Gravity.CENTER);
+        dlgBgState.setIncludeFontPadding(false);
+        dlgBgState.setPadding(dp(14), dp(8), dp(14), dp(8));
+        dlgBgState.setBackground(makePillBg(false));
+        addRow(displayCard, dlgBgLabel, dlgBgState, false);
+
+        dlgBgPick = makePill("", false, 13.5f);
+        dlgBgReset = makePill("", false, 13.5f);
+        dlgBgPick.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickBackground();
+            }
+        });
+        dlgBgReset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                resetBackground();
+            }
+        });
+        LinearLayout bgButtons = new LinearLayout(this);
+        bgButtons.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bpl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        bpl.rightMargin = dp(5);
+        bgButtons.addView(dlgBgPick, bpl);
+        LinearLayout.LayoutParams bpr = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        bpr.leftMargin = dp(5);
+        bgButtons.addView(dlgBgReset, bpr);
+        displayCard.addView(bgButtons, sectionLp(8));
+
+        dlgSecControls = makeLabel("", 12.5f, 0xFF6FE7FF, true);
+        LinearLayout controlsCard = makeSection(dlgSecControls);
 
         LinearLayout sensHead = new LinearLayout(this);
         sensHead.setOrientation(LinearLayout.HORIZONTAL);
-        dlgSensLabel = makeLabel("", 14f, 0xFFCFE9FF, false);
+        dlgSensLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
         sensHead.addView(dlgSensLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         dlgSensValue = makeLabel(String.format(Locale.US, "%.1f×", sens), 15f, 0xFF6FE7FF, true);
         dlgSensValue.setGravity(Gravity.END);
         sensHead.addView(dlgSensValue, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        right.addView(sensHead, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        controlsCard.addView(sensHead, sectionLp(8));
 
         SeekBar bar = new SeekBar(this);
         bar.setMax(Math.round((GameCore.SENS_MAX - GameCore.SENS_MIN) / 0.1f));
@@ -457,8 +545,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             }
         });
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bp.topMargin = dp(4);
-        right.addView(bar, bp);
+        bp.topMargin = dp(2);
+        controlsCard.addView(bar, bp);
 
         LinearLayout scaleRow = new LinearLayout(this);
         scaleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -467,12 +555,54 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         dlgHigh.setGravity(Gravity.END);
         scaleRow.addView(dlgLow, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         scaleRow.addView(dlgHigh, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        right.addView(scaleRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        controlsCard.addView(scaleRow, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         dlgSensHint = makeLabel("", 11.5f, 0xFF7FA2BE, false);
         LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         hp.topMargin = dp(4);
-        right.addView(dlgSensHint, hp);
+        controlsCard.addView(dlgSensHint, hp);
+
+        dlgSecGeneral = makeLabel("", 12.5f, 0xFF6FE7FF, true);
+        LinearLayout generalCard = makeSection(dlgSecGeneral);
+
+        dlgLangLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        dlgBtnZh = makePill("中文", lang == 0, 13.5f);
+        dlgBtnEn = makePill("English", lang == 1, 13.5f);
+        dlgBtnZh.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyLanguage(0);
+            }
+        });
+        dlgBtnEn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyLanguage(1);
+            }
+        });
+        addRow(generalCard, dlgLangLabel, pillGroup(72, dlgBtnZh, dlgBtnEn), true);
+
+        content.addView(displayCard, sectionLp(10));
+        content.addView(controlsCard, sectionLp(10));
+        content.addView(generalCard, sectionLp(10));
+
+        int screenW = getResources().getDisplayMetrics().widthPixels;
+        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int targetW = Math.min(dp(620), (int) (screenW * 0.9f));
+        int maxH = (int) (screenH * 0.86f);
+        int contentW = targetW - dp(40);
+        content.measure(View.MeasureSpec.makeMeasureSpec(contentW, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int contentH = content.getMeasuredHeight();
+        int reserved = dp(112);
+        int scrollH = Math.min(contentH, Math.max(dp(120), maxH - reserved));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setFillViewport(true);
+        scroll.addView(content, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, scrollH);
+        slp.topMargin = dp(8);
+        box.addView(scroll, slp);
 
         LinearLayout actionRow = new LinearLayout(this);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -485,7 +615,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         clp.leftMargin = dp(5);
         actionRow.addView(dlgCloseBtn, clp);
         LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        arp.topMargin = dp(14);
+        arp.topMargin = dp(12);
         box.addView(actionRow, arp);
         dlgAboutBtn.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -506,7 +636,132 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         dialog.setCanceledOnTouchOutside(true);
         trackDialog(dialog);
         dialog.show();
-        applyDialogStyle(dialog, 0.86f, 560);
+        applyWindowBox(dialog, targetW, WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void applyLighting(boolean value) {
+        lighting = value;
+        prefs.edit().putBoolean("lighting", lighting).apply();
+        session.setLighting(lighting);
+        updateSettingsLanguage();
+    }
+
+    private Bitmap readBackgroundFile() {
+        try {
+            File f = new File(getFilesDir(), BG_FILE);
+            if (!f.exists()) return null;
+            Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+            if (bmp == null || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return null;
+            return bmp;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void applyBackgroundBitmap(Bitmap bmp) {
+        if (bmp == null) {
+            session.setBackgroundPixels(null, 0, 0);
+            return;
+        }
+        int w = bmp.getWidth();
+        int h = bmp.getHeight();
+        if (w <= 0 || h <= 0) {
+            session.setBackgroundPixels(null, 0, 0);
+            return;
+        }
+        int[] px = new int[w * h];
+        bmp.getPixels(px, 0, w, 0, 0, w, h);
+        session.setBackgroundPixels(px, w, h);
+    }
+
+    private void loadBackground() {
+        if (!bgCustom) {
+            session.setBackgroundPixels(null, 0, 0);
+            return;
+        }
+        Bitmap bmp = readBackgroundFile();
+        if (bmp == null) {
+            bgCustom = false;
+            prefs.edit().putInt("bg_mode", 0).apply();
+            session.setBackgroundPixels(null, 0, 0);
+            return;
+        }
+        applyBackgroundBitmap(bmp);
+        bmp.recycle();
+    }
+
+    private void pickBackground() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        try {
+            startActivityForResult(intent, REQ_PICK_BG);
+        } catch (Exception e) {
+            Toast.makeText(this, t("未找到图片选择器", "No image picker available"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void importBackground(Uri uri) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            InputStream is = getContentResolver().openInputStream(uri);
+            if (is == null) throw new IllegalStateException("open failed");
+            BitmapFactory.decodeStream(is, null, bounds);
+            is.close();
+            int bw = bounds.outWidth;
+            int bh = bounds.outHeight;
+            if (bw <= 0 || bh <= 0) throw new IllegalStateException("bad image");
+            int sample = 1;
+            while (bw / (sample * 2) >= BG_MAX_DIM || bh / (sample * 2) >= BG_MAX_DIM) sample *= 2;
+            BitmapFactory.Options opts = new BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            is = getContentResolver().openInputStream(uri);
+            if (is == null) throw new IllegalStateException("open failed");
+            Bitmap src = BitmapFactory.decodeStream(is, null, opts);
+            is.close();
+            if (src == null) throw new IllegalStateException("decode failed");
+            int sw = src.getWidth();
+            int sh = src.getHeight();
+            float scale = Math.min(1f, (float) BG_MAX_DIM / (float) Math.max(sw, sh));
+            Bitmap out = src;
+            if (scale < 1f) {
+                int nw = Math.max(1, Math.round(sw * scale));
+                int nh = Math.max(1, Math.round(sh * scale));
+                out = Bitmap.createScaledBitmap(src, nw, nh, true);
+            }
+            File f = new File(getFilesDir(), BG_FILE);
+            FileOutputStream fos = new FileOutputStream(f);
+            out.compress(Bitmap.CompressFormat.JPEG, 92, fos);
+            fos.flush();
+            fos.close();
+            if (out != src) out.recycle();
+            src.recycle();
+            bgCustom = true;
+            prefs.edit().putInt("bg_mode", 1).apply();
+            loadBackground();
+            updateSettingsLanguage();
+            Toast.makeText(this, t("背景图片已更新", "Background image updated"), Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, t("无法读取所选图片", "Unable to load selected image"), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void resetBackground() {
+        bgCustom = false;
+        prefs.edit().putInt("bg_mode", 0).apply();
+        File f = new File(getFilesDir(), BG_FILE);
+        if (f.exists()) f.delete();
+        session.setBackgroundPixels(null, 0, 0);
+        updateSettingsLanguage();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_BG && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            importBackground(data.getData());
+        }
     }
 
     private String currentVersion() {
@@ -756,6 +1011,25 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
     private void updateSettingsLanguage() {
         if (dlgTitle != null) dlgTitle.setText(t("设置", "Settings"));
+        if (dlgSecDisplay != null) dlgSecDisplay.setText(t("画面", "DISPLAY"));
+        if (dlgSecControls != null) dlgSecControls.setText(t("操控", "CONTROLS"));
+        if (dlgSecGeneral != null) dlgSecGeneral.setText(t("通用", "GENERAL"));
+        if (dlgLightLabel != null) dlgLightLabel.setText(t("动态光影", "Dynamic lighting"));
+        if (dlgBtnLightOn != null) {
+            dlgBtnLightOn.setText(t("开", "On"));
+            stylePill(dlgBtnLightOn, lighting);
+        }
+        if (dlgBtnLightOff != null) {
+            dlgBtnLightOff.setText(t("关", "Off"));
+            stylePill(dlgBtnLightOff, !lighting);
+        }
+        if (dlgBgLabel != null) dlgBgLabel.setText(t("背景图片", "Background"));
+        if (dlgBgState != null) {
+            dlgBgState.setText(bgCustom ? t("自定义", "Custom") : t("默认", "Default"));
+            dlgBgState.setTextColor(bgCustom ? 0xFF6FE7FF : 0xFFCFE9FF);
+        }
+        if (dlgBgPick != null) dlgBgPick.setText(t("选择图片", "Choose image"));
+        if (dlgBgReset != null) dlgBgReset.setText(t("恢复默认", "Reset"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));
