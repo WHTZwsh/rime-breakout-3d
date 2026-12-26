@@ -153,7 +153,7 @@ APK 不提交到 Git 仓库，已作为 [v1.8 Release](https://github.com/WHTZws
   - 设置：默认英文 HUD；中 / 英文案切换；`mapTouch`（2.0× 时 0.75 → 2.9；0.5× → 1.0875）；灵敏度钳制 0.5–2.5；挡板最大速度 28 / 49 m/s 与单帧位移 0.467 / 0.817 m。
   - 会话：HUD 回调推送；点击发球进入 PLAYING；`packScene` 中球位置 / 四元数 / 挡板 / 25 块砖 / 粒子计数与对象状态逐项一致；暂停期间球不动。
   - 粒子上限：整局游玩直到 GAME OVER 期间 `particles` 始终不超过 `MAX_PARTICLES`（256），打包粒子数与列表一致；超过上限时淘汰最旧粒子。
-  - 关卡：AI 追球约 105.1 秒清完第 1–2 关进入第 3 关；长时测试（`test/LongRun.java`）360.5 秒进入第 6 关、3 条命未丢、无 NaN；漏球测试 3 条命依次丢失进入 GAME OVER，点击后分数 / 关卡 / 砖块 / 生命重置。（`v1.15.2-beta` → 1.15.2）、多位数版本比较（1.10 > 1.9、2.0 > 1.99、1.5 == v1.5）、Release JSON 解析（tag / release 页面 / APK 资产 URL）、同版本不误报、异常 JSON 返回失败；另用真实 GitHub API 验证：当前 1.7 对最新 v1.8 返回已是最新、当前 1.6 返回可更新（v1.8 发布时验证）。
+  - 更新检测：`UpdateChecker` 版本解析（`v1.15.2-beta` → 1.15.2）、多位数版本比较（1.10 > 1.9、2.0 > 1.99、1.5 == v1.5）、Release JSON 解析（tag / release 页面 / APK 资产 URL）、同版本不误报、异常 JSON 返回失败；另用真实 GitHub API 验证：当前 1.8 对最新 v1.8 返回已是最新、当前 1.7 返回可更新并指向 v1.8 Release 与 APK（v1.8 发布时验证）。
   - 砖块随机布局：第 1 关 22 块且 3 个空位（每行恰好 1 个），22 块颜色全部不同且各分量在 `[0,1]`；两次 `new GameCore()` 的坐标、耐久与 RGB 逐块完全一致；第 2 关 30 块、第 3 关 36 块；`packScene` 砖块 7 个 float 与对象逐项一致。
   - 关卡：AI 追球约 105.1 秒清完第 1–2 关进入第 3 关；长时测试（`test/LongRun.java`）360.5 秒进入第 6 关、3 条命未丢、无 NaN；漏球测试 3 条命依次丢失进入 GAME OVER，点击后分数 / 关卡 / 砖块 / 生命重置。
 - **着色器**：5 个 GLSL ES 100 着色器通过 `glslangValidator`；5 个 Vulkan GLSL 450 着色器通过 `glslangValidator -V` 与 `spirv-val`。
