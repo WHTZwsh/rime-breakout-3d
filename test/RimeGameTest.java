@@ -1,6 +1,10 @@
 import com.rimebreakout.GameCore;
 import com.rimebreakout.GameSession;
 import com.rimebreakout.UpdateChecker;
+import com.rimebreakout.mod.ModManifest;
+import com.rimebreakout.mod.ModRuntime;
+
+import java.io.File;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -235,30 +239,186 @@ public final class RimeGameTest {
         if (s.lighting) throw new AssertionError("lighting toggle failed");
         s.setLighting(true);
         if (!s.lighting) throw new AssertionError("lighting restore failed");
-        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0) throw new AssertionError("background should default to empty");
-        int v0 = s.backgroundVersion;
-        int[] px = new int[]{0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFFFF};
-        s.setBackgroundPixels(px, 2, 2);
-        if (s.backgroundVersion != v0 + 1 || s.backgroundPixels != px || s.backgroundWidth != 2 || s.backgroundHeight != 2) {
-            throw new AssertionError("background set failed");
-        }
-        s.setBackgroundPixels(new int[3], 2, 2);
-        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0 || s.backgroundVersion != v0 + 2) {
-            throw new AssertionError("short background buffer should reset");
-        }
-        s.setBackgroundPixels(px, 2, 2);
-        s.setBackgroundPixels(null, 0, 0);
-        if (s.backgroundPixels != null || s.backgroundWidth != 0 || s.backgroundHeight != 0 || s.backgroundVersion != v0 + 4) {
-            throw new AssertionError("background clear failed");
-        }
-        System.out.println("session extras OK: lighting toggle, background pixels/version=" + s.backgroundVersion);
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("scene should start with no surfaces");
+        int tail = com.rimebreakout.mod.Scene.TAIL_POS;
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] - 1f) > 1e-6f) throw new AssertionError("default scene glow");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP] - 0.008f) > 1e-6f) throw new AssertionError("default bg top");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_BOTTOM + 2] - 0.10f) > 1e-6f) throw new AssertionError("default bg bottom");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_VIGNETTE] - 1f) > 1e-6f) throw new AssertionError("default vignette");
+        s.setLighting(false);
+        s.packScene(scene);
+        if (scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] != 0f) throw new AssertionError("glow should follow lighting");
+        System.out.println("session extras OK: lighting toggle, scene tail defaults=" + GameSession.SCENE_FLOATS);
     }
 
-    public static void main(String[] args) {
+    private static ModRuntime freshMods(String tag) {
+        File dir = new File("/tmp/rime-test-" + tag + "-" + System.nanoTime());
+        ModRuntime rt = new ModRuntime(dir);
+        rt.loadAll();
+        return rt;
+    }
+
+    private static void testMods() throws java.io.IOException {
+        try {
+            ModManifest mf = ModManifest.parse("id = demo_mod\nname = Demo\nversion = 1.2\npriority = 5\n"
+                    + "declare {\n  settings.toggle#on { label = On default = true }\n  settings.slider#gain { label = Gain min = 0 max = 4 step = 0.5 default = 2 }\n  settings.choice#pal { label = Palette options = [\"red\", \"blue\"] default = 0 }\n  settings.button#go { label = Go }\n}\n");
+            if (!mf.id.equals("demo_mod") || mf.declarations.size() != 4 || mf.priority != 5) throw new AssertionError("manifest parse");
+            String key0 = mf.declarations.get(0).hook + "#" + mf.declarations.get(0).name;
+            if (!key0.equals("settings.toggle#on")) throw new AssertionError("decl key " + key0);
+            if (!mf.declarations.get(2).nodes.containsKey("options")) throw new AssertionError("options node");
+            try {
+                ModManifest.parse("name = noid\n");
+                throw new AssertionError("missing id should fail");
+            } catch (ModManifest.ParseError expected) {
+            }
+        } catch (ModManifest.ParseError e) {
+            throw new AssertionError(e);
+        }
+        ModRuntime rt = freshMods("a");
+        if (rt.mods().size() != 2) throw new AssertionError("builtin mods " + rt.mods().size());
+        ModRuntime.Mod aurora = rt.byId("aurora_arena");
+        ModRuntime.Mod combo = rt.byId("neon_combo");
+        if (aurora == null || combo == null || aurora.failed || combo.failed) throw new AssertionError("builtin load failed: " + (aurora == null ? "null" : aurora.error) + " / " + (combo == null ? "null" : combo.error));
+        if (rt.settingsFor("aurora_arena").size() != 4) throw new AssertionError("aurora settings");
+        if (rt.settingsFor("neon_combo").size() != 4) throw new AssertionError("combo settings");
+        if (!"极光青".equals(rt.getSetting("aurora_arena", "aurora_palette"))) throw new AssertionError("default palette");
+        rt.setSetting("aurora_arena", "aurora_rings", 99.0);
+        if (!Double.valueOf(8.0).equals(rt.getSetting("aurora_arena", "aurora_rings"))) throw new AssertionError("slider clamp " + rt.getSetting("aurora_arena", "aurora_rings"));
+        rt.setSetting("aurora_arena", "aurora_rings", 3.33);
+        if (!Double.valueOf(3.0).equals(rt.getSetting("aurora_arena", "aurora_rings"))) throw new AssertionError("slider step " + rt.getSetting("aurora_arena", "aurora_rings"));
+        rt.setSetting("aurora_arena", "aurora_palette", "no-such");
+        if (!"极光青".equals(rt.getSetting("aurora_arena", "aurora_palette"))) throw new AssertionError("choice fallback");
+
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        rt.bind(s);
+        s.attachMods(rt);
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.tick(1f / 60f);
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 3f) throw new AssertionError("aurora rings 3 got " + scene[com.rimebreakout.mod.Scene.SURFACES_COUNT]);
+        int tail = com.rimebreakout.mod.Scene.TAIL_POS;
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP] - 0.006f) > 1e-4f) throw new AssertionError("aurora bg top " + scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP]);
+        rt.setSetting("aurora_arena", "aurora_rings", 5.0);
+        rt.setSetting("aurora_arena", "aurora_palette", "暮光紫");
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 5f) throw new AssertionError("aurora rings 5");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP] - 0.05f) > 1e-4f) throw new AssertionError("aurora twilight top " + scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP]);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP + 2] - 0.12f) > 1e-4f) throw new AssertionError("aurora twilight top B");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_VIGNETTE] - 0.75f) > 1e-4f) throw new AssertionError("aurora vignette");
+        if (scene[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW] != 1.0f) throw new AssertionError("aurora glow");
+        // 场景表面数据合理性
+        int so = com.rimebreakout.mod.Scene.SURFACES_OFF;
+        for (int i = 0; i < 5; i++) {
+            int o = so + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
+            if (scene[o + 3] != 1f || Float.isNaN(scene[o]) || scene[o + 13] != 1f) throw new AssertionError("surface " + i + " bad");
+        }
+        rt.setSetting("aurora_arena", "aurora_on", false);
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("aurora toggle off");
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP] - 0.008f) > 1e-4f) throw new AssertionError("bg restore");
+        rt.setSetting("aurora_arena", "aurora_on", true);
+        rt.setEnabled("aurora_arena", false);
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("disable aurora");
+        if (rt.isEnabled("aurora_arena")) throw new AssertionError("isEnabled false");
+        rt.setEnabled("aurora_arena", true);
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 5f) throw new AssertionError("re-enable aurora");
+
+        // 连击模组：脚本函数、状态、hud 文本
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        float m = s.core.hooks().num[0];
+        if (m != 1f) throw new AssertionError("combo first multiplier " + m);
+        s.core.hooks().dispatchVoid("brick_broken", 0, 0, 1);
+        s.core.hooks().dispatchVoid("brick_broken", 1, 0, 1);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        m = s.core.hooks().num[0];
+        if (m != 2f) throw new AssertionError("combo multiplier " + m);
+        rt.setSetting("neon_combo", "combo_on", false);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        m = s.core.hooks().num[0];
+        if (m != 1f) throw new AssertionError("combo off multiplier " + m);
+        rt.setSetting("neon_combo", "combo_on", true);
+        s.core.update(1f / 60f, 0f, false);
+        String hud = s.core.hudText();
+        if (!hud.contains("COMBO x2")) throw new AssertionError("combo hud: " + hud);
+        rt.setEnabled("neon_combo", false);
+        s.core.update(1f / 60f, 0f, false);
+        if (s.core.hudText().contains("COMBO")) throw new AssertionError("combo hud after disable: " + s.core.hudText());
+
+        // 外部模组目录加载 + 自定义脚本 + 错误隔离
+        File root = new File("/tmp/rime-test-ext-" + System.nanoTime());
+        File good = new File(root, "mods/my_mod");
+        good.mkdirs();
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(good, "mod.txt"))) {
+            w.write("id = my_mod\nname = \"My Mod\"\nversion = 0.1\n"
+                    + "declare {\n  settings.toggle#boost { label = Boost default = true }\n}\n");
+        }
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(good, "mod.js"))) {
+            w.write("on hud() { if (setting(\"boost\", 1)) { act.text = \"BOOSTED\"; } }\n"
+                    + "on launch(speed) { return speed * 1.5; }\n");
+        }
+        File bad = new File(root, "mods/bad_mod");
+        bad.mkdirs();
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(bad, "mod.txt"))) {
+            w.write("id = bad_mod\nname = Bad\n");
+        }
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(bad, "mod.js"))) {
+            w.write("on hud() { this is not valid");
+        }
+        ModRuntime rt2 = new ModRuntime(root);
+        rt2.loadAll();
+        ModRuntime.Mod mm = rt2.byId("my_mod");
+        ModRuntime.Mod bb = rt2.byId("bad_mod");
+        if (mm == null || mm.failed) throw new AssertionError("ext mod load: " + (mm == null ? "null" : mm.error));
+        if (bb == null || !bb.failed) throw new AssertionError("bad mod should fail");
+        rt2.setEnabled("aurora_arena", false);
+        rt2.setEnabled("neon_combo", false);
+        GameSession s2 = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        rt2.bind(s2);
+        s2.attachMods(rt2);
+        s2.core.update(1f / 60f, 0f, false);
+        if (!s2.core.hudText().equals("BOOSTED")) throw new AssertionError("ext hud: " + s2.core.hudText());
+        rt2.setSetting("my_mod", "boost", false);
+        s2.core.update(1f / 60f, 0f, false);
+        if (s2.core.hudText().equals("BOOSTED")) throw new AssertionError("ext toggle off");
+        rt2.setEnabled("my_mod", true);
+        s2.core.hooks().dispatch("launch", 8, 1, -7.9);
+        if (Math.abs(s2.core.hooks().num[0] - 12f) > 1e-3f) throw new AssertionError("launch return " + s2.core.hooks().num[0]);
+        File pdir = new File("/tmp/rime-test-persist-" + System.nanoTime());
+        ModRuntime p1 = new ModRuntime(pdir);
+        p1.loadAll();
+        p1.setSetting("aurora_arena", "aurora_rings", 5.0);
+        p1.setSetting("aurora_arena", "aurora_palette", "暮光紫");
+        p1.setSetting("neon_combo", "combo_on", false);
+        p1.setSetting("neon_combo", "combo_cap", 6.0);
+        p1.setEnabled("aurora_arena", false);
+        ModRuntime p2 = new ModRuntime(pdir);
+        p2.loadAll();
+        if (!Double.valueOf(5.0).equals(p2.getSetting("aurora_arena", "aurora_rings"))) throw new AssertionError("persist slider " + p2.getSetting("aurora_arena", "aurora_rings"));
+        if (!"暮光紫".equals(p2.getSetting("aurora_arena", "aurora_palette"))) throw new AssertionError("persist choice " + p2.getSetting("aurora_arena", "aurora_palette"));
+        if (!Boolean.FALSE.equals(p2.getSetting("neon_combo", "combo_on"))) throw new AssertionError("persist toggle " + p2.getSetting("neon_combo", "combo_on"));
+        if (!Double.valueOf(6.0).equals(p2.getSetting("neon_combo", "combo_cap"))) throw new AssertionError("persist combo cap " + p2.getSetting("neon_combo", "combo_cap"));
+        if (p2.isEnabled("aurora_arena")) throw new AssertionError("persist mod off");
+        System.out.println("mods OK: manifest, builtin aurora=" + rt.settingsFor("aurora_arena").size() + " combo=" + rt.settingsFor("neon_combo").size() + ", external mods OK");
+    }
+
+    public static void main(String[] args) throws java.io.IOException {
         testSettings();
         testParticleCap();
         testSession();
         testSessionExtras();
+        testMods();
         testBrickLayout();
         testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());

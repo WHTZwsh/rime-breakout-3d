@@ -1,6 +1,6 @@
 # Rime Breakout 3D
 
-使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 2.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 2.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面。
 
 ![opengl preview](screenshot_preview.png)
 
@@ -8,39 +8,46 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v1.9](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.9/RimeBreakout3D.apk)
-- **源码归档**：[RimeBreakout3D-v1.9-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v1.9/RimeBreakout3D-v1.9-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v2.0](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v2.0/RimeBreakout3D.apk)
+- **源码归档**：[RimeBreakout3D-v2.0-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v2.0/RimeBreakout3D-v2.0-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
-> 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD 与右上角设置按钮。
+> 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角设置按钮与模组绘制的场景表面。
 
 ## 功能
 
 - **物理**：Rime Physics Engine 0.2.0（Rust 核心 + JNI）。真实重力 `(0, -9.81, 0)` m/s²、球体 / 盒体碰撞、库仑摩擦、恢复系数、角动量与滚动、休眠与接触事件、热启动（Warm Starting 接触缓存，8 层堆叠稳定不塌陷）；动态刚体拒绝非正密度。
 - **双渲染后端**：
   - OpenGL ES 2.0（GLSurfaceView + 内嵌 GLSL ES 100 着色器）
-  - Vulkan 1.0（原生 C++：`VK_KHR_android_surface` + swapchain + 深度缓冲 + 3 条图形管线；128 字节 push constants 逐物体变换，288 字节相机 / 光源 UBO（viewProj、eye、6 盏点光源位置 / 颜色与强度），binding 1 背景纹理 sampler；SPIR-V 着色器；swapchain 使用 `VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR` 与 SurfaceView 横屏尺寸，避免 Android 预旋转导致的 90° 画面旋转）
+  - Vulkan 1.0（原生 C++：`VK_KHR_android_surface` + swapchain + 深度缓冲 + 背景 / 物体 / 地面 / 模组表面 4 条图形管线；128 字节 push constants 逐物体变换，288 字节相机 / 光源 UBO（viewProj、eye、6 盏点光源位置 / 颜色与强度）；背景改为 64 字节 push constants（渐变、辉光、暗角与色调），无纹理采样；SPIR-V 着色器；swapchain 使用 `VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR` 与 SurfaceView 横屏尺寸，避免 Android 预旋转导致的 90° 画面旋转）
   - 设置中切换后立即重建游戏视图，`GameSession` 保留当前关卡、分数、生命、球与挡板状态；设备不支持 Vulkan（`FEATURE_VULKAN_HARDWARE_VERSION`）或初始化 / 连续渲染失败时自动回退 OpenGL 并记住选择。
 - **设置（右上角按钮，分区卡片 + 可滚动内容，底部固定「关于 / 关闭」，适配 360 dp 高度的手机）**：
   - **画面 / DISPLAY**：
     - 渲染器：OpenGL / Vulkan，持久化。
     - 动态光影：开 / 关（默认开），持久化；控制球、挡板与粒子点光源的漫反射与高光。
-    - 背景图片：显示当前为「默认 / 自定义」；「选择图片」调用系统文件选择器，图片缩放至最长边 1280 像素后保存为应用内部 JPEG（`files/bg_custom.jpg`）并持久化，读取失败自动回退默认；「恢复默认」清除自定义图片并恢复渐变背景。
   - **操控 / CONTROLS**：灵敏度 `0.5×–2.5×`（步进 0.1，默认 1.0×），持久化；触摸映射与挡板最大速度同步缩放。
+  - **模组 / MODS**：列出内置与外部模组，每个模组有独立开关、版本 / 作者、说明、错误与警告信息，以及该模组自己声明的设置项（开关、滑块、选项、文本框、按钮）；开关与设置即时生效并持久化。
   - **通用 / GENERAL**：语言 English / 中文，默认 **English**；HUD、状态提示、设置界面即时切换并持久化。
-  - **关于**：显示制作者与开源说明，Close 右侧 GitHub 图标按钮（与整体 UI 同风格）点击跳转 https://github.com/WHTZwsh/rime-physics-engine ；新增「检测新版本 / Check for updates」按钮，请求 GitHub API 比较最新 Release 与当前版本，有新版本时提示是否跳转更新，没有时提示已是最新版本。
+  - **关于**：显示制作者与开源说明，Close 右侧 GitHub 图标按钮（与整体 UI 同风格）点击跳转 https://github.com/WHTZwsh/rime-physics-engine ；提供「检测新版本 / Check for updates」按钮，请求 GitHub API 比较最新 Release 与当前版本，有新版本时提示是否跳转更新，没有时提示已是最新版本。
   - 弹窗打开期间物理暂停，关闭恢复。
+  - v2.0 移除了 v1.9 的自定义背景图片功能（设置项、文件选择器、JPEG 持久化与 GL / Vulkan 背景纹理采样全部删除）；背景由模组化的场景参数控制。
+- **扩展模组**：
+  - 内置 2 个示例模组，均可在设置中开关并调整参数：
+    - **极光竞技场 / Aurora Arena**：极光渐变天空、动态环保光环（3D 表面）与环境光强度，可调开关 / 光环数量 0–8 / 光强 0.2–2.0 / 配色（极光青、暮光紫）。
+    - **连击霓虹 / Neon Combo**：连续击碎砖块累计连击，命中倍率随连击上升并影响得分；可调开关 / 每层倍率 / 倍率上限 / 是否显示 `COMBO xN` 文本。
+  - 外部模组放在应用内部目录 `files/rime/mods/<id>/`（`mod.txt` + 可选 `mod.js`、`state.txt`），启动时自动加载；格式错误或脚本异常的模组被隔离为失败状态，不影响游戏与其他模组。模组开关与设置保存在 `files/rime/mod_prefs.txt`，`mod.get / mod.set` 数据保存在各自 `state.txt`。
+  - 模组拥有高权限：可修改球速 / 发射方向 / 挡板 / 分数 / 生命 / 关卡 / 砖块 / 状态机，可替换 HUD 与状态文本，可拦截钩子，可在场景中添加最多 96 个自定义 3D 表面（方块 / 球 / 平面 / 圆盘）与改写背景、辉光、暗角。仅应安装可信来源的模组。
 - **更新检测**：
   - 启动进入游戏时异步请求 `https://api.github.com/repos/WHTZwsh/rime-breakout-3d/releases/latest`，解析 `tag_name` 与当前 `versionName` 比较（`major.minor.patch` 数值比较）；有更高版本时弹出「发现新版本 vX，是否跳转更新？」对话框，「前往更新 / Update」跳转对应 Release 页面，「稍后 / Later」关闭；无新版本或网络失败时启动流程保持静默。
   - 关于页手动检测使用同一逻辑，结果始终提示：发现新版本（前往更新 / 稍后）、已是最新版本（确定）、检测失败请检查网络（确定）。
-  - 依赖新增 `android.permission.INTERNET`；使用 `HttpURLConnection`（连接 / 读取超时 6 秒，`User-Agent: RimeBreakout3D-Android`），在后台线程执行，不阻塞渲染与物理；弹窗打开期间物理暂停。
+  - 依赖 `android.permission.INTERNET`；使用 `HttpURLConnection`（连接 / 读取超时 6 秒，`User-Agent: RimeBreakout3D-Android`），在后台线程执行，不阻塞渲染与物理；弹窗打开期间物理暂停。
 - **玩法**：3 条命；砖块 1–3 点耐久；每次命中 +10，击碎额外 `40 × 最大耐久`；逐关增加排数至 5 排并提高球速（`8.0 + 0.7 × (关卡 − 1)` m/s，上限 12 m/s）；球出界扣命，清空砖块过关；GAME OVER 后点击重开。
 - **砖块随机颜色与空位**：
   - 原有阵型规则不变（9 列、行数 `min(3 + 关卡 − 1, 5)`、末行两侧留空、第 3 关起倒数第二行两侧留空），在此基础上每关随机挑选 `3 + ((关卡 − 1) mod 3)` 个有效位置（3 / 4 / 5 个）替换为空，且每个被选中的行最多 1 个空位；第 1 关原 25 块 → 22 块，第 2 关 30 块，第 3 关 36 块。
   - 每块砖的颜色在关卡加载时随机生成：HSV 色相均匀随机，饱和度 `0.68–0.95`，明度 `0.88–1.0`，独立于耐久；随机种子由关卡号与固定常量派生（`0x5EED ^ (关卡 × 0x9E3779B97F4A7C15)`），同一关卡每次进入的布局与颜色完全一致，不同关卡不同。
   - 耐久不再靠色相区分，改为亮度与自发光：`v = 0.72 + 0.14 × (hp − 1)`，`emissive = 0.24 + 0.16 × (hp − 1)`；OpenGL 与 Vulkan 两套后端使用同一公式。
-  - 粒子颜色取被击中 / 击碎砖块自身的随机颜色；`GameSession` 的场景数据砖块步长由 4 个 float 变为 7 个 float（`x, y, z, hp, r, g, b`），`SCENE_FLOATS = 2512`。
-- **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）；**动态光影**：球体（青白）、挡板（暖橙）与最多 4 个最大粒子组成最多 6 盏点光源，线性衰减后平方衰减并叠加高光，同时照亮地面与物体；**悬浮平台**：地面改为 10.8 × 13.2 m 的网格平台，边缘羽化透明并带青色描边光，背景渐变与自定义背景图片在平台四周可见（两套后端使用相同光照公式与平台尺寸）。
+  - 粒子颜色取被击中 / 击碎砖块自身的随机颜色；`GameSession` 场景数据含结构区（2512 float）与模组扩展区（`SURFACES_COUNT/SURFACES_OFF` 96×16 表面缓冲 + 16 float tail），`SCENE_FLOATS = 4080`。
+- **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）；**动态光影**：球体（青白）、挡板（暖橙）与最多 4 个最大粒子组成最多 6 盏点光源，线性衰减后平方衰减并叠加高光，同时照亮地面与物体；**悬浮平台**：地面改为 10.8 × 13.2 m 的网格平台，边缘羽化透明并带青色描边光；**模组表面**：GLES 与 Vulkan 共用同一场景布局，支持盒子 / 球 / 平面 / 圆盘，带自发光、高光、边缘光与透明度，受场景辉光强度调制。
 
 ## 操作
 
@@ -55,6 +62,140 @@
 - 每帧对球施加沿速度方向的中心冲量，把速度稳定在关卡目标值，并保证 `|vx| ≥ 0.18 v`、`|vz| ≥ 0.30 v`，避免纯横向 / 纯纵向死循环。
 - 材质：球 restitution 0.05、friction 0.03；砖块 restitution 1.0、friction 0.15；侧壁 / 后壁 restitution 1.0；挡板 restitution 1.0、friction 0.7；桌面 friction 0.01。恢复系数混合取 `max`，摩擦混合取 `√(μA μB)`。
 
+## 模组格式（v2.0）
+
+模组是纯文本、无第三方依赖的声明 + 脚本形式，运行时位于 `com.rimebreakout.mod`。
+
+### 目录与文件
+
+```
+files/rime/
+├── mod_prefs.txt                 模组开关与设置值（自动生成）
+└── mods/
+    └── <id>/
+        ├── mod.txt               清单（必需）
+        ├── mod.js                脚本（可选）
+        └── state.txt             mod.get / mod.set 持久化数据（自动生成）
+```
+
+### 清单 `mod.txt`
+
+顶层字段：
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` | 必填，`a-z` / `0-9` / `_`，最长 32；决定目录与状态键 |
+| `name` / `name_en` | 中 / 英文显示名（可只写其一） |
+| `version` | 版本字符串 |
+| `author` | 作者 |
+| `description` / `description_en` | 中 / 英文说明 |
+| `priority` | 设置列表排序值，越小越靠前（不改变钩子执行顺序） |
+
+语法：`key = value`、`key { ... }`；`#` 与 `//` 为行注释；字符串用双引号；支持数字、`true/false`、`null`、数组 `[ ... ]`。**值按单个 token 读取，含空格或特殊字符的文本必须加引号**。
+
+`declare { ... }` 块声明设置项与静态文本：
+
+```
+declare {
+  settings.toggle#enabled { label = 启用 label_en = "Enable" default = true }
+  settings.slider#gain { label = 强度 min = 0 max = 4 step = 0.5 default = 1 }
+  settings.choice#palette {
+    label = 配色
+    options = ["极光青", "暮光紫"]
+    options_en = ["Aurora Teal", "Twilight Violet"]
+    default = 0
+  }
+  settings.text#tag { label = 标签 default = "RIME" }
+  settings.button#reset { label = 重置 }
+  hud--默认 HUD 文本
+  status--默认状态文本
+}
+```
+
+- 设置项类型：`toggle`、`slider`（`min/max/step/default`，越界钳制并按 `step` 对齐）、`choice`（`options` 显示文本，`options_en` 英文显示，`option_values` 可选实际值，否则用显示文本；`default` 可为索引或值）、`text`、`button`（点击触发 `settings_<key>` 钩子）、`label`（仅展示）。
+- 每种设置都可用 `label_en` / `description` / `description_en` 本地化。
+- `hud--文本`、`status--文本` 为静态 HUD / 状态文本，脚本未覆盖时生效。
+- `hooks { ... }` 可声明钩子默认属性（可选，保留给高级脚本动作使用）。
+
+### 脚本 `mod.js`
+
+自研词法与树遍历解释器（单步上限 20000，防止死循环）。支持：
+
+- 钩子 `on 名称(参数...) { ... }`，最多 3 个参数；函数 `fn 名称(参数...) { ... }`；动作块 `action "名称" { ... }`。
+- 变量 `let x = ...` / `x = ...` / `x += ...`（`set` 可显式声明），`if / else / while / break / continue / return`。
+- 表达式：算术、比较、`&& || !`、字符串拼接、数组索引、成员与方法调用；内置 `PI`、`tick`（`scene` 钩子的 60 Hz 帧计数秒）、`setting("key", 默认值)`、`min/max/abs/floor/ceil/round/sqrt/sin/cos/tan/atan2/pow/sign/clamp/len/str/num/if/random/call`。
+- 属性赋值：`scene.bgTopR = ...`、`game.score = ...`、`act.text = ...`（`act."text"` 亦可）。
+
+### 钩子
+
+| 钩子 | 参数 / 触发 | 返回值或效果 |
+| --- | --- | --- |
+| `load_level` | `(level)` 关卡加载前 | 无 |
+| `level_start` | `(level)` 关卡开始 | 返回 ≥1 的整数可强制改关 |
+| `level_ready` | `(level)` 砖块生成完毕 | 无（连击清零等） |
+| `update` | `(dt, targetX, action)` 每帧 | 返回真则跳过内置更新（需自行移动球） |
+| `pre_physics` | `(dt, targetX, launch)` 物理步进前 | 无 |
+| `paddle` | `(dt, targetX, vx)` | 返回标量为挡板目标位移，或 `[位移, 新速度]` |
+| `launch` | `(speed, vx, vz)` 发球 | 返回标量新速度（按原方向缩放），或 `[新速度, 新vx, 新vz]` |
+| `launch_pos` | `()` | 返回 `[x, y, z]` 指定发球位置 |
+| `ball` | `(vx, vy, vz)` 每帧球速调整前 | 返回 `[vx, vy, vz]` 覆盖球速；命中后跳过内置限速 |
+| `brick_hit` | `(col, row, hp)` 命中砖块 | 返回 ≥1 的得分倍率（默认 1） |
+| `brick_broken` | `(col, row, maxHp)` 击碎砖块 | 无 |
+| `restart` | `()` GAME OVER 点击重开 | 返回 `[score, lives, level]` 自定义重开状态 |
+| `scene` | `()` 每帧打包场景后 | 用 `scene.*` 改写背景 / 表面 |
+| `hud` | `()` 取 HUD 文本 | 设置 `act.text` 覆盖 HUD；返回文本字符串亦可 |
+| `status` | `()` 取状态提示 | 设置 `act.text` 覆盖状态文本 |
+| `mod_enabled` / `mod_disabled` | 模组开关 | 初始化 / 清理 |
+| `settings_changed` / `settings_<key>` | 任意设置变更 / 指定设置变更 | 响应设置 |
+
+### 模组 API
+
+- `game`：读 `score/lives/level/state/paddleX/remaining/total/ballX/ballY/ballZ/bricks`；写 `game.score/game.lives/game.level/game.state/game.paddleX`；调用 `velocity()`, `setVelocity(x,y,z)`, `setBall(x,y,z)`, `addScore(n)`, `setScore(n)`, `addLives(n)`, `setLives(n)`, `setState(n)`, `setPaddle(x)`, `brick(i)`, `setBrick(i,x,y,z,hp)`, `restart()`, `loadLevel(lv)`。
+- `scene`：读写 `bgTopR/G/B`、`bgBottomR/G/B`、`glow`、`vignette`、`ballX/Y/Z`、`paddleX`；读 `brickCount`、`particleCount`、`surfaceCount`、`tick`。
+  - `scene.addSurface(shape, x, y, z, sx, sy, sz, r, g, b, emissive, spec, rim, alpha[, pattern])`，`shape`：`0` 盒、`1` 球、`2` 平面、`3` 圆盘；最多 96 个。
+  - `scene.setSurface(index, x, y, z, sx, sy, sz, r, g, b, emissive, spec, rim, alpha)`、`scene.surface(index)`（返回字段表）、`scene.clearSurfaces()`。
+- `mod` / `state`：`mod.set(key, value)`、`mod.get(key, default)`（写入 `state.txt`，重启保留）；`mod.toast(text)` 弹出提示。
+- `act`：`hud` / `status` 钩子中的 `act.text`；也支持 `act.set(key, value)`、`act.add(...)`、`act.mul(...)`、`act.toggle()`。
+
+### 最小示例
+
+`files/rime/mods/demo/mod.txt`：
+
+```
+id = demo
+name = "演示模组"
+name_en = "Demo Mod"
+version = 1.0
+author = "Player"
+
+declare {
+  settings.toggle#enabled { label = 启用 label_en = "Enable" default = true }
+  settings.slider#gain { label = 光强 min = 0 max = 3 step = 0.1 default = 1 }
+}
+```
+
+`files/rime/mods/demo/mod.js`：
+
+```
+on launch(speed) {
+    if (!setting("enabled", 1)) { return speed; }
+    return speed * 1.25;
+}
+
+on scene() {
+    if (!setting("enabled", 1)) { return; }
+    scene.glow = setting("gain", 1);
+    scene.bgTopR = 0.02;
+    scene.bgTopB = 0.10;
+    a = tick * 0.6;
+    scene.addSurface(1, cos(a) * 3, 2, -5, 0.18, 0.18, 0.18, 0.2, 0.8, 1, 1.6, 0.3, 0, 1);
+}
+
+on hud() {
+    act.text = "SCORE " + game.score + "   DEMO";
+}
+```
+
 ## 工程结构
 
 ```
@@ -65,19 +206,22 @@ RimeBreakout3D/
 │   ├── java/com/rime/physics/          Rime 引擎 Java 绑定（JNI）
 │   ├── java/com/rimebreakout/
 │   │   ├── GameCore.java               纯 Java 物理世界、关卡、计分、状态机（不依赖 Android）
-│   │   ├── GameSession.java            共享会话：输入、暂停、粒子、HUD 节流、Vulkan 场景打包（不依赖 Android）
-│   │   ├── GameRenderer.java           OpenGL ES 2.0 渲染器
+│   │   ├── GameSession.java            共享会话：输入、暂停、粒子、HUD 节流、场景打包（不依赖 Android）
+│   │   ├── Hooks.java                  模组钩子桥（未加载模组时为空操作）
+│   │   ├── GameRenderer.java           OpenGL ES 2.0 渲染器（背景 / 表面）
 │   │   ├── VulkanView.java             SurfaceView + 渲染线程
 │   │   ├── VulkanNative.java           Vulkan JNI 声明
 │   │   ├── Mesh.java                   GL 程序化网格
-│   │   └── MainActivity.java           界面、设置 / 关于弹窗、渲染器切换
+│   │   ├── UpdateChecker.java          GitHub Release 更新检测
+│   │   ├── mod/                        模组运行时：ModManifest / Script / ScriptApi / Scene / MiniJson / ModRuntime
+│   │   └── MainActivity.java           界面、设置 / 模组 / 关于弹窗、渲染器切换
 │   ├── cpp/
 │   │   ├── vulkan_renderer.cpp         Vulkan 渲染器（Android swapchain / 离屏测试双路径）
 │   │   ├── vk_shaders.h                内嵌 SPIR-V 数组（自动生成）
-│   │   └── shaders/*.vert|frag         Vulkan GLSL 450 源码
+│   │   └── shaders/*.vert|frag         Vulkan GLSL 450 源码（obj/floor/bg/surf）
 │   └── res/                            图标与字符串
 ├── tools/gen_vk_shaders.py             SPIR-V → C 头文件
-├── test/                               桌面 JVM 自动化测试（GameCore / GameSession）
+├── test/                               桌面 JVM 自动化测试（GameCore / GameSession / 模组 / 更新检测）
 ├── build.sh                            手工构建链（无需 Gradle）
 ├── screenshot_preview.png              OpenGL 路径预览
 └── screenshot_vulkan_preview.png       Vulkan 路径预览
@@ -114,7 +258,7 @@ export ANDROID_HOME=/path/to/android-sdk
 
 ```bash
 cd app/src/main/cpp/shaders
-for f in obj.vert obj.frag floor.frag bg.vert bg.frag; do
+for f in obj.vert obj.frag floor.frag bg.vert bg.frag surf.vert surf.frag; do
   glslangValidator -V --target-env vulkan1.0 "$f" -o "$f.spv"
   spirv-val "$f.spv"
 done
@@ -131,22 +275,22 @@ g++ -O2 -std=c++17 -DVK_OFFSCREEN_TEST app/src/main/cpp/vulkan_renderer.cpp -lvu
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.ppm 1600 720
 ```
 
-## APK 信息（v1.9）
+## APK 信息（v2.0）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 10 / 1.9 |
+| versionCode / versionName | 11 / 2.0 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
-| 文件大小 | 1,332,033 字节（约 1.27 MB） |
-| APK SHA-256 | `5eac1c02f7199db0d34c532434ffde982683cb7608ef8044ff456389c355e32c` |
+| 文件大小 | 1,372,993 字节（约 1.31 MB） |
+| APK SHA-256 | `2eabe73bedc9a9ce5f1dc1a01f556438485ae40e3c245c5b548a29760f12cf93` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
-| 原生库 | `librime_jni.so` 1,147,944 / 1,184,544 字节；`libgame_vk.so` 336,400 / 327,848 字节（arm64 / x86_64） |
+| 原生库 | `librime_jni.so` 1,147,944 / 1,184,544 字节；`libgame_vk.so` 341,640 / 332,656 字节（arm64 / x86_64） |
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v1.9 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v1.9) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v2.0 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v2.0) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
@@ -154,28 +298,29 @@ APK 不提交到 Git 仓库，已作为 [v1.9 Release](https://github.com/WHTZws
 
 - **核心逻辑（桌面 JVM 调用引擎 Linux JNI）**：`test/RimeGameTest.java`
   - 设置：默认英文 HUD；中 / 英文案切换；`mapTouch`（2.0× 时 0.75 → 2.9；0.5× → 1.0875）；灵敏度钳制 0.5–2.5；挡板最大速度 28 / 49 m/s 与单帧位移 0.467 / 0.817 m。
-  - 会话：HUD 回调推送；点击发球进入 PLAYING；`packScene` 中球位置 / 四元数 / 挡板 / 25 块砖 / 粒子计数与对象状态逐项一致；暂停期间球不动。
-  - 会话扩展（v1.9）：光影默认开启并可切换；背景像素缓冲区默认为空，设置后宽高 / 像素引用 / `backgroundVersion` 递增，长度不足自动归零，清除后恢复空状态。
+  - 会话：HUD 回调推送；点击发球进入 PLAYING；`packScene` 中球位置 / 四元数 / 挡板 / 砖块 / 粒子计数与对象状态逐项一致；暂停期间球不动。
+  - 会话扩展（v2.0）：`SCENE_FLOATS = 4080`；默认 tail（表面数 0、glow 1、bgTop / bgBottom / vignette / glowTint 默认值）；`setLighting(false)` 后 tail 的 glow 变 0。
+  - 模组（v2.0）：清单解析（字段、声明、`settings.*#key`、数组选项、缺少 id 报错）；两个内置模组加载成功且各有 4 个设置项；滑块越界钳制到上限、3.33 按步长对齐到 3.0；选项非法值回退默认；极光模组 3 环 / 5 环表面数量、暮光紫配色与默认配色背景色、暗角、辉光、表面字段合法、`aurora_on` 关闭后恢复默认天空、模组开关关闭 / 重新启用；连击模组 `brick_hit` 倍率 1 → 2、关闭后回到 1、HUD 显示 `COMBO x2`、禁用后不显示；外部模组目录加载（`my_mod`）、脚本语法错误模组（`bad_mod`）失败隔离、HUD 文本与开关、`launch` 返回值生效（8 → 12）；模组开关与设置（滑块 / 选项 / 开关 / 上限）重建运行时后仍从 `mod_prefs.txt` 恢复。
   - 粒子上限：整局游玩直到 GAME OVER 期间 `particles` 始终不超过 `MAX_PARTICLES`（256），打包粒子数与列表一致；超过上限时淘汰最旧粒子。
   - 物理引擎版本：`RimeWorld.version()` 返回 `0.2.0`。
-  - 更新检测：`UpdateChecker` 版本解析（`v1.15.2-beta` → 1.15.2）、多位数版本比较（1.10 > 1.9、2.0 > 1.99、1.5 == v1.5）、Release JSON 解析（tag / release 页面 / APK 资产 URL）、同版本不误报、异常 JSON 返回失败；另用真实 GitHub API 验证：当前 1.8 对最新 v1.8 返回已是最新、当前 1.7 返回可更新并指向 v1.8 Release 与 APK（v1.8 发布时验证）。
+  - 更新检测：`UpdateChecker` 版本解析（`v1.15.2-beta` → 1.15.2）、多位数版本比较（1.10 > 1.9、2.0 > 1.99、1.5 == v1.5）、Release JSON 解析（tag / release 页面 / APK 资产 URL）、同版本不误报、异常 JSON 返回失败。
   - 砖块随机布局：第 1 关 22 块且 3 个空位（每行恰好 1 个），22 块颜色全部不同且各分量在 `[0,1]`；两次 `new GameCore()` 的坐标、耐久与 RGB 逐块完全一致；第 2 关 30 块、第 3 关 36 块；`packScene` 砖块 7 个 float 与对象逐项一致。
   - 关卡：AI 追球约 105.1 秒清完第 1–2 关进入第 3 关；长时测试（`test/LongRun.java`）360.5 秒进入第 6 关、3 条命未丢、无 NaN；漏球测试 3 条命依次丢失进入 GAME OVER，点击后分数 / 关卡 / 砖块 / 生命重置。
-- **着色器**：5 个 GLSL ES 100 着色器（新增 6 盏点光源与背景纹理采样）通过 `glslangValidator`；5 个 Vulkan GLSL 450 着色器通过 `glslangValidator -V` 与 `spirv-val`。
-- **Vulkan 渲染路径**：桌面 lavapipe 离屏渲染成功生成 `screenshot_vulkan_preview.png`（含球 / 挡板 / 粒子动态光影与悬浮平台边缘）；离屏对比开启 / 关闭光影的平均像素差 3.12（最大 175），证明点光源生效；额外上传 2×2 四色测试贴图验证背景纹理采样与朝向（左上红、右上绿、左下蓝、右下白，与图像坐标一致）。
-- **OpenGL 渲染路径**：同一相机 / 网格 / 着色器与同一份场景数据在桌面软件 EGL 下渲染生成 `screenshot_preview.png`，与 Vulkan 预览构图、光影、平台边缘和配色一致。
-- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 10 / versionName 1.9、INTERNET 权限）、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号（`create / render / destroy / setLighting / setBackground`）与 Java native 方法一致、`classes.dex` 内新文案与设置项字符串均已确认；APK 内 `lib/arm64-v8a/librime_jni.so` 与 `lib/x86_64/librime_jni.so` 的 SHA-256 与引擎 0.2.0 最新构建产物逐一相同（`a13cdf9f…` / `e43db79b…`），游戏内 Java 绑定与引擎 `bindings/java` 三个文件完全一致。
-- **桌面回归**：`RimeGameTest` 全部通过（设置 / 粒子上限 / 会话 / 会话扩展 / 砖块布局 / 更新检测 / 通关 / GAME OVER / 重开）；`LongRun` 360.5 秒进入第 6 关、3 条命未丢、无 NaN。
+- **着色器**：5 个 GLSL ES 100 着色器与 7 个 Vulkan GLSL 450 着色器（`obj` / `floor` / `bg` / `surf`）通过 `glslangValidator` / `glslangValidator -V` 与 `spirv-val`。
+- **Vulkan 渲染路径**：桌面 lavapipe 离屏渲染成功；默认无模组画面与 v1.9 默认画面逐字节一致；`sky` 参数写入 tail 后天空变为暮光紫；`surf` 参数绘制 4 个演示表面（盒子与球体）；`RIME_DUMP_SCENE` 校验场景尾与表面数据布局（base=2512、tail=4064、floats=4080）。
+- **OpenGL 渲染路径**：与 Vulkan 使用同一份 `SCENE_FLOATS=4080` 场景数据；背景由 tail 的渐变 / 辉光 / 暗角参数驱动，表面按 shape 选择立方体 / 球 / 平面 / 圆盘并叠加自发光与场景辉光。
+- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 11 / versionName 2.0、仅 INTERNET 权限）、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号（`create / render / destroy / setLighting`，已无 `setBackground`）与 Java native 方法一致、`classes.dex` 内包含 `aurora_arena` / `neon_combo` 模组；APK 内 `lib/arm64-v8a/librime_jni.so` 与 `lib/x86_64/librime_jni.so` 的 SHA-256 与引擎 0.2.0 最新构建产物一致（`a13cdf9f…` / `e43db79b…`）。
+- **桌面回归**：`RimeGameTest` 全部通过（设置 / 粒子上限 / 会话 / 会话扩展 / 模组 / 砖块布局 / 更新检测 / 通关 / GAME OVER / 重开）；`LongRun` 360.5 秒进入第 6 关、3 条命未丢、无 NaN。
 
 未执行：
 
-- 未在真实 Android 设备或模拟器上安装运行；v1.6 的随机砖块颜色、空位与两套渲染后端只完成了桌面单测、Android 编译与离屏渲染预览验证，尚未在真我 V11s（Android 11，Mali-G57）上确认真机 GPU 的 BRICK_STRIDE 7 场景数据与粒子颜色表现。
-- v1.5 新增的启动更新检测、关于页「检测新版本」按钮与更新弹窗，以及 v1.4 修复的 Vulkan 画面旋转与设置弹窗裁剪，同样只经过编译、静态检查与桌面验证，尚未实机复测；关于弹窗新增一行后在 360 dp 高度真机上是否完整显示仍待确认。如 Vulkan 初始化失败会自动回退 OpenGL。
-- 未在真机上验证触摸手感、帧率与 GPU 兼容性。
+- 未在真实 Android 设备或模拟器上安装运行；模组设置界面（含 360 dp 高度下的滚动布局）、模组场景表面在真机 GLES / Vulkan GPU 上的表现尚未实机确认。
+- 未在真机上验证触摸手感、帧率与 GPU 兼容性；如 Vulkan 初始化失败会自动回退 OpenGL。
 
 ## 更新记录
 
-- **v1.9（versionCode 10）**：① 同步 Rime Physics Engine 0.2.0（热启动接触缓存、动态刚体非正密度拒绝），APK 内两 ABI `librime_jni.so` 与引擎 0.2.0 构建产物一致。② OpenGL / Vulkan 双后端新增动态光影：球体、挡板与最多 4 个最大粒子提供 6 盏点光源，带距离衰减与高光，可在设置中开关；地面改为边缘羽化并带描边的悬浮平台，使背景渐变与自定义背景图片可见。③ 设置界面重构为「画面 / 操控 / 通用」分区卡片 + 可滚动内容，底部固定「关于 / 关闭」，小屏不再溢出；新增背景图片设置：系统文件选择器选图、最长边 1280 像素缩放、内部 JPEG 持久化、读取失败回退默认、可一键恢复默认。④ 新增会话扩展回归测试（光影开关、背景像素状态与版本号）；OpenGL 与 Vulkan 预览图按新光照与平台重新生成。
+- **v2.0（versionCode 11）**：① 移除 v1.9 的自定义背景图片功能：删除 GLES / Vulkan 背景纹理采样与 `uploadBackground` / `upload_bg` / `setBackground` 原生接口、`backgroundPixels` 会话字段与设置中的选图 / 恢复默认 UI。② 新增扩展模组系统：设置中「模组 / MODS」分区列出模组，可独立开关并渲染每个模组自己的设置项（toggle / slider / choice / text / button / label，中英文案）；内置「极光竞技场」（动态背景 / 光环表面 / 配色与光强）与「连击霓虹」（连击倍率、HUD 提示、设置项）两个示例模组；外部模组自 `files/rime/mods/<id>/` 加载，使用自研 KV 清单（`mod.txt`）与自研脚本语言（`mod.js`），可修改游戏状态、拦截钩子、替换 HUD / 状态文本、改写场景背景与最多 96 个 3D 表面；错误模组隔离不影响游戏，开关 / 设置 / 状态持久化。③ OpenGL 与 Vulkan 渲染器统一读取 4080 float 场景布局的模组表面与背景 tail（Vulkan 新增 `surf` 管线与 64 字节背景 push constants，删除背景纹理管线）。④ 增强回归测试：模组清单 / 运行时 / 外部模组 / HUD / 连击 / 场景表面与开关，移除背景测试并改为 tail 默认值测试；重新验证 Vulkan 离屏渲染默认画面不变。
+- **v1.9（versionCode 10）**：① 同步 Rime Physics Engine 0.2.0（热启动接触缓存、动态刚体非正密度拒绝），APK 内两 ABI `librime_jni.so` 与引擎 0.2.0 构建产物一致。② OpenGL / Vulkan 双后端新增动态光影：球体、挡板与最多 4 个最大粒子提供 6 盏点光源，带距离衰减与高光，可在设置中开关；地面改为边缘羽化并带描边的悬浮平台，使背景可见。③ 设置界面重构为分区卡片 + 可滚动内容，底部固定「关于 / 关闭」，小屏不再溢出；新增背景图片设置（v2.0 已移除）。④ 新增会话扩展回归测试（光影开关、背景像素状态与版本号）；OpenGL 与 Vulkan 预览图按新光照与平台重新生成。
 - **v1.8（versionCode 9）**：修复粒子列表无限增长导致新击碎粒子被挤到打包范围之外、缓存与物理持续增长的问题；粒子超过上限 256 时淘汰最旧粒子，`packScene` 始终打包最新粒子。新增粒子上限回归测试。
 - **v1.6（versionCode 7）**：砖块颜色改为每关随机（HSV 随机色相，同关卡固定种子可复现），耐久改以亮度 / 自发光区分；在原有阵型上每关随机将 3–5 个砖块替换为空（每行最多 1 个），第 1 关 25 → 22 块；Vulkan 场景砖块步长同步改为 7 float，粒子颜色取砖块自身颜色；重新生成两套渲染预览。
 - **v1.5（versionCode 6）**：① 新增 GitHub 更新检测：进入游戏时异步检查 `WHTZwsh/rime-breakout-3d` 最新 Release，有新版本时弹出提示并可跳转 Release 页面；在设置 → 关于中新增「检测新版本」按钮，手动检测有更新时提示是否跳转、无更新时提示已是最新版本、网络失败时提示重试；新增 `UpdateChecker`（纯 Java，可桌面单测）与 `android.permission.INTERNET`。② 同步至引擎 0.1.1 最新构建：重新执行引擎 `make test`、`make android`，核对游戏内 Java 绑定与引擎源码一致，APK 内两种 ABI 的 `librime_jni.so` 哈希与引擎最新产物相同。
@@ -190,6 +335,7 @@ APK 不提交到 Git 仓库，已作为 [v1.9 Release](https://github.com/WHTZws
 - Vulkan 路径未真机验证；部分厂商驱动对 push constant / 布局要求更严格，若出现异常会在连续 3 次渲染失败后自动回退 OpenGL。
 - 仅横屏；仅响应主触摸点。
 - 无音效、震动、排行榜；分数仅本地显示。
+- 模组脚本为解释执行（单步上限 20000），复杂脚本可能影响帧率；模组拥有高权限，仅应安装可信模组；外部模组需手动放入应用内部 `files/rime/mods/` 目录，应用内暂未提供模组导入界面。
 - 更新检测依赖 GitHub 公共 API（未认证请求每 IP 每小时 60 次），超时 6 秒；无网络或触发限流时启动检查静默跳过，手动检测提示失败。更新通过浏览器跳转 Release 页面，未实现应用内下载安装。
 - 自签名证书，安装时系统会提示「未知来源应用」。
 

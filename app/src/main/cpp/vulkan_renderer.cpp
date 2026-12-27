@@ -29,7 +29,17 @@ static const int MAX_PARTICLES = 256;
 static const int SCENE_BRICK_OFF = 16;
 static const int BRICK_STRIDE = 7;
 static const int SCENE_PARTICLE_OFF = 16 + MAX_BRICKS * BRICK_STRIDE;
-static const int SCENE_FLOATS = 16 + MAX_BRICKS * BRICK_STRIDE + MAX_PARTICLES * 8;
+static const int SCENE_BASE = 16 + MAX_BRICKS * BRICK_STRIDE + MAX_PARTICLES * 8;
+static const int MAX_SURFACES = 96;
+static const int SURF_STRIDE = 16;
+static const int SCENE_SURF_COUNT = SCENE_BASE;
+static const int SCENE_SURF_OFF = SCENE_BASE + 16;
+static const int SCENE_TAIL = SCENE_SURF_OFF + MAX_SURFACES * SURF_STRIDE;
+static const int SCENE_FLOATS = SCENE_TAIL + 16;
+static const int SURF_BOX = 0;
+static const int SURF_SPHERE = 1;
+static const int SURF_PLANE = 2;
+static const int SURF_DISC = 3;
 static const int MAX_FRAMES = 2;
 
 struct Mesh {
@@ -95,16 +105,12 @@ struct Ctx {
     VkPipeline objPipe = VK_NULL_HANDLE;
     VkPipeline floorPipe = VK_NULL_HANDLE;
     VkPipeline bgPipe = VK_NULL_HANDLE;
+    VkPipeline surfPipe = VK_NULL_HANDLE;
     VkDescriptorPool descPool = VK_NULL_HANDLE;
     VkDescriptorSet descSet = VK_NULL_HANDLE;
     VkBuffer cameraBuf = VK_NULL_HANDLE;
     VkDeviceMemory cameraMem = VK_NULL_HANDLE;
     float glow = 1.0f;
-    VkSampler bgSampler = VK_NULL_HANDLE;
-    VkImage bgImage = VK_NULL_HANDLE;
-    VkDeviceMemory bgMem = VK_NULL_HANDLE;
-    VkImageView bgView = VK_NULL_HANDLE;
-    int hasBg = 0;
     VkCommandPool cmdPool = VK_NULL_HANDLE;
     VkCommandBuffer cmds[MAX_FRAMES] = {};
     VkImage depthImage = VK_NULL_HANDLE;
@@ -464,177 +470,27 @@ static int create_render_pass(Ctx* c) {
     return vkCreateRenderPass(c->device, &rp, nullptr, &c->renderPass) == VK_SUCCESS;
 }
 
-static void destroy_bg_image(Ctx* c) {
-    if (c->bgView) {
-        vkDestroyImageView(c->device, c->bgView, nullptr);
-        c->bgView = VK_NULL_HANDLE;
-    }
-    if (c->bgImage) {
-        vkDestroyImage(c->device, c->bgImage, nullptr);
-        c->bgImage = VK_NULL_HANDLE;
-    }
-    if (c->bgMem) {
-        vkFreeMemory(c->device, c->bgMem, nullptr);
-        c->bgMem = VK_NULL_HANDLE;
-    }
-}
-
-static void update_bg_descriptor(Ctx* c) {
-    if (!c->descSet || !c->bgView || !c->bgSampler) return;
-    VkDescriptorImageInfo ii;
-    std::memset(&ii, 0, sizeof(ii));
-    ii.sampler = c->bgSampler;
-    ii.imageView = c->bgView;
-    ii.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    VkWriteDescriptorSet w;
-    std::memset(&w, 0, sizeof(w));
-    w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    w.dstSet = c->descSet;
-    w.dstBinding = 1;
-    w.descriptorCount = 1;
-    w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    w.pImageInfo = &ii;
-    vkUpdateDescriptorSets(c->device, 1, &w, 0, nullptr);
-}
-
-static int upload_bg(Ctx* c, const uint8_t* rgba, uint32_t w, uint32_t h) {
-    if (!rgba || w == 0 || h == 0) return 0;
-    if ((uint64_t) w * (uint64_t) h > 4ull * 1024ull * 1024ull) return 0;
-    VkImage img = VK_NULL_HANDLE;
-    VkDeviceMemory mem = VK_NULL_HANDLE;
-    VkImageView view = VK_NULL_HANDLE;
-    if (!create_image(c, w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, &img, &mem, &view)) {
-        if (view) vkDestroyImageView(c->device, view, nullptr);
-        if (img) vkDestroyImage(c->device, img, nullptr);
-        if (mem) vkFreeMemory(c->device, mem, nullptr);
-        return 0;
-    }
-    VkDeviceSize bytes = (VkDeviceSize) w * (VkDeviceSize) h * 4;
-    VkBuffer staging = VK_NULL_HANDLE;
-    VkDeviceMemory stagingMem = VK_NULL_HANDLE;
-    if (!create_buffer(c, bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 1, &staging, &stagingMem)) {
-        vkDestroyImageView(c->device, view, nullptr);
-        vkDestroyImage(c->device, img, nullptr);
-        vkFreeMemory(c->device, mem, nullptr);
-        return 0;
-    }
-    void* p = nullptr;
-    if (vkMapMemory(c->device, stagingMem, 0, bytes, 0, &p) != VK_SUCCESS) {
-        vkDestroyBuffer(c->device, staging, nullptr);
-        vkFreeMemory(c->device, stagingMem, nullptr);
-        vkDestroyImageView(c->device, view, nullptr);
-        vkDestroyImage(c->device, img, nullptr);
-        vkFreeMemory(c->device, mem, nullptr);
-        return 0;
-    }
-    std::memcpy(p, rgba, (size_t) bytes);
-    vkUnmapMemory(c->device, stagingMem);
-    VkCommandPool pool = VK_NULL_HANDLE;
-    VkCommandPoolCreateInfo cpi;
-    std::memset(&cpi, 0, sizeof(cpi));
-    cpi.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    cpi.queueFamilyIndex = c->queueFamily;
-    VkCommandBuffer cmd = VK_NULL_HANDLE;
-    int ok = 0;
-    if (vkCreateCommandPool(c->device, &cpi, nullptr, &pool) == VK_SUCCESS) {
-        VkCommandBufferAllocateInfo ai;
-        std::memset(&ai, 0, sizeof(ai));
-        ai.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        ai.commandPool = pool;
-        ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        ai.commandBufferCount = 1;
-        if (vkAllocateCommandBuffers(c->device, &ai, &cmd) == VK_SUCCESS) {
-            VkCommandBufferBeginInfo bi;
-            std::memset(&bi, 0, sizeof(bi));
-            bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            if (vkBeginCommandBuffer(cmd, &bi) == VK_SUCCESS) {
-                VkImageMemoryBarrier bar;
-                std::memset(&bar, 0, sizeof(bar));
-                bar.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-                bar.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-                bar.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                bar.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                bar.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                bar.image = img;
-                bar.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-                bar.subresourceRange.levelCount = 1;
-                bar.subresourceRange.layerCount = 1;
-                bar.srcAccessMask = 0;
-                bar.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &bar);
-                VkBufferImageCopy region;
-                std::memset(&region, 0, sizeof(region));
-                region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-                region.imageSubresource.layerCount = 1;
-                region.imageExtent.width = w;
-                region.imageExtent.height = h;
-                region.imageExtent.depth = 1;
-                vkCmdCopyBufferToImage(cmd, staging, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-                bar.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                bar.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                bar.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                bar.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &bar);
-                if (vkEndCommandBuffer(cmd) == VK_SUCCESS) {
-                    VkSubmitInfo si;
-                    std::memset(&si, 0, sizeof(si));
-                    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                    si.commandBufferCount = 1;
-                    si.pCommandBuffers = &cmd;
-                    if (vkQueueSubmit(c->queue, 1, &si, VK_NULL_HANDLE) == VK_SUCCESS) {
-                        vkQueueWaitIdle(c->queue);
-                        ok = 1;
-                    }
-                }
-            }
-        }
-        vkDestroyCommandPool(c->device, pool, nullptr);
-    }
-    vkDestroyBuffer(c->device, staging, nullptr);
-    vkFreeMemory(c->device, stagingMem, nullptr);
-    if (!ok) {
-        vkDestroyImageView(c->device, view, nullptr);
-        vkDestroyImage(c->device, img, nullptr);
-        vkFreeMemory(c->device, mem, nullptr);
-        return 0;
-    }
-    destroy_bg_image(c);
-    c->bgImage = img;
-    c->bgMem = mem;
-    c->bgView = view;
-    update_bg_descriptor(c);
-    return 1;
-}
-
 static int create_descriptors(Ctx* c) {
-    VkDescriptorSetLayoutBinding b[2];
+    VkDescriptorSetLayoutBinding b[1];
     std::memset(b, 0, sizeof(b));
     b[0].binding = 0;
     b[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     b[0].descriptorCount = 1;
     b[0].stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-    b[1].binding = 1;
-    b[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    b[1].descriptorCount = 1;
-    b[1].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo li;
     std::memset(&li, 0, sizeof(li));
     li.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    li.bindingCount = 2;
+    li.bindingCount = 1;
     li.pBindings = b;
     if (vkCreateDescriptorSetLayout(c->device, &li, nullptr, &c->setLayout) != VK_SUCCESS) return 0;
-    VkDescriptorPoolSize ps[2];
+    VkDescriptorPoolSize ps[1];
     ps[0].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     ps[0].descriptorCount = 1;
-    ps[1].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    ps[1].descriptorCount = 1;
     VkDescriptorPoolCreateInfo pi;
     std::memset(&pi, 0, sizeof(pi));
     pi.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     pi.maxSets = 1;
-    pi.poolSizeCount = 2;
+    pi.poolSizeCount = 1;
     pi.pPoolSizes = ps;
     if (vkCreateDescriptorPool(c->device, &pi, nullptr, &c->descPool) != VK_SUCCESS) return 0;
     VkDescriptorSetAllocateInfo ai;
@@ -658,20 +514,6 @@ static int create_descriptors(Ctx* c) {
     w.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     w.pBufferInfo = &bi;
     vkUpdateDescriptorSets(c->device, 1, &w, 0, nullptr);
-    VkSamplerCreateInfo sci;
-    std::memset(&sci, 0, sizeof(sci));
-    sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    sci.magFilter = VK_FILTER_LINEAR;
-    sci.minFilter = VK_FILTER_LINEAR;
-    sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    sci.maxLod = 0.0f;
-    if (vkCreateSampler(c->device, &sci, nullptr, &c->bgSampler) != VK_SUCCESS) return 0;
-    uint8_t fallback[4] = {13, 27, 51, 255};
-    if (!upload_bg(c, fallback, 1, 1)) return 0;
-    c->hasBg = 0;
     return 1;
 }
 
@@ -685,7 +527,7 @@ static int create_layouts(Ctx* c) {
     li.pushConstantRangeCount = 1;
     li.pPushConstantRanges = &r1;
     if (vkCreatePipelineLayout(c->device, &li, nullptr, &c->objLayout) != VK_SUCCESS) return 0;
-    VkPushConstantRange r2 = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
+    VkPushConstantRange r2 = {VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64};
     li.setLayoutCount = 1;
     li.pSetLayouts = &c->setLayout;
     li.pPushConstantRanges = &r2;
@@ -819,7 +661,9 @@ static int create_pipelines(Ctx* c) {
     c->floorPipe = make_pipe(c, c->objLayout, g_obj_vs, g_obj_vs_len, g_floor_fs, g_floor_fs_len, 1, 1, 1, 1);
     if (!c->floorPipe) return 0;
     c->bgPipe = make_pipe(c, c->bgLayout, g_bg_vs, g_bg_vs_len, g_bg_fs, g_bg_fs_len, 0, 0, 0, 0);
-    return c->bgPipe != VK_NULL_HANDLE;
+    if (!c->bgPipe) return 0;
+    c->surfPipe = make_pipe(c, c->objLayout, g_surf_vs, g_surf_vs_len, g_surf_fs, g_surf_fs_len, 1, 1, 1, 1);
+    return c->surfPipe != VK_NULL_HANDLE;
 }
 
 static void push_vert(std::vector<float>& v, float px, float py, float pz, float nx, float ny, float nz) {
@@ -975,6 +819,32 @@ static void push_obj(VkCommandBuffer cmd, VkPipelineLayout layout, float px, flo
     vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 }
 
+static void push_surface(VkCommandBuffer cmd, VkPipelineLayout pcLayout, const float* s, float glow) {
+    ObjPC pc;
+    std::memset(&pc, 0, sizeof(pc));
+    pc.pos[0] = s[0];
+    pc.pos[1] = s[1];
+    pc.pos[2] = s[2];
+    pc.pos[3] = s[3];
+    pc.rot[0] = 1.0f;
+    pc.rot[5] = 1.0f;
+    pc.rot[10] = 1.0f;
+    pc.rot[15] = 1.0f;
+    pc.scale[0] = s[4];
+    pc.scale[1] = s[5];
+    pc.scale[2] = s[6];
+    pc.scale[3] = s[3];
+    pc.color[0] = s[7];
+    pc.color[1] = s[8];
+    pc.color[2] = s[9];
+    pc.color[3] = s[10] * (glow > 0.15f ? glow : 0.15f);
+    pc.params[0] = s[11];
+    pc.params[1] = s[12];
+    pc.params[2] = s[13];
+    pc.params[3] = s[14];
+    vkCmdPushConstants(cmd, pcLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+}
+
 static void draw_mesh(Ctx* c, VkCommandBuffer cmd, const Mesh* m, float px, float py, float pz, const float* rot9, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->objPipe);
     VkDeviceSize off = 0;
@@ -1026,8 +896,22 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->bgPipe);
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->bgLayout, 0, 1, &c->descSet, 0, nullptr);
-    float bgpc[4] = {(float) w / (float) h, c->hasBg ? 1.0f : 0.0f, 0.0f, 0.0f};
-    vkCmdPushConstants(cmd, c->bgLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16, bgpc);
+    const float* tail = &scene[SCENE_TAIL];
+    float bgpc[16];
+    std::memset(bgpc, 0, sizeof(bgpc));
+    bgpc[0] = (float) w / (float) h;
+    bgpc[1] = tail[0];
+    bgpc[2] = tail[9];
+    bgpc[4] = tail[3];
+    bgpc[5] = tail[4];
+    bgpc[6] = tail[5];
+    bgpc[8] = tail[6];
+    bgpc[9] = tail[7];
+    bgpc[10] = tail[8];
+    bgpc[12] = tail[12];
+    bgpc[13] = tail[13];
+    bgpc[14] = tail[14];
+    vkCmdPushConstants(cmd, c->bgLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, bgpc);
     vkCmdDraw(cmd, 3, 1, 0, 0);
 
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->objLayout, 0, 1, &c->descSet, 0, nullptr);
@@ -1079,6 +963,20 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
         const float* p = &scene[SCENE_PARTICLE_OFF + i * 8];
         float s = p[3];
         draw_mesh(c, cmd, &c->cube, p[0], p[1], p[2], nullptr, s, s, s, p[4], p[5], p[6], 1.0f, 0.25f, 0.0f, 1.0f, 0.0f);
+    }
+
+    int surfCount = (int) scene[SCENE_SURF_COUNT];
+    if (surfCount > MAX_SURFACES) surfCount = MAX_SURFACES;
+    for (int i = 0; i < surfCount; i++) {
+        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        int shape = (int) s[3];
+        const Mesh* m = shape == SURF_SPHERE ? &c->sphere : shape == SURF_PLANE ? &c->plane : shape == SURF_DISC ? &c->disc : &c->cube;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->surfPipe);
+        VkDeviceSize soff = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &soff);
+        vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
+        push_surface(cmd, c->objLayout, s, tail[0]);
+        vkCmdDrawIndexed(cmd, m->count, 1, 0, 0, 0);
     }
 
     vkCmdEndRenderPass(cmd);
@@ -1499,8 +1397,6 @@ static void destroy_all(Ctx* c) {
         destroy_mesh(c, &c->disc);
         if (c->cameraBuf) vkDestroyBuffer(c->device, c->cameraBuf, nullptr);
         if (c->cameraMem) vkFreeMemory(c->device, c->cameraMem, nullptr);
-        destroy_bg_image(c);
-        if (c->bgSampler) vkDestroySampler(c->device, c->bgSampler, nullptr);
         if (c->descPool) vkDestroyDescriptorPool(c->device, c->descPool, nullptr);
         if (c->setLayout) vkDestroyDescriptorSetLayout(c->device, c->setLayout, nullptr);
         if (c->objPipe) vkDestroyPipeline(c->device, c->objPipe, nullptr);
@@ -1560,34 +1456,6 @@ extern "C" JNIEXPORT void JNICALL Java_com_rimebreakout_VulkanNative_setLighting
     if (!handle) return;
     Ctx* c = (Ctx*) (intptr_t) handle;
     c->glow = glow > 0.0f ? glow : 0.0f;
-}
-
-extern "C" JNIEXPORT jint JNICALL Java_com_rimebreakout_VulkanNative_setBackground(JNIEnv* env, jclass, jlong handle, jintArray argb, jint w, jint h) {
-    if (!handle) return 0;
-    Ctx* c = (Ctx*) (intptr_t) handle;
-    if (!argb || w <= 0 || h <= 0 || env->GetArrayLength(argb) < w * h) {
-        vkDeviceWaitIdle(c->device);
-        c->hasBg = 0;
-        return 1;
-    }
-    int n = w * h;
-    std::vector<jint> px((size_t) n);
-    env->GetIntArrayRegion(argb, 0, n, px.data());
-    std::vector<uint8_t> rgba((size_t) n * 4);
-    for (int i = 0; i < n; i++) {
-        unsigned int v = (unsigned int) px[i];
-        rgba[i * 4] = (uint8_t) ((v >> 16) & 0xFF);
-        rgba[i * 4 + 1] = (uint8_t) ((v >> 8) & 0xFF);
-        rgba[i * 4 + 2] = (uint8_t) (v & 0xFF);
-        rgba[i * 4 + 3] = (uint8_t) ((v >> 24) & 0xFF);
-    }
-    vkDeviceWaitIdle(c->device);
-    if (!upload_bg(c, rgba.data(), (uint32_t) w, (uint32_t) h)) {
-        c->hasBg = 0;
-        return 0;
-    }
-    c->hasBg = 1;
-    return 1;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_rimebreakout_VulkanNative_destroy(JNIEnv*, jclass, jlong handle) {
@@ -1676,7 +1544,8 @@ int main(int argc, char** argv) {
     int W = argc > 2 ? std::atoi(argv[2]) : 1600;
     int H = argc > 3 ? std::atoi(argv[3]) : 720;
     float glowArg = argc > 4 ? (float) std::atof(argv[4]) : 1.0f;
-    int useBg = argc > 5 && std::strcmp(argv[5], "bg") == 0;
+    int useSurf = argc > 5 && std::strcmp(argv[5], "surf") == 0;
+    int useSky = argc > 5 && std::strcmp(argv[5], "sky") == 0;
     Ctx* c = new Ctx();
     c->glow = glowArg;
     if (!create_instance(c) || !pick_device(c) || !create_device(c)) {
@@ -1687,18 +1556,53 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "vk offscreen setup failed\n");
         return 2;
     }
-    if (useBg) {
-        uint8_t pat[16] = {
-            255, 40, 40, 255, 40, 220, 40, 255,
-            40, 40, 255, 255, 240, 240, 240, 255};
-        if (!upload_bg(c, pat, 2, 2)) {
-            std::fprintf(stderr, "vk bg upload failed\n");
-            return 5;
-        }
-        c->hasBg = 1;
-    }
     static float scene[SCENE_FLOATS];
     build_demo_scene(scene);
+    scene[SCENE_TAIL + 0] = 1.0f;
+    scene[SCENE_TAIL + 3] = 0.008f;
+    scene[SCENE_TAIL + 4] = 0.018f;
+    scene[SCENE_TAIL + 5] = 0.05f;
+    scene[SCENE_TAIL + 6] = 0.055f;
+    scene[SCENE_TAIL + 7] = 0.018f;
+    scene[SCENE_TAIL + 8] = 0.10f;
+    scene[SCENE_TAIL + 9] = 1.0f;
+    scene[SCENE_TAIL + 12] = 0.04f;
+    scene[SCENE_TAIL + 13] = 0.13f;
+    scene[SCENE_TAIL + 14] = 0.26f;
+    if (useSky) {
+        scene[SCENE_TAIL + 3] = 0.05f;
+        scene[SCENE_TAIL + 4] = 0.01f;
+        scene[SCENE_TAIL + 5] = 0.12f;
+        scene[SCENE_TAIL + 6] = 0.16f;
+        scene[SCENE_TAIL + 7] = 0.04f;
+        scene[SCENE_TAIL + 8] = 0.24f;
+    }
+    if (useSurf || useSky) {
+        int sn = 0;
+        float sx[4] = {-1.6f, 0.0f, 1.6f, -1.0f};
+        float sy[4] = {0.9f, 0.7f, 0.9f, 2.0f};
+        float sz[4] = {-3.2f, -2.6f, -3.2f, -5.5f};
+        for (int i = 0; i < 4; i++) {
+            float* q = &scene[SCENE_SURF_OFF + sn * SURF_STRIDE];
+            q[0] = sx[i];
+            q[1] = sy[i];
+            q[2] = sz[i];
+            q[3] = (float) (i == 3 ? SURF_SPHERE : SURF_BOX);
+            q[4] = 0.32f;
+            q[5] = 0.32f;
+            q[6] = 0.32f;
+            q[7] = 0.2f + 0.2f * (float) i;
+            q[8] = 0.9f - 0.25f * (float) i;
+            q[9] = 0.8f;
+            q[10] = 1.2f;
+            q[11] = 0.2f;
+            q[12] = 0.3f;
+            q[13] = 1.0f;
+            q[14] = 0.0f;
+            sn++;
+        }
+        scene[SCENE_SURF_COUNT] = (float) sn;
+    }
     const char* dumpPath = std::getenv("RIME_DUMP_SCENE");
     if (dumpPath) {
         FILE* df = std::fopen(dumpPath, "wb");

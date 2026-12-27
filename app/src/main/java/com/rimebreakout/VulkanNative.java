@@ -16,7 +16,6 @@ final class VulkanNative {
 
     static native void setLighting(long handle, float glow);
 
-    static native int setBackground(long handle, int[] argb, int width, int height);
 
     static native void destroy(long handle);
 }

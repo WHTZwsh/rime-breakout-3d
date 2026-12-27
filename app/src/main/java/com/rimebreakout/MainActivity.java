@@ -31,9 +31,11 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.List;
 import java.util.Locale;
+
+import com.rimebreakout.mod.ModRuntime;
 
 public final class MainActivity extends Activity implements GameSession.HudSink {
     private static final String PREFS = "rime_breakout";
@@ -74,15 +76,10 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private TextView dlgLightLabel;
     private TextView dlgBtnLightOn;
     private TextView dlgBtnLightOff;
-    private TextView dlgBgLabel;
-    private TextView dlgBgState;
-    private TextView dlgBgPick;
-    private TextView dlgBgReset;
-    private static final int REQ_PICK_BG = 101;
-    private static final int BG_MAX_DIM = 1280;
-    private static final String BG_FILE = "bg_custom.jpg";
+    private TextView dlgSecMods;
+    private LinearLayout modsHost;
+    private ModRuntime mods;
     private boolean lighting = true;
-    private boolean bgCustom = false;
     private int lang = 1;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
@@ -113,7 +110,6 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
-        bgCustom = prefs.getInt("bg_mode", 0) == 1;
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -123,7 +119,20 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         session.setLanguage(lang);
         session.setSensitivity(sens);
         session.setLighting(lighting);
-        loadBackground();
+        mods = new ModRuntime(new File(getFilesDir(), "rime"));
+        ModRuntime.setToastSink(new ModRuntime.ToastSink() {
+            @Override
+            public void onToast(String title, String text) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        Toast.makeText(MainActivity.this, title + ": " + text, Toast.LENGTH_SHORT).show();
+                    }
+                });
+            }
+        });
+        mods.loadAll();
+        session.attachMods(mods);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF050914);
@@ -346,10 +355,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgLightLabel = null;
                     dlgBtnLightOn = null;
                     dlgBtnLightOff = null;
-                    dlgBgLabel = null;
-                    dlgBgState = null;
-                    dlgBgPick = null;
-                    dlgBgReset = null;
+                    dlgSecMods = null;
+                    modsHost = null;
                 }
                 if (dialog == aboutDialog) {
                     aboutDialog = null;
@@ -473,38 +480,6 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         });
         addRow(displayCard, dlgLightLabel, pillGroup(58, dlgBtnLightOn, dlgBtnLightOff), false);
 
-        dlgBgLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
-        dlgBgState = makeLabel("", 13f, 0xFFCFE9FF, true);
-        dlgBgState.setGravity(Gravity.CENTER);
-        dlgBgState.setIncludeFontPadding(false);
-        dlgBgState.setPadding(dp(14), dp(8), dp(14), dp(8));
-        dlgBgState.setBackground(makePillBg(false));
-        addRow(displayCard, dlgBgLabel, dlgBgState, false);
-
-        dlgBgPick = makePill("", false, 13.5f);
-        dlgBgReset = makePill("", false, 13.5f);
-        dlgBgPick.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                pickBackground();
-            }
-        });
-        dlgBgReset.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                resetBackground();
-            }
-        });
-        LinearLayout bgButtons = new LinearLayout(this);
-        bgButtons.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams bpl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bpl.rightMargin = dp(5);
-        bgButtons.addView(dlgBgPick, bpl);
-        LinearLayout.LayoutParams bpr = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        bpr.leftMargin = dp(5);
-        bgButtons.addView(dlgBgReset, bpr);
-        displayCard.addView(bgButtons, sectionLp(8));
-
         dlgSecControls = makeLabel("", 12.5f, 0xFF6FE7FF, true);
         LinearLayout controlsCard = makeSection(dlgSecControls);
 
@@ -586,6 +561,14 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         content.addView(controlsCard, sectionLp(10));
         content.addView(generalCard, sectionLp(10));
 
+        dlgSecMods = makeLabel("", 12.5f, 0xFF6FE7FF, true);
+        LinearLayout modsCard = makeSection(dlgSecMods);
+        modsHost = new LinearLayout(this);
+        modsHost.setOrientation(LinearLayout.VERTICAL);
+        modsCard.addView(modsHost, sectionLp(6));
+        rebuildModsUi();
+        content.addView(modsCard, sectionLp(10));
+
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
         int targetW = Math.min(dp(620), (int) (screenW * 0.9f));
@@ -646,122 +629,254 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         updateSettingsLanguage();
     }
 
-    private Bitmap readBackgroundFile() {
-        try {
-            File f = new File(getFilesDir(), BG_FILE);
-            if (!f.exists()) return null;
-            Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
-            if (bmp == null || bmp.getWidth() <= 0 || bmp.getHeight() <= 0) return null;
-            return bmp;
-        } catch (Exception e) {
-            return null;
+    // ------------------------------------------------------------------ 模组设置分区
+
+    private void rebuildModsUi() {
+        if (modsHost == null || mods == null) return;
+        modsHost.removeAllViews();
+        List<ModRuntime.Mod> list = mods.mods();
+        if (list.isEmpty()) {
+            TextView empty = makeLabel(t("暂无模组。将模组目录放入 files/rime/mods/ 后重启即可加载。",
+                    "No mods yet. Place a mod folder under files/rime/mods/ and restart to load."), 12.5f, 0xFF8FB3CC, false);
+            empty.setLineSpacing(dp(3), 1.0f);
+            modsHost.addView(empty);
+            return;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            ModRuntime.Mod m = list.get(i);
+            modsHost.addView(buildModBlock(m), i == 0 ? sectionLp(2) : sectionLp(10));
         }
     }
 
-    private void applyBackgroundBitmap(Bitmap bmp) {
-        if (bmp == null) {
-            session.setBackgroundPixels(null, 0, 0);
-            return;
-        }
-        int w = bmp.getWidth();
-        int h = bmp.getHeight();
-        if (w <= 0 || h <= 0) {
-            session.setBackgroundPixels(null, 0, 0);
-            return;
-        }
-        int[] px = new int[w * h];
-        bmp.getPixels(px, 0, w, 0, 0, w, h);
-        session.setBackgroundPixels(px, w, h);
-    }
+    private LinearLayout buildModBlock(final ModRuntime.Mod m) {
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.RECTANGLE);
+        g.setCornerRadius(dp(12));
+        g.setColor(0xC8122138);
+        g.setStroke(dp(1), 0x3346D6E8);
+        block.setBackground(g);
+        block.setPadding(dp(12), dp(10), dp(12), dp(12));
 
-    private void loadBackground() {
-        if (!bgCustom) {
-            session.setBackgroundPixels(null, 0, 0);
-            return;
-        }
-        Bitmap bmp = readBackgroundFile();
-        if (bmp == null) {
-            bgCustom = false;
-            prefs.edit().putInt("bg_mode", 0).apply();
-            session.setBackgroundPixels(null, 0, 0);
-            return;
-        }
-        applyBackgroundBitmap(bmp);
-        bmp.recycle();
-    }
-
-    private void pickBackground() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("image/*");
-        try {
-            startActivityForResult(intent, REQ_PICK_BG);
-        } catch (Exception e) {
-            Toast.makeText(this, t("未找到图片选择器", "No image picker available"), Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void importBackground(Uri uri) {
-        try {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            InputStream is = getContentResolver().openInputStream(uri);
-            if (is == null) throw new IllegalStateException("open failed");
-            BitmapFactory.decodeStream(is, null, bounds);
-            is.close();
-            int bw = bounds.outWidth;
-            int bh = bounds.outHeight;
-            if (bw <= 0 || bh <= 0) throw new IllegalStateException("bad image");
-            int sample = 1;
-            while (bw / (sample * 2) >= BG_MAX_DIM || bh / (sample * 2) >= BG_MAX_DIM) sample *= 2;
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inSampleSize = sample;
-            is = getContentResolver().openInputStream(uri);
-            if (is == null) throw new IllegalStateException("open failed");
-            Bitmap src = BitmapFactory.decodeStream(is, null, opts);
-            is.close();
-            if (src == null) throw new IllegalStateException("decode failed");
-            int sw = src.getWidth();
-            int sh = src.getHeight();
-            float scale = Math.min(1f, (float) BG_MAX_DIM / (float) Math.max(sw, sh));
-            Bitmap out = src;
-            if (scale < 1f) {
-                int nw = Math.max(1, Math.round(sw * scale));
-                int nh = Math.max(1, Math.round(sh * scale));
-                out = Bitmap.createScaledBitmap(src, nw, nh, true);
+        // 标题行：名称 + 开关
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        String name = m.failed ? m.id : m.manifest.displayName(lang);
+        TextView title = makeLabel(name, 15f, 0xFFE0F2FF, true);
+        title.setSingleLine(true);
+        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        final TextView toggle = makePill("", m.enabled, 13f);
+        toggle.setText(t("开", "On") + " / " + t("关", "Off"));
+        toggle.setText(m.enabled ? t("已启用", "Enabled") : t("已关闭", "Off"));
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (m.failed || m.placeholder) return;
+                mods.setEnabled(m.id, !m.enabled);
+                toggle.setText(m.enabled ? t("已启用", "Enabled") : t("已关闭", "Off"));
+                stylePill(toggle, m.enabled);
+                rebuildModsUi();
             }
-            File f = new File(getFilesDir(), BG_FILE);
-            FileOutputStream fos = new FileOutputStream(f);
-            out.compress(Bitmap.CompressFormat.JPEG, 92, fos);
-            fos.flush();
-            fos.close();
-            if (out != src) out.recycle();
-            src.recycle();
-            bgCustom = true;
-            prefs.edit().putInt("bg_mode", 1).apply();
-            loadBackground();
-            updateSettingsLanguage();
-            Toast.makeText(this, t("背景图片已更新", "Background image updated"), Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, t("无法读取所选图片", "Unable to load selected image"), Toast.LENGTH_SHORT).show();
+        });
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        tlp.leftMargin = dp(8);
+        head.addView(toggle, tlp);
+        block.addView(head);
+
+        String sub = m.manifest.version + (m.manifest.author.isEmpty() ? "" : " · " + m.manifest.author)
+                + (m.builtin ? t(" · 内置", " · built-in") : "");
+        TextView subView = makeLabel(sub, 11.5f, 0xFF7FA2BE, false);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(3);
+        block.addView(subView, subLp);
+
+        String desc = m.manifest.displayDescription(lang);
+        if (!desc.isEmpty()) {
+            TextView dv = makeLabel(desc, 12.5f, 0xFFB9D6EA, false);
+            dv.setLineSpacing(dp(3), 1.0f);
+            dv.setPadding(0, dp(6), 0, 0);
+            block.addView(dv);
         }
+        if (m.failed) {
+            TextView err = makeLabel(t("加载失败: ", "Failed: ") + m.error, 12f, 0xFFFF9AA2, false);
+            err.setLineSpacing(dp(2), 1.0f);
+            err.setPadding(0, dp(6), 0, 0);
+            block.addView(err);
+            return block;
+        }
+        if (m.warnings.length() > 0) {
+            TextView warn = makeLabel(t("警告: ", "Warning: ") + m.warnings, 11.5f, 0xFFF0C674, false);
+            warn.setLineSpacing(dp(2), 1.0f);
+            warn.setPadding(0, dp(6), 0, 0);
+            block.addView(warn);
+        }
+
+        List<ModRuntime.SettingItem> items = mods.settingsFor(m.id);
+        if (items.isEmpty()) return block;
+        TextView sec = makeLabel(t("模组设置", "MOD SETTINGS"), 11f, 0xFF6FE7FF, true);
+        sec.setPadding(0, dp(10), 0, 0);
+        block.addView(sec);
+
+        for (final ModRuntime.SettingItem it : items) {
+            View row = buildSettingRow(m, it);
+            if (row != null) {
+                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                rlp.topMargin = dp(6);
+                block.addView(row, rlp);
+            }
+        }
+        return block;
     }
 
-    private void resetBackground() {
-        bgCustom = false;
-        prefs.edit().putInt("bg_mode", 0).apply();
-        File f = new File(getFilesDir(), BG_FILE);
-        if (f.exists()) f.delete();
-        session.setBackgroundPixels(null, 0, 0);
-        updateSettingsLanguage();
+    private View buildSettingRow(final ModRuntime.Mod m, final ModRuntime.SettingItem it) {
+        String label = lang == 1 ? it.labelEn : it.label;
+        Object cur = m.settings.get(it.key);
+        if (it.type.equals("label")) {
+            TextView lv = makeLabel("§ " + label, 12f, 0xFFB9D6EA, false);
+            lv.setLineSpacing(dp(2), 1.0f);
+            return lv;
+        }
+        if (it.type.equals("button")) {
+            final TextView btn = makePill(label, false, 12.5f);
+            btn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mods.setSetting(m.id, it.key, 1);
+                    Toast.makeText(MainActivity.this, label, Toast.LENGTH_SHORT).show();
+                }
+            });
+            return btn;
+        }
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = makeLabel(label, 13.5f, 0xFFE0F2FF, false);
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.44f));
+
+        if (it.type.equals("toggle")) {
+            final TextView pill = makePill("", ModRuntime.boolOf(cur), 12.5f);
+            pill.setText(ModRuntime.boolOf(cur) ? t("开", "On") : t("关", "Off"));
+            stylePill(pill, ModRuntime.boolOf(cur));
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    boolean nv = !ModRuntime.boolOf(m.settings.get(it.key));
+                    mods.setSetting(m.id, it.key, nv);
+                    pill.setText(nv ? t("开", "On") : t("关", "Off"));
+                    stylePill(pill, nv);
+                }
+            });
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            plp.leftMargin = dp(8);
+            row.addView(pill, plp);
+            return row;
+        }
+        if (it.type.equals("choice")) {
+            LinearLayout opts = new LinearLayout(this);
+            opts.setOrientation(LinearLayout.HORIZONTAL);
+            opts.setGravity(Gravity.END);
+            final List<String> values = it.optionValues;
+            final List<String> labels = lang == 1 && it.optionLabelsEn.size() == values.size() ? it.optionLabelsEn : it.optionLabels;
+            final TextView[] pills = new TextView[values.size()];
+            for (int k = 0; k < values.size(); k++) {
+                final int idx = k;
+                String txt = k < labels.size() ? labels.get(k) : values.get(k);
+                boolean sel = ModRuntime.str(cur, "").equals(values.get(k));
+                pills[k] = makePill(txt, sel, 12f);
+                pills[k].setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        mods.setSetting(m.id, it.key, values.get(idx));
+                        for (int q = 0; q < pills.length; q++) stylePill(pills[q], q == idx);
+                    }
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (k > 0) lp.leftMargin = dp(5);
+                opts.addView(pills[k], lp);
+            }
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f);
+            row.addView(opts, olp);
+            return row;
+        }
+        if (it.type.equals("text")) {
+            final android.widget.EditText ed = new android.widget.EditText(this);
+            ed.setText(ModRuntime.str(cur, ""));
+            ed.setTextSize(13f);
+            ed.setTextColor(0xFFCFE9FF);
+            ed.setSingleLine(true);
+            ed.setBackground(makePillBg(false));
+            ed.setPadding(dp(10), dp(7), dp(10), dp(7));
+            ed.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+                @Override
+                public boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event) {
+                    mods.setSetting(m.id, it.key, ed.getText().toString());
+                    return true;
+                }
+            });
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f);
+            elp.leftMargin = dp(8);
+            row.addView(ed, elp);
+            return row;
+        }
+        // slider
+        double val = ModRuntime.dbl(cur, it.def);
+        double lo = Math.max(it.min, it.max == it.min ? it.min : Math.min(it.min, it.max));
+        final double range = Math.abs(it.max - it.min);
+        final double minV = Math.min(it.min, it.max);
+        int steps = 100;
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(steps);
+        bar.setProgress(range <= 0.0 ? 0 : (int) Math.round((val - minV) / range * steps));
+        bar.getProgressDrawable().setTint(0xFF4DD9F0);
+        bar.getThumb().setTint(0xFF6FE7FF);
+        bar.setPadding(dp(4), dp(4), dp(4), dp(4));
+        final TextView valView = makeLabel(formatSlider(it, val), 12.5f, 0xFF6FE7FF, true);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                double raw = minV + (bar.getMax() == 0 ? 0.0 : range * (double) progress / (double) bar.getMax());
+                double stepped = stepSnap(it, raw);
+                mods.setSetting(m.id, it.key, stepped);
+                valView.setText(formatSlider(it, stepped));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.addView(valView);
+        box.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f);
+        blp.leftMargin = dp(8);
+        row.addView(box, blp);
+        return row;
     }
 
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_PICK_BG && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            importBackground(data.getData());
+    private static double stepSnap(ModRuntime.SettingItem it, double v) {
+        double step = it.step;
+        if (step <= 0.0) return v;
+        double lo = Math.min(it.min, it.max);
+        double snapped = lo + Math.round((v - lo) / step) * step;
+        if (snapped < lo) snapped = lo;
+        double hi = Math.max(it.min, it.max);
+        if (snapped > hi) snapped = hi;
+        return snapped;
+    }
+
+    private static String formatSlider(ModRuntime.SettingItem it, double v) {
+        if (Math.abs(v - Math.rint(v)) < 1e-6 && Math.abs(it.step - Math.rint(it.step)) < 1e-6) {
+            return String.valueOf((long) Math.rint(v));
         }
+        return String.format(Locale.US, "%.2f", v);
     }
 
     private String currentVersion() {
@@ -1023,13 +1138,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             dlgBtnLightOff.setText(t("关", "Off"));
             stylePill(dlgBtnLightOff, !lighting);
         }
-        if (dlgBgLabel != null) dlgBgLabel.setText(t("背景图片", "Background"));
-        if (dlgBgState != null) {
-            dlgBgState.setText(bgCustom ? t("自定义", "Custom") : t("默认", "Default"));
-            dlgBgState.setTextColor(bgCustom ? 0xFF6FE7FF : 0xFFCFE9FF);
-        }
-        if (dlgBgPick != null) dlgBgPick.setText(t("选择图片", "Choose image"));
-        if (dlgBgReset != null) dlgBgReset.setText(t("恢复默认", "Reset"));
+        if (dlgSecMods != null) dlgSecMods.setText(t("模组", "MODS"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));

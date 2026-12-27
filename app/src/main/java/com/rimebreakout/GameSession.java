@@ -17,7 +17,7 @@ public final class GameSession {
     public static final int SCENE_BRICKS_OFF = 16;
     public static final int SCENE_BRICK_STRIDE = 7;
     public static final int SCENE_PARTICLES_OFF = 16 + MAX_BRICKS * SCENE_BRICK_STRIDE;
-    public static final int SCENE_FLOATS = 16 + MAX_BRICKS * SCENE_BRICK_STRIDE + MAX_PARTICLES * 8;
+    public static final int SCENE_FLOATS = com.rimebreakout.mod.Scene.FLOATS;
 
     public static final class Particle {
         public float x;
@@ -43,15 +43,32 @@ public final class GameSession {
     private volatile boolean launchQueued = false;
     private volatile boolean paused = false;
     public volatile boolean lighting = true;
-    public volatile int[] backgroundPixels = null;
-    public volatile int backgroundWidth = 0;
-    public volatile int backgroundHeight = 0;
-    public volatile int backgroundVersion = 0;
+    public volatile com.rimebreakout.mod.ModRuntime mods;
+    public volatile int modGeneration = 0;
     private String lastHud = "";
     private String lastStatus = "";
 
     public GameSession(HudSink sink) {
         this.sink = sink;
+    }
+
+    /** 绑定模组运行时（由 MainActivity 创建并加载完成，或测试中手动创建）。 */
+    public void attachMods(com.rimebreakout.mod.ModRuntime rt) {
+        if (rt != null) {
+            rt.bind(this);
+        }
+        this.mods = rt;
+        core.attachMods(rt);
+        modGeneration++;
+        lastHud = "";
+        lastStatus = "";
+    }
+
+
+    public void onModsChanged() {
+        modGeneration++;
+        lastHud = "";
+        lastStatus = "";
     }
 
     public void onTouch(float x, int width, boolean down) {
@@ -81,19 +98,6 @@ public final class GameSession {
 
     public void setLighting(boolean value) {
         lighting = value;
-    }
-
-    public void setBackgroundPixels(int[] pixels, int width, int height) {
-        if (pixels == null || width <= 0 || height <= 0 || pixels.length < width * height) {
-            backgroundWidth = 0;
-            backgroundHeight = 0;
-            backgroundPixels = null;
-        } else {
-            backgroundWidth = width;
-            backgroundHeight = height;
-            backgroundPixels = pixels;
-        }
-        backgroundVersion++;
     }
 
     public void tick(float dt) {
@@ -192,18 +196,19 @@ public final class GameSession {
     }
 
     public void packScene(float[] out) {
-        out[0] = core.ballPos[0];
-        out[1] = core.ballPos[1];
-        out[2] = core.ballPos[2];
-        out[3] = core.ballRot[0];
-        out[4] = core.ballRot[1];
-        out[5] = core.ballRot[2];
-        out[6] = core.ballRot[3];
-        out[7] = core.paddleX;
-        int nb = Math.min(core.bricks.size(), MAX_BRICKS);
+        GameCore c = core;
+        out[0] = c.ballPos[0];
+        out[1] = c.ballPos[1];
+        out[2] = c.ballPos[2];
+        out[3] = c.ballRot[0];
+        out[4] = c.ballRot[1];
+        out[5] = c.ballRot[2];
+        out[6] = c.ballRot[3];
+        out[7] = c.paddleX;
+        int nb = Math.min(c.bricks.size(), MAX_BRICKS);
         out[8] = nb;
         for (int i = 0; i < nb; i++) {
-            GameCore.Brick b = core.bricks.get(i);
+            GameCore.Brick b = c.bricks.get(i);
             int o = SCENE_BRICKS_OFF + i * SCENE_BRICK_STRIDE;
             out[o] = b.x;
             out[o + 1] = b.y;
@@ -227,6 +232,23 @@ public final class GameSession {
             out[o + 5] = p.g;
             out[o + 6] = p.b;
             out[o + 7] = 0f;
+        }
+        out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = 0f;
+        for (int i = 0; i < 16; i++) out[com.rimebreakout.mod.Scene.TAIL_POS + i] = 0f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW] = lighting ? 1f : 0f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_TOP] = 0.008f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_TOP + 1] = 0.018f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_TOP + 2] = 0.05f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_BOTTOM] = 0.055f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_BOTTOM + 1] = 0.018f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_BG_BOTTOM + 2] = 0.10f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_VIGNETTE] = 1f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW_TINT] = 0.04f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW_TINT + 1] = 0.13f;
+        out[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW_TINT + 2] = 0.26f;
+        com.rimebreakout.mod.ModRuntime rt = mods;
+        if (rt != null && rt.active()) {
+            rt.renderScene(out);
         }
     }
 }

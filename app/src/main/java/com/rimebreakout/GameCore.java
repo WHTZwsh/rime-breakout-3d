@@ -82,8 +82,19 @@ public final class GameCore {
     private int paddleSign = 1;
     private float targetSpeed = 8.0f;
 
+    private final Hooks h = new Hooks();
+
     public GameCore() {
         loadLevel(1);
+    }
+
+    /** 由 GameSession 在创建时绑定模组运行时；测试中可直接不绑定。 */
+    public void attachMods(com.rimebreakout.mod.ModRuntime rt) {
+        h.attach(rt);
+    }
+
+    public Hooks hooks() {
+        return h;
     }
 
     public void loadLevel(int lv) {
@@ -92,6 +103,12 @@ public final class GameCore {
             world = null;
         }
         level = lv;
+        h.dispatchVoid("load_level", lv, 0, 0);
+        if (h.dispatch("level_start", lv, 0, 0)) {
+            int forced = (int) h.num[0];
+            if (forced >= 1) level = forced;
+        }
+        lv = level;
         bricks.clear();
         brickByBody.clear();
         launchCount = 0;
@@ -123,6 +140,7 @@ public final class GameCore {
         world.setAngularDamping(ballId, 0.005f);
 
         buildBricks(lv);
+        h.dispatchVoid("level_ready", lv, 0, 0);
         syncBall();
     }
 
@@ -254,7 +272,19 @@ public final class GameCore {
     public void update(float dt, float targetX, boolean action) {
         if (!(dt > 0f)) dt = 1f / 60f;
         if (dt > 0.05f) dt = 0.05f;
+        if (h.dispatch("update", dt, targetX, action ? 1 : 0)) {
+            syncBall();
+            return;
+        }
         if (state == STATE_GAME_OVER) {
+            if (action && h.dispatch("restart", 0, 0, 0)) {
+                float[] req = h.last3();
+                score = Float.isNaN(req[0]) ? 0 : Math.max(0, (int) req[0]);
+                lives = Float.isNaN(req[1]) ? 3 : Math.max(1, (int) req[1]);
+                int startLv = Float.isNaN(req[2]) ? 1 : Math.max(1, (int) req[2]);
+                loadLevel(startLv);
+                return;
+            }
             if (action) {
                 score = 0;
                 lives = 3;
@@ -276,6 +306,7 @@ public final class GameCore {
             return;
         }
         boolean launch = action && state == STATE_READY;
+        h.dispatch("pre_physics", dt, targetX, launch ? 1 : 0);
         movePaddleAndStep(dt, targetX);
         syncBall();
         if (state == STATE_READY) {
@@ -295,6 +326,14 @@ public final class GameCore {
         float vx = (target - paddleX) / dt;
         float maxSpeed = paddleMaxSpeed();
         vx = clamp(vx, -maxSpeed, maxSpeed);
+        h.num[0] = target;
+        h.num[1] = vx;
+        h.num[2] = paddleX;
+        if (h.dispatch("paddle", dt, target, vx)) {
+            float[] req = h.last3();
+            if (!Float.isNaN(req[0])) target = clamp(target + req[0], -PADDLE_LIMIT, PADDLE_LIMIT);
+            if (!Float.isNaN(req[1])) vx = req[1];
+        }
         world.setVelocity(paddleId, vx, 0f, 0f);
         world.step(dt);
         float[] pp = world.getPosition(paddleId);
@@ -331,7 +370,31 @@ public final class GameCore {
         paddleSign = -paddleSign;
         float vx = paddleSign * (1.0f + rng.nextFloat() * 1.6f);
         float vz = -Math.max(1f, (float) Math.sqrt(speed * speed - vx * vx));
-        world.setPosition(ballId, paddleX, BALL_RADIUS, PADDLE_Z - 0.5f);
+        if (h.dispatch("launch", speed, vx, vz)) {
+            float[] req = h.last3();
+            float ns = Float.isNaN(req[0]) ? speed : Math.max(0.5f, req[0]);
+            boolean ovV = !Float.isNaN(req[1]);
+            boolean ovZ = !Float.isNaN(req[2]);
+            if (ovV) vx = req[1];
+            if (ovZ) vz = req[2];
+            if (!ovV && !ovZ && ns != speed) {
+                float cm = (float) Math.sqrt(vx * vx + vz * vz);
+                if (cm > 1e-4f) {
+                    vx = vx * ns / cm;
+                    vz = vz * ns / cm;
+                }
+            }
+            speed = ns;
+            targetSpeed = ns;
+        }
+        if (h.dispatch("launch_pos", 0, 0, 0)) {
+            float[] req = h.last3();
+            if (!Float.isNaN(req[0]) && !Float.isNaN(req[1]) && !Float.isNaN(req[2])) {
+                world.setPosition(ballId, req[0], req[1], req[2]);
+            }
+        } else {
+            world.setPosition(ballId, paddleX, BALL_RADIUS, PADDLE_Z - 0.5f);
+        }
         world.setVelocity(ballId, vx, 0f, vz);
         world.setAngularVelocity(ballId, -vz / BALL_RADIUS, 0f, vx / BALL_RADIUS);
         launchCount++;
@@ -350,21 +413,26 @@ public final class GameCore {
             if (other == 0) continue;
             Brick br = brickByBody.get(other);
             if (br == null || !br.alive) continue;
-            hitBrick(br);
+            int mult = 1;
+            if (h.dispatch("brick_hit", br.col, br.row, br.hp)) {
+                mult = Math.max(1, (int) Math.round(h.num[0]));
+            }
+            hitBrick(br, mult);
             if (state != STATE_PLAYING) break;
         }
     }
 
-    private void hitBrick(Brick br) {
+    private void hitBrick(Brick br, int mult) {
         br.hp--;
-        score += 10;
+        score += 10 * mult;
         if (br.hp <= 0) {
             br.alive = false;
             world.removeBody(br.bodyId);
             bricks.remove(br);
             brickByBody.remove(br.bodyId);
             remaining--;
-            score += 40 * br.maxHp;
+            score += 40 * br.maxHp * mult;
+            h.dispatchVoid("brick_broken", br.col, br.row, br.maxHp);
             if (remaining <= 0) {
                 state = STATE_LEVEL_CLEAR;
                 stateTimer = 1.4f;
@@ -382,6 +450,13 @@ public final class GameCore {
             return;
         }
         float s = targetSpeed;
+        if (h.dispatch("ball", vx, vy, vz)) {
+            float[] req = h.last3();
+            if (!Float.isNaN(req[0]) && !Float.isNaN(req[1]) && !Float.isNaN(req[2])) {
+                world.setVelocity(ballId, req[0], req[1], req[2]);
+            }
+            return;
+        }
         float k = s / cur;
         vx *= k;
         vy *= k;
@@ -424,6 +499,10 @@ public final class GameCore {
     }
 
     public String hudText() {
+        if (h.dispatch("hud", 0, 0, 0)) {
+            String s = textOf("text");
+            if (s != null) return s;
+        }
         if (language == 1) {
             return String.format(Locale.US, "SCORE %05d     LEVEL %02d     LIVES %d", score, level, Math.max(lives, 0));
         }
@@ -431,6 +510,10 @@ public final class GameCore {
     }
 
     public String statusText() {
+        if (h.dispatch("status", state, level, score)) {
+            String s = textOf("text");
+            if (s != null) return s;
+        }
         boolean en = language == 1;
         if (state == STATE_READY) return en ? "DRAG TO MOVE  ·  TAP TO LAUNCH" : "拖动移动挡板  ·  点击发球";
         if (state == STATE_LEVEL_CLEAR) return en ? String.format(Locale.US, "LEVEL %d CLEARED", level) : String.format(Locale.US, "第 %d 关通过", level);
@@ -439,6 +522,13 @@ public final class GameCore {
             return String.format(Locale.US, "游戏结束  ·  得分 %d\n点击重新开始", score);
         }
         return "";
+    }
+
+    private String textOf(String key) {
+        com.rimebreakout.mod.ModRuntime rt = h.runtime();
+        if (rt == null) return null;
+        Object v = rt.output(h.lastName(), key);
+        return v == null ? null : String.valueOf(v);
     }
 
     public float progress() {
