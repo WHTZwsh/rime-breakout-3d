@@ -352,7 +352,12 @@ public final class RimeGameTest {
         if (!same.ok || same.hasUpdate) throw new AssertionError("same version marked update");
         UpdateChecker.Result bad = UpdateChecker.parseLatestRelease("{\"message\":\"rate limited\"}", "1.5");
         if (bad.ok) throw new AssertionError("malformed json should fail");
-        System.out.println("update checker OK: compareVersions, parseVersion, release parse, apk asset");
+        if (!"v3.4".equals(UpdateChecker.parseTagFromUrl("https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v3.4"))) throw new AssertionError("parseTagFromUrl basic");
+        if (!"v3.4".equals(UpdateChecker.parseTagFromUrl("https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v3.4?foo=1#bar"))) throw new AssertionError("parseTagFromUrl query/fragment");
+        if (UpdateChecker.parseTagFromUrl("https://api.github.com/repos/a/b/releases/latest") != null) throw new AssertionError("api url should not yield tag");
+        if (!"https://github.com/WHTZwsh/rime-breakout-3d/releases/latest".equals(
+                UpdateChecker.webLatestUrl("https://api.github.com/repos/WHTZwsh/rime-breakout-3d/releases/latest", "https://fallback"))) throw new AssertionError("webLatestUrl");
+        System.out.println("update checker OK: compareVersions, parseVersion, release parse, apk asset, web fallback parse");
     }
 
     private static void testSessionExtras() {

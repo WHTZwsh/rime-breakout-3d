@@ -139,8 +139,96 @@ public final class UpdateChecker {
         return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 
+    /** 从 GitHub release 页面 URL（.../releases/tag/v3.4）中提取 tag 名。 */
+    public static String parseTagFromUrl(String url) {
+        if (url == null) return null;
+        String key = "/releases/tag/";
+        int idx = url.indexOf(key);
+        if (idx < 0) return null;
+        int start = idx + key.length();
+        int end = start;
+        while (end < url.length()) {
+            char c = url.charAt(end);
+            if (c == '?' || c == '#' || c == '/') break;
+            end++;
+        }
+        if (end <= start) return null;
+        return url.substring(start, end);
+    }
+
+    /** 由 GitHub API 地址推导不占 API 限额的网页 latest 地址。 */
+    public static String webLatestUrl(String apiUrl, String fallbackWebUrl) {
+        if (apiUrl != null) {
+            int p = apiUrl.indexOf("/repos/");
+            if (p >= 0 && apiUrl.startsWith("https://api.github.com")) {
+                String rest = apiUrl.substring(p + "/repos/".length());
+                int slash1 = rest.indexOf('/');
+                int slash2 = slash1 >= 0 ? rest.indexOf('/', slash1 + 1) : -1;
+                if (slash1 > 0 && slash2 > slash1 + 1) {
+                    String owner = rest.substring(0, slash1);
+                    String repo = rest.substring(slash1 + 1, slash2);
+                    return "https://github.com/" + owner + "/" + repo + "/releases/latest";
+                }
+            }
+        }
+        return fallbackWebUrl;
+    }
+
+    private static HttpURLConnection openConn(String urlStr, boolean followRedirects) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
+        conn.setInstanceFollowRedirects(followRedirects);
+        conn.setConnectTimeout(6000);
+        conn.setReadTimeout(6000);
+        conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", "RimeBreakout3D-Android");
+        return conn;
+    }
+
+    /** API 限流（403/429）或不可用时，通过网页 releases/latest 的 302 跳转地址解析最新 tag。 */
+    private static Result checkViaWeb(String webLatestUrl, String currentVersion) {
+        HttpURLConnection c1 = null;
+        HttpURLConnection c2 = null;
+        try {
+            c1 = openConn(webLatestUrl, false);
+            int code1 = c1.getResponseCode();
+            String finalUrl = null;
+            if (code1 == 301 || code1 == 302 || code1 == 303 || code1 == 307 || code1 == 308) {
+                String loc = c1.getHeaderField("Location");
+                if (loc != null && !loc.isEmpty()) {
+                    String target = new URL(new URL(webLatestUrl), loc).toString();
+                    c1.disconnect();
+                    c1 = null;
+                    c2 = openConn(target, true);
+                    int code2 = c2.getResponseCode();
+                    if (code2 == 200) finalUrl = c2.getURL().toString();
+                }
+            } else if (code1 == 200) {
+                finalUrl = c1.getURL().toString();
+            }
+            String tag = parseTagFromUrl(finalUrl);
+            if (tag == null) {
+                return new Result(false, false, currentVersion, "", "", "", "", "web fallback failed: code=" + code1);
+            }
+            String latest = (tag.startsWith("v") || tag.startsWith("V")) ? tag.substring(1) : tag;
+            String releaseUrl = finalUrl.split("#")[0];
+            String apkUrl = null;
+            int tagIdx = releaseUrl.indexOf("/releases/tag/");
+            if (tagIdx > 0) {
+                apkUrl = releaseUrl.substring(0, tagIdx) + "/releases/download/" + tag + "/RimeBreakout3D.apk";
+            }
+            boolean hasUpdate = compareVersions(latest, currentVersion) > 0;
+            return new Result(true, hasUpdate, currentVersion, latest, tag, releaseUrl, apkUrl, "");
+        } catch (Exception e) {
+            return new Result(false, false, currentVersion, "", "", "", "", e.getClass().getSimpleName() + ": " + e.getMessage());
+        } finally {
+            if (c1 != null) c1.disconnect();
+            if (c2 != null) c2.disconnect();
+        }
+    }
+
     public static Result check(String apiUrl, String currentVersion) {
         HttpURLConnection conn = null;
+        Result primary = null;
         try {
             URL url = new URL(apiUrl);
             conn = (HttpURLConnection) url.openConnection();
@@ -152,17 +240,21 @@ public final class UpdateChecker {
             int code = conn.getResponseCode();
             InputStream in = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
             String body = readAll(in);
-            if (code != 200) {
-                return new Result(false, false, currentVersion, "", "", "", "", "HTTP " + code + (body.isEmpty() ? "" : " " + body));
+            if (code == 200) {
+                primary = parseLatestRelease(body, currentVersion);
+            } else {
+                primary = new Result(false, false, currentVersion, "", "", "", "", "HTTP " + code);
             }
-            return parseLatestRelease(body, currentVersion);
         } catch (Exception e) {
-            return new Result(false, false, currentVersion, "", "", "", "", e.getClass().getSimpleName() + ": " + e.getMessage());
+            primary = new Result(false, false, currentVersion, "", "", "", "", e.getClass().getSimpleName() + ": " + e.getMessage());
         } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
+            if (conn != null) conn.disconnect();
         }
+        if (primary.ok) return primary;
+        // GitHub API 未认证限额（每出口 IP 60 次/小时）触发 403 或网络失败时自动回退网页解析
+        String webUrl = webLatestUrl(apiUrl, "https://github.com/WHTZwsh/rime-breakout-3d/releases/latest");
+        Result web = checkViaWeb(webUrl, currentVersion);
+        return web.ok ? web : primary;
     }
 
     public static void checkAsync(final String apiUrl, final String currentVersion, final Callback callback) {
