@@ -6,6 +6,7 @@ public final class RimeWorld implements AutoCloseable {
     public static final int KINEMATIC = 2;
 
     private long ptr;
+    private boolean ownsHandle = true;
     private final int[] idBuf = new int[2];
     private final float[] dataBuf = new float[9];
     private final float[] jointDataBuf = new float[2];
@@ -20,6 +21,17 @@ public final class RimeWorld implements AutoCloseable {
     public RimeWorld(float gx, float gy, float gz) {
         this();
         setGravity(gx, gy, gz);
+    }
+
+    private RimeWorld(long existingPtr, boolean owned) {
+        if (existingPtr == 0) throw new IllegalArgumentException("null rime world pointer");
+        this.ptr = existingPtr;
+        this.ownsHandle = owned;
+    }
+
+    /** 包装外部（如 Rust 游戏核心）拥有的 World 指针；close 不会销毁底层物理世界。 */
+    public static RimeWorld wrap(long ptr) {
+        return new RimeWorld(ptr, false);
     }
 
     public static String version() {
@@ -257,7 +269,7 @@ public final class RimeWorld implements AutoCloseable {
     @Override
     public void close() {
         if (ptr != 0) {
-            RimeNative.destroyWorld(ptr);
+            if (ownsHandle) RimeNative.destroyWorld(ptr);
             ptr = 0;
         }
     }

@@ -9,6 +9,8 @@ TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
 ENGINE="${RIME_ENGINE_DIR:-../rime-physics-engine}"
 OUT=build
 APK_NAME=RimeBreakout3D.apk
+NDK_TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+export ANDROID_NDK_HOME="$NDK"
 
 rm -rf "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/res.zip" "$OUT/base.apk" "$OUT/unaligned.apk" "$OUT/aligned.apk" "$OUT/native"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/native/arm64-v8a" "$OUT/native/x86_64"
@@ -18,8 +20,13 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -classpath "$PLATFORM"
 
 "$BT/d8" --release --lib "$PLATFORM" --min-api 24 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 
+# 交叉编译 Rust 游戏核心（librime_game.so，含物理内核与 C JNI 桥）
+( cd core-rs && \
+  CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_TC/bin/aarch64-linux-android24-clang" cargo build --release --target aarch64-linux-android && \
+  CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NDK_TC/bin/x86_64-linux-android24-clang" cargo build --release --target x86_64-linux-android )
+
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml -R "$OUT/res.zip" --auto-add-overlay -A app/src/main/assets --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 21 --version-name 3.5
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml -R "$OUT/res.zip" --auto-add-overlay -A app/src/main/assets --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 22 --version-name 4.0
 
 VK_FLAGS="-O2 -fPIC -shared -std=c++17 -static-libstdc++ -Iapp/src/main/cpp app/src/main/cpp/vulkan_renderer.cpp -lvulkan -landroid -llog -lm -Wl,--exclude-libs,ALL -Wl,-s"
 "$TC/bin/aarch64-linux-android24-clang++" $VK_FLAGS -o "$OUT/native/arm64-v8a/libgame_vk.so"
@@ -46,6 +53,8 @@ with zipfile.ZipFile(base, 'r') as zin, zipfile.ZipFile(dst, 'w') as zout:
     add(os.path.join(out, 'dex', 'classes.dex'), 'classes.dex')
     for abi in ('arm64-v8a', 'x86_64'):
         add(os.path.join(engine, 'build', 'android', abi, 'librime_jni.so'), 'lib/%s/librime_jni.so' % abi)
+        rust_triple = 'aarch64-linux-android' if abi == 'arm64-v8a' else 'x86_64-linux-android'
+        add(os.path.join('core-rs', 'target', rust_triple, 'release', 'librime_game.so'), 'lib/%s/librime_game.so' % abi)
         add(os.path.join(out, 'native', abi, 'libgame_vk.so'), 'lib/%s/libgame_vk.so' % abi)
 PY
 

@@ -1,0 +1,60 @@
+#[derive(Clone, Copy, Debug)]
+pub struct Brick {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub hp: i32,
+    pub max_hp: i32,
+    pub body_id: u32,
+    pub alive: bool,
+    pub col: i32,
+    pub row: i32,
+}
+
+impl Brick {
+    pub fn new(
+        x: f32, y: f32, z: f32, hp: i32, max_hp: i32, body_id: u32, col: i32, row: i32,
+        r: f32, g: f32, b: f32,
+    ) -> Self {
+        Self { x, y, z, r, g, b, hp, max_hp, body_id, alive: true, col, row }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ScorePopup {
+    pub id: i32,
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub amount: i32,
+    pub crit: bool,
+    pub age: f32,
+    pub life: f32,
+}
+
+pub const STATE_READY: i32 = 0;
+pub const STATE_PLAYING: i32 = 1;
+pub const STATE_LEVEL_CLEAR: i32 = 2;
+pub const STATE_GAME_OVER: i32 = 3;
+
+pub const TABLE_HALF_X: f32 = 4.0;
+pub const BRICK_HALF_X: f32 = 0.38;
+pub const BRICK_HALF_Y: f32 = 0.42;
+pub const BRICK_HALF_Z: f32 = 0.28;
+pub const BALL_RADIUS: f32 = 0.26;
+pub const PADDLE_HALF_X: f32 = 0.95;
+pub const PADDLE_HALF_Y: f32 = 0.26;
+pub const PADDLE_HALF_Z: f32 = 0.2;
+pub const PADDLE_Z: f32 = -0.9;
+pub const PADDLE_LIMIT: f32 = 2.9;
+pub const SENS_MIN: f32 = 0.5;
+pub const SENS_MAX: f32 = 2.5;
+pub const SENS_DEFAULT: f32 = 1.0;
+pub const TOUCH_WORLD_HALF: f32 = 4.35;
+
+pub fn clampf(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}

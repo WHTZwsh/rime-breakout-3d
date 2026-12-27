@@ -3,13 +3,18 @@ package com.rimebreakout;
 import com.rime.physics.RimeWorld;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Random;
 
+/**
+ * Java 薄门面：物理玩法状态机与核心数据已由 Rust 核心（librime_game.so）实现。
+ * 保留原有 public 字段与方法签名供渲染器、模组脚本（ScriptApi）与测试代码零改动使用；
+ * 每次 native 调用后通过批量数组同步回 Java 字段。
+ */
 public final class GameCore {
+    static {
+        System.loadLibrary("rime_game");
+    }
+
     public static final int STATE_READY = 0;
     public static final int STATE_PLAYING = 1;
     public static final int STATE_LEVEL_CLEAR = 2;
@@ -34,15 +39,15 @@ public final class GameCore {
         public float x;
         public float y;
         public float z;
-        public final float r;
-        public final float g;
-        public final float b;
+        public float r;
+        public float g;
+        public float b;
         public int hp;
         public int maxHp;
         public int bodyId;
         public boolean alive = true;
-        public final int col;
-        public final int row;
+        public int col;
+        public int row;
 
         Brick(float x, float y, float z, int hp, int maxHp, int bodyId, int col, int row, float r, float g, float b) {
             this.x = x;
@@ -59,7 +64,6 @@ public final class GameCore {
         }
     }
 
-    /** 砖块命中时产生的积分跳字（世界坐标 + 本次得分增量）。 */
     public static final class ScorePopup {
         public int id;
         public float x;
@@ -71,48 +75,79 @@ public final class GameCore {
         public float life;
     }
 
-    private RimeWorld world;
     public int state = STATE_READY;
     public int score = 0;
     public int lives = 3;
     public int level = 1;
-    /** 当前关卡程序化结构图案 id（见 LevelGenerator.PATTERN_*），无尽模式无限递增。 */
     public int patternId = 0;
     public float paddleX = 0f;
     public final float[] ballPos = new float[3];
     public final float[] ballRot = new float[4];
     public volatile float sensitivity = SENS_DEFAULT;
     public volatile int language = 1;
-    /** 模组通过 act."leftText" 输出的左侧居中提示（如连击），由 hudText() 同步更新。 */
     public String hudLeft = "";
-    /** 累计游戏时间（秒，仅非暂停模拟时间），供模组脚本做计时。 */
     public double time = 0.0;
-    /** 每次掉球递增，供模组感知球撞到下方屏幕。 */
     public int ballLostCount = 0;
     public final List<Brick> bricks = new ArrayList<>();
     public final List<ScorePopup> scorePopups = new ArrayList<>();
-    private int popupSeq = 0;
     public int remaining = 0;
     public int totalBricks = 0;
 
-    private final Map<Integer, Brick> brickByBody = new HashMap<>();
-    private final Random rng = new Random(20261225L);
-    private int paddleId;
-    private int ballId;
-    private float stateTimer = 0f;
-    private int launchCount = 0;
-    private int paddleSign = 1;
-    private float targetSpeed = 8.0f;
-
     private final Hooks h = new Hooks();
+    private final long ptr;
+    private final boolean ownsNative;
+    private RimeWorld worldView;
+    private long worldPtrSeen = 0L;
+
+    // 模组在 native hook 内重入时的本地状态
+    private volatile boolean inNativeHook = false;
+    private int deferredLoadLevel = 0;
+    private boolean brickDirty = false;
+
+    private final float[] fBuf = new float[12];
+    private final int[] iBuf = new int[10];
+    private final double[] dBuf = new double[2];
+    private final float[] brickBuf = new float[64 * 11];
+    private final float[] popupBuf = new float[256 * 8];
 
     public GameCore() {
-        loadLevel(1);
+        this(nativeCreate(), true);
     }
 
-    /** 由 GameSession 在创建时绑定模组运行时；测试中可直接不绑定。 */
+    GameCore(long sharedPtr, boolean owned) {
+        this.ptr = sharedPtr;
+        this.ownsNative = owned;
+        syncFromNative();
+    }
+
     public void attachMods(com.rimebreakout.mod.ModRuntime rt) {
         h.attach(rt);
+        refreshHooks();
+    }
+
+    /** 把当前模组激活状态与 hook 掩码同步给 Rust，使未注册的 hook 在 Rust 内直接短路。 */
+    public void refreshHooks() {
+        com.rimebreakout.mod.ModRuntime rt = h.runtime();
+        String[] names = {
+            "tick", "update", "pre_physics", "paddle", "launch", "launch_pos",
+            "brick_hit", "brick_broken", "ball", "ball_lost", "hud", "status",
+            "restart", "load_level", "level_start", "level_ready"
+        };
+        long mask = 0L;
+        boolean active = rt != null && rt.active();
+        if (active) {
+            for (int i = 0; i < names.length; i++) {
+                if (rt.hasHook(names[i])) mask |= (1L << i);
+            }
+        }
+        nativeSetHooks(ptr, mask, active);
+    }
+
+    /** 兼容反射调用与内部测试直接击砖（保留与原版一致的私有签名）。 */
+    @SuppressWarnings("unused")
+    private void hitBrick(Brick br, int mult) {
+        nativeHitBrick(ptr, br.bodyId, br.hp, br.maxHp, mult, this);
+        syncFromNative();
     }
 
     public Hooks hooks() {
@@ -120,68 +155,22 @@ public final class GameCore {
     }
 
     public void loadLevel(int lv) {
-        if (world != null) {
-            world.close();
-            world = null;
+        if (inNativeHook) {
+            deferredLoadLevel = Math.max(1, lv);
+            return;
         }
-        level = lv;
-        h.dispatchVoid("load_level", lv, 0, 0);
-        if (h.dispatch("level_start", lv, 0, 0)) {
-            int forced = (int) h.num[0];
-            if (forced >= 1) level = forced;
-        }
-        lv = level;
-        bricks.clear();
-        brickByBody.clear();
-        synchronized (scorePopups) {
-            scorePopups.clear();
-        }
-        launchCount = 0;
-        state = STATE_READY;
-        paddleX = 0f;
-        world = new RimeWorld(0f, -9.81f, 0f);
-        world.setSolver(10, 4);
-
-        int floor = world.addBox(4.6f, 0.5f, 9.2f, 1000f, 0f, -0.5f, -5.5f, RimeWorld.STATIC);
-        world.setFriction(floor, 0.01f);
-        world.setRestitution(floor, 0.0f);
-
-        int wallL = world.addBox(0.25f, 1.6f, 7.0f, 1000f, -4.25f, 1.6f, -4.9f, RimeWorld.STATIC);
-        int wallR = world.addBox(0.25f, 1.6f, 7.0f, 1000f, 4.25f, 1.6f, -4.9f, RimeWorld.STATIC);
-        int wallB = world.addBox(4.5f, 1.8f, 0.25f, 1000f, 0f, 1.8f, -11.15f, RimeWorld.STATIC);
-        for (int id : new int[]{wallL, wallR, wallB}) {
-            world.setFriction(id, 0.1f);
-            world.setRestitution(id, 1.0f);
-        }
-
-        paddleId = world.addBox(PADDLE_HALF_X, PADDLE_HALF_Y, PADDLE_HALF_Z, 1000f, 0f, PADDLE_HALF_Y, PADDLE_Z, RimeWorld.KINEMATIC);
-        world.setRestitution(paddleId, 1.0f);
-        world.setFriction(paddleId, 0.7f);
-
-        ballId = world.addSphere(BALL_RADIUS, 1000f, 0f, BALL_RADIUS, PADDLE_Z - 0.55f, RimeWorld.DYNAMIC);
-        world.setRestitution(ballId, 0.05f);
-        world.setFriction(ballId, 0.03f);
-        world.setLinearDamping(ballId, 0.0f);
-        world.setAngularDamping(ballId, 0.005f);
-
-        patternId = LevelGenerator.archetypeForLevel(lv);
-        int n = LevelGenerator.build(world, lv, bricks, brickByBody);
-        remaining = n;
-        totalBricks = n;
-        h.dispatchVoid("level_ready", lv, 0, 0);
-        syncBall();
-    }
-
-    private static float clamp(float v, float lo, float hi) {
-        return v < lo ? lo : (v > hi ? hi : v);
+        nativeLoadLevel(ptr, lv, this);
+        syncFromNative();
     }
 
     public void setSensitivity(float value) {
-        sensitivity = clamp(value, SENS_MIN, SENS_MAX);
+        sensitivity = value < SENS_MIN ? SENS_MIN : (value > SENS_MAX ? SENS_MAX : value);
+        nativeSetSensitivity(ptr, sensitivity);
     }
 
     public void setLanguage(int value) {
         language = value == 1 ? 1 : 0;
+        nativeSetLanguage(ptr, language);
     }
 
     public float paddleMaxSpeed() {
@@ -190,301 +179,27 @@ public final class GameCore {
 
     public float mapTouch(float fraction) {
         float x = (fraction * 2f - 1f) * TOUCH_WORLD_HALF * sensitivity;
-        return clamp(x, -PADDLE_LIMIT, PADDLE_LIMIT);
+        return x < -PADDLE_LIMIT ? -PADDLE_LIMIT : (x > PADDLE_LIMIT ? PADDLE_LIMIT : x);
     }
 
     public void update(float dt, float targetX, boolean action) {
-        if (!(dt > 0f)) dt = 1f / 60f;
-        if (dt > 0.05f) dt = 0.05f;
-        time += dt;
-        h.dispatchVoid("tick", dt, 0, 0);
-        if (h.dispatch("update", dt, targetX, action ? 1 : 0)) {
-            syncBall();
-            return;
-        }
-        if (state == STATE_GAME_OVER) {
-            if (action && h.dispatch("restart", 0, 0, 0)) {
-                float[] req = h.last3();
-                score = Float.isNaN(req[0]) ? 0 : Math.max(0, (int) req[0]);
-                lives = Float.isNaN(req[1]) ? 3 : Math.max(1, (int) req[1]);
-                int startLv = Float.isNaN(req[2]) ? 1 : Math.max(1, (int) req[2]);
-                loadLevel(startLv);
-                return;
-            }
-            if (action) {
-                score = 0;
-                lives = 3;
-                loadLevel(1);
-                return;
-            }
-            movePaddleAndStep(dt, targetX);
-            syncBall();
-            return;
-        }
-        if (state == STATE_LEVEL_CLEAR) {
-            stateTimer -= dt;
-            movePaddleAndStep(dt, targetX);
-            syncBall();
-            if (stateTimer <= 0f) {
-                int next = level + 1;
-                loadLevel(next);
-            }
-            return;
-        }
-        boolean launch = action && state == STATE_READY;
-        h.dispatch("pre_physics", dt, targetX, launch ? 1 : 0);
-        movePaddleAndStep(dt, targetX);
-        syncBall();
-        if (state == STATE_READY) {
-            holdBall();
-            if (launch) launchBall();
-        } else if (state == STATE_PLAYING) {
-            processEvents();
-            if (state == STATE_PLAYING) {
-                regulateBall();
-                checkBounds();
-            }
-        }
-    }
-
-    private void movePaddleAndStep(float dt, float targetX) {
-        float target = clamp(targetX, -PADDLE_LIMIT, PADDLE_LIMIT);
-        float vx = (target - paddleX) / dt;
-        float maxSpeed = paddleMaxSpeed();
-        vx = clamp(vx, -maxSpeed, maxSpeed);
-        h.num[0] = target;
-        h.num[1] = vx;
-        h.num[2] = paddleX;
-        if (h.dispatch("paddle", dt, target, vx)) {
-            float[] req = h.last3();
-            if (!Float.isNaN(req[0])) target = clamp(target + req[0], -PADDLE_LIMIT, PADDLE_LIMIT);
-            if (!Float.isNaN(req[1])) vx = req[1];
-        }
-        world.setVelocity(paddleId, vx, 0f, 0f);
-        world.step(dt);
-        float[] pp = world.getPosition(paddleId);
-        paddleX = pp[0];
-        if (paddleX < -PADDLE_LIMIT || paddleX > PADDLE_LIMIT) {
-            paddleX = clamp(paddleX, -PADDLE_LIMIT, PADDLE_LIMIT);
-            world.setPosition(paddleId, paddleX, PADDLE_HALF_Y, PADDLE_Z);
-            world.setVelocity(paddleId, 0f, 0f, 0f);
-        }
-    }
-
-    private void holdBall() {
-        world.setPosition(ballId, paddleX, BALL_RADIUS, PADDLE_Z - 0.5f);
-        world.setVelocity(ballId, 0f, 0f, 0f);
-        world.setAngularVelocity(ballId, 0f, 0f, 0f);
-        syncBall();
-    }
-
-    private void syncBall() {
-        float[] p = world.getPosition(ballId);
-        float[] q = world.getRotation(ballId);
-        ballPos[0] = p[0];
-        ballPos[1] = p[1];
-        ballPos[2] = p[2];
-        ballRot[0] = q[0];
-        ballRot[1] = q[1];
-        ballRot[2] = q[2];
-        ballRot[3] = q[3];
-    }
-
-    private void launchBall() {
-        float speed = Math.min(8.0f + 0.65f * (level - 1), 13.0f);
-        targetSpeed = speed;
-        paddleSign = -paddleSign;
-        float vx = paddleSign * (1.0f + rng.nextFloat() * 1.6f);
-        float vz = -Math.max(1f, (float) Math.sqrt(speed * speed - vx * vx));
-        if (h.dispatch("launch", speed, vx, vz)) {
-            float[] req = h.last3();
-            float ns = Float.isNaN(req[0]) ? speed : Math.max(0.5f, req[0]);
-            boolean ovV = !Float.isNaN(req[1]);
-            boolean ovZ = !Float.isNaN(req[2]);
-            if (ovV) vx = req[1];
-            if (ovZ) vz = req[2];
-            if (!ovV && !ovZ && ns != speed) {
-                float cm = (float) Math.sqrt(vx * vx + vz * vz);
-                if (cm > 1e-4f) {
-                    vx = vx * ns / cm;
-                    vz = vz * ns / cm;
-                }
-            }
-            speed = ns;
-            targetSpeed = ns;
-        }
-        if (h.dispatch("launch_pos", 0, 0, 0)) {
-            float[] req = h.last3();
-            if (!Float.isNaN(req[0]) && !Float.isNaN(req[1]) && !Float.isNaN(req[2])) {
-                world.setPosition(ballId, req[0], req[1], req[2]);
-            }
-        } else {
-            world.setPosition(ballId, paddleX, BALL_RADIUS, PADDLE_Z - 0.5f);
-        }
-        world.setVelocity(ballId, vx, 0f, vz);
-        world.setAngularVelocity(ballId, -vz / BALL_RADIUS, 0f, vx / BALL_RADIUS);
-        launchCount++;
-        state = STATE_PLAYING;
-        syncBall();
-    }
-
-    private void processEvents() {
-        int n = world.eventCount();
-        for (int i = 0; i < n; i++) {
-            com.rime.physics.RimeContact c = world.getEvent(i);
-            if (c == null) continue;
-            int other = 0;
-            if (c.bodyA == ballId) other = c.bodyB;
-            else if (c.bodyB == ballId) other = c.bodyA;
-            if (other == 0) continue;
-            Brick br = brickByBody.get(other);
-            if (br == null || !br.alive) continue;
-            int mult = 1;
-            if (h.dispatch("brick_hit", br.col, br.row, br.hp)) {
-                mult = Math.max(1, (int) Math.round(h.num[0]));
-            }
-            hitBrick(br, mult);
-            if (state != STATE_PLAYING) break;
-        }
-    }
-
-    private void hitBrick(Brick br, int mult) {
-        br.hp--;
-        int gained = 10 * mult;
-        boolean broken = br.hp <= 0;
-        if (broken) {
-            br.alive = false;
-            world.removeBody(br.bodyId);
-            bricks.remove(br);
-            brickByBody.remove(br.bodyId);
-            remaining--;
-            gained += 40 * br.maxHp * mult;
-        }
-        score += gained;
-        addScorePopup(br.x, br.y + 0.55f, br.z, gained, broken);
-        if (broken) {
-            h.dispatchVoid("brick_broken", br.col, br.row, br.maxHp);
-            if (remaining <= 0) {
-                state = STATE_LEVEL_CLEAR;
-                stateTimer = 1.4f;
-            }
-        }
-    }
-
-    private void addScorePopup(float x, float y, float z, int amount, boolean crit) {
-        ScorePopup p = new ScorePopup();
-        p.id = ++popupSeq;
-        p.x = x;
-        p.y = y;
-        p.z = z;
-        p.amount = amount;
-        p.crit = crit;
-        p.life = crit ? 1.05f : 0.9f;
-        // 同一砖块连续命中时轻微错开，避免多行文字完全重叠
-        p.x += ((popupSeq % 5) - 2) * 0.045f;
-        synchronized (scorePopups) {
-            scorePopups.add(p);
-        }
-    }
-
-    private void regulateBall() {
-        float[] v = world.getVelocity(ballId);
-        float vx = v[0];
-        float vy = v[1];
-        float vz = v[2];
-        float cur = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (cur < 0.05f) {
-            return;
-        }
-        float s = targetSpeed;
-        if (h.dispatch("ball", vx, vy, vz)) {
-            float[] req = h.last3();
-            if (!Float.isNaN(req[0]) && !Float.isNaN(req[1]) && !Float.isNaN(req[2])) {
-                world.setVelocity(ballId, req[0], req[1], req[2]);
-            }
-            return;
-        }
-        float k = s / cur;
-        vx *= k;
-        vy *= k;
-        vz *= k;
-        float minVz = 0.30f * s;
-        float minVx = 0.18f * s;
-        if (Math.abs(vz) < minVz) {
-            float sgn = Math.abs(vz) > 0.02f * s ? Math.signum(vz) : (ballPos[2] > -5.2f ? -1f : 1f);
-            vz = sgn * minVz;
-        }
-        if (Math.abs(vx) < minVx) {
-            float sgn = Math.abs(vx) > 0.02f * s ? Math.signum(vx) : (ballPos[0] > 0f ? -1f : 1f);
-            vx = sgn * minVx;
-        }
-        float maxVy2 = s * s - vx * vx - vz * vz;
-        if (maxVy2 < 0f) {
-            maxVy2 = 0f;
-        }
-        if (vy * vy > maxVy2) {
-            float maxVy = (float) Math.sqrt(maxVy2);
-            vy = (vy >= 0f ? 1f : -1f) * maxVy;
-        }
-        world.setVelocity(ballId, vx, vy, vz);
-    }
-
-    private void checkBounds() {
-        float x = ballPos[0];
-        float y = ballPos[1];
-        float z = ballPos[2];
-        boolean bad = Float.isNaN(x) || Float.isNaN(y) || Float.isNaN(z) || Float.isInfinite(x) || Float.isInfinite(y) || Float.isInfinite(z);
-        if (bad || z > 0.9f || Math.abs(x) > 5.2f || y < -0.5f) {
-            lives--;
-            ballLostCount++;
-            h.dispatchVoid("ball_lost", lives, state, 0);
-            if (lives <= 0) {
-                state = STATE_GAME_OVER;
-            } else {
-                state = STATE_READY;
-                holdBall();
-            }
-        }
+        pushFieldsToNative();
+        nativeUpdate(ptr, dt, targetX, action, this);
+        syncFromNative();
     }
 
     public String hudText() {
-        hudLeft = "";
-        if (h.dispatch("hud", 0, 0, 0)) {
-            String lt = textOf("leftText");
-            if (lt != null) hudLeft = lt;
-            String s = textOf("text");
-            if (s != null) return s;
-        }
-        if (language == 1) {
-            return String.format(Locale.US, "SCORE %05d     LEVEL %02d ∞     LIVES %d", score, level, Math.max(lives, 0));
-        }
-        return String.format(Locale.US, "分数 %05d     关卡 %02d ∞     生命 %d", score, level, Math.max(lives, 0));
+        pushFieldsToNative();
+        String[] left = new String[1];
+        String s = nativeHudText(ptr, this, left);
+        hudLeft = left[0] != null ? left[0] : "";
+        syncScalarsOnly();
+        return s;
     }
 
     public String statusText() {
-        if (h.dispatch("status", state, level, score)) {
-            String s = textOf("text");
-            if (s != null) return s;
-        }
-        boolean en = language == 1;
-        if (state == STATE_READY) return en ? "DRAG TO MOVE  ·  TAP TO LAUNCH" : "拖动移动挡板  ·  点击发球";
-        if (state == STATE_LEVEL_CLEAR) {
-            String nextName = LevelGenerator.patternName(LevelGenerator.archetypeForLevel(level + 1), en);
-            return en ? String.format(Locale.US, "LEVEL %d CLEARED  ·  NEXT: %s", level, nextName)
-                    : String.format(Locale.US, "第 %d 关通过  ·  下一关：%s", level, nextName);
-        }
-        if (state == STATE_GAME_OVER) {
-            if (en) return String.format(Locale.US, "GAME OVER  ·  SCORE %d\nTAP TO RESTART", score);
-            return String.format(Locale.US, "游戏结束  ·  得分 %d\n点击重新开始", score);
-        }
-        return "";
-    }
-
-    private String textOf(String key) {
-        com.rimebreakout.mod.ModRuntime rt = h.runtime();
-        if (rt == null) return null;
-        Object v = rt.output(h.lastName(), key);
-        return v == null ? null : String.valueOf(v);
+        pushFieldsToNative();
+        return nativeStatusText(ptr, this);
     }
 
     public float progress() {
@@ -492,14 +207,206 @@ public final class GameCore {
     }
 
     public int ballId() {
-        return ballId;
+        nativeGetState(ptr, fBuf, iBuf, dBuf);
+        return iBuf[7];
     }
 
     public int paddleId() {
-        return paddleId;
+        nativeGetState(ptr, fBuf, iBuf, dBuf);
+        return iBuf[9];
+    }
+
+    void pushFieldsToNative() {
+        nativePushFields(ptr, paddleX, sensitivity, language, state, level, score, lives);
     }
 
     public RimeWorld world() {
-        return world;
+        syncWorldView();
+        return worldView;
+    }
+
+    // ------------------------------------------------------------------ 同步与模组桥（包内可见）
+
+    void syncFromNative() {
+        nativeGetState(ptr, fBuf, iBuf, dBuf);
+        ballPos[0] = fBuf[0]; ballPos[1] = fBuf[1]; ballPos[2] = fBuf[2];
+        ballRot[0] = fBuf[3]; ballRot[1] = fBuf[4]; ballRot[2] = fBuf[5]; ballRot[3] = fBuf[6];
+        paddleX = fBuf[7];
+        patternId = (int) fBuf[8];
+        sensitivity = fBuf[10];
+        state = iBuf[0];
+        score = iBuf[1];
+        lives = iBuf[2];
+        level = iBuf[3];
+        remaining = iBuf[4];
+        totalBricks = iBuf[5];
+        ballLostCount = iBuf[6];
+        language = iBuf[8];
+        time = dBuf[0];
+        syncWorldView();
+        syncBricks();
+        syncPopups();
+    }
+
+    private void syncScalarsOnly() {
+        nativeGetState(ptr, fBuf, iBuf, dBuf);
+        state = iBuf[0]; score = iBuf[1]; lives = iBuf[2]; level = iBuf[3];
+        paddleX = fBuf[7]; time = dBuf[0];
+    }
+
+    private void syncWorldView() {
+        long wp = nativeWorldPtr(ptr);
+        if (wp != worldPtrSeen || worldView == null) {
+            worldPtrSeen = wp;
+            worldView = wp != 0 ? RimeWorld.wrap(wp) : null;
+        }
+    }
+
+    void syncBricks() {
+        int n = nativeGetBricks(ptr, brickBuf, 64);
+        // 保留仍存在 bodyId 的 Java Brick 原对象引用（保证 contains(br) 与模组引用语义一致），并移除已击碎对象
+        java.util.IdentityHashMap<Brick, Boolean> keep = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < n; i++) {
+            int bid = (int) brickBuf[i * 11 + 8];
+            for (int j = 0; j < bricks.size(); j++) {
+                Brick cand = bricks.get(j);
+                if (cand.bodyId == bid && !keep.containsKey(cand)) {
+                    keep.put(cand, Boolean.TRUE);
+                    break;
+                }
+            }
+        }
+        for (int j = bricks.size() - 1; j >= 0; j--) {
+            if (!keep.containsKey(bricks.get(j))) bricks.remove(j);
+        }
+        for (int i = 0; i < n; i++) {
+            int o = i * 11;
+            int bid = (int) brickBuf[o + 8];
+            int col = (int) brickBuf[o + 9];
+            int row = (int) brickBuf[o + 10];
+            Brick b = null;
+            for (int j = 0; j < bricks.size(); j++) {
+                if (bricks.get(j).bodyId == bid) { b = bricks.get(j); break; }
+            }
+            if (b == null) {
+                b = new Brick(0, 0, 0, 1, 1, bid, col, row, 0, 0, 0);
+                bricks.add(i < bricks.size() ? i : bricks.size(), b);
+            } else {
+                int curIdx = bricks.indexOf(b);
+                if (curIdx != i) {
+                    bricks.remove(curIdx);
+                    if (i < bricks.size()) bricks.add(i, b); else bricks.add(b);
+                }
+            }
+            b.x = brickBuf[o]; b.y = brickBuf[o + 1]; b.z = brickBuf[o + 2];
+            b.r = brickBuf[o + 3]; b.g = brickBuf[o + 4]; b.b = brickBuf[o + 5];
+            b.hp = (int) brickBuf[o + 6]; b.maxHp = (int) brickBuf[o + 7]; b.bodyId = bid;
+            b.col = col; b.row = row;
+            b.alive = true;
+        }
+    }
+
+    private void syncPopups() {
+        int n = nativeGetPopups(ptr, popupBuf, 256);
+        while (scorePopups.size() > n) scorePopups.remove(scorePopups.size() - 1);
+        for (int i = 0; i < n; i++) {
+            ScorePopup sp;
+            if (i < scorePopups.size()) {
+                sp = scorePopups.get(i);
+            } else {
+                sp = new ScorePopup();
+                scorePopups.add(sp);
+            }
+            int o = i * 8;
+            sp.id = (int) popupBuf[o];
+            sp.x = popupBuf[o + 1]; sp.y = popupBuf[o + 2]; sp.z = popupBuf[o + 3];
+            sp.amount = (int) popupBuf[o + 4]; sp.crit = popupBuf[o + 5] > 0.5f;
+            sp.age = popupBuf[o + 6]; sp.life = popupBuf[o + 7];
+        }
+    }
+
+    /** C shim 模组 hook 回调：同步 Rust 标量到 Java 门面，运行 Java 模组脚本后回写模组修改。 */
+    boolean nativeBridgeHook(String name, double a, double b, double c, double[] scalars, float[] numOut, float[] brickOut) {
+        score = (int) scalars[0];
+        lives = (int) scalars[1];
+        level = (int) scalars[2];
+        state = (int) scalars[3];
+        paddleX = (float) scalars[4];
+        syncBricks();
+        brickDirty = false;
+        inNativeHook = true;
+        boolean res;
+        try {
+            res = h.dispatch(name, a, b, c);
+        } finally {
+            inNativeHook = false;
+        }
+        scalars[0] = score;
+        scalars[1] = lives;
+        scalars[2] = level;
+        scalars[3] = state;
+        scalars[4] = paddleX;
+        scalars[5] = deferredLoadLevel;
+        deferredLoadLevel = 0;
+        scalars[6] = brickDirty ? 1.0 : 0.0;
+        brickDirty = false;
+        if (scalars[6] > 0.5) {
+            int n = Math.min(bricks.size(), 64);
+            for (int i = 0; i < n; i++) {
+                Brick bk = bricks.get(i);
+                brickOut[i * 4] = bk.x;
+                brickOut[i * 4 + 1] = bk.y;
+                brickOut[i * 4 + 2] = bk.z;
+                brickOut[i * 4 + 3] = bk.hp;
+            }
+        }
+        float[] n = h.last3();
+        numOut[0] = n[0];
+        numOut[1] = n[1];
+        numOut[2] = n[2];
+        return res;
+    }
+
+    String nativeBridgeOutput(String key) {
+        com.rimebreakout.mod.ModRuntime rt = h.runtime();
+        if (rt == null) return null;
+        Object v = rt.output(h.lastName(), key);
+        return v == null ? null : String.valueOf(v);
+    }
+
+    public void markBrickDirty() {
+        brickDirty = true;
+    }
+
+    long nativeHandle() {
+        return ptr;
+    }
+
+    // ------------------------------------------------------------------ native 声明
+
+    private static native void nativePushFields(long ptr, float paddleX, float sens, int lang, int state, int level, int score, int lives);
+    private static native void nativeHitBrick(long ptr, int bodyId, int hp, int maxHp, int mult, GameCore coreObj);
+    private static native long nativeCreate();
+    private static native void nativeDestroy(long ptr);
+    private static native long nativeWorldPtr(long ptr);
+    private static native void nativeSetHooks(long ptr, long mask, boolean active);
+    private static native void nativeLoadLevel(long ptr, int lv, GameCore coreObj);
+    private static native void nativeUpdate(long ptr, float dt, float targetX, boolean action, GameCore coreObj);
+    private static native void nativeSetSensitivity(long ptr, float v);
+    private static native void nativeSetLanguage(long ptr, int v);
+    private static native void nativeGetState(long ptr, float[] f, int[] i, double[] d);
+    private static native int nativeGetBricks(long ptr, float[] out, int cap);
+    private static native int nativeGetPopups(long ptr, float[] out, int cap);
+    private static native String nativeHudText(long ptr, GameCore coreObj, String[] leftOut);
+    private static native String nativeStatusText(long ptr, GameCore coreObj);
+
+    @SuppressWarnings({"deprecation", "removal"})
+    @Override
+    protected void finalize() throws Throwable {
+        try {
+            if (ownsNative) nativeDestroy(ptr);
+        } finally {
+            super.finalize();
+        }
     }
 }

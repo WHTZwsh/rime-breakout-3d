@@ -121,6 +121,7 @@ final class ScriptApi {
         if (a.length >= 3) b.y = (float) Script.asNum(a[2]);
         if (a.length >= 4) b.z = (float) Script.asNum(a[3]);
         if (a.length >= 5) b.hp = Math.max(1, (int) Script.asNum(a[4]));
+        g.markBrickDirty();
         return 1.0;
     }
 
