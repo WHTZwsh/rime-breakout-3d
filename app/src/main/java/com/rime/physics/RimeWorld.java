@@ -8,6 +8,7 @@ public final class RimeWorld implements AutoCloseable {
     private long ptr;
     private final int[] idBuf = new int[2];
     private final float[] dataBuf = new float[9];
+    private final float[] jointDataBuf = new float[2];
 
     public RimeWorld() {
         ptr = RimeNative.createWorld();
@@ -180,6 +181,55 @@ public final class RimeWorld implements AutoCloseable {
 
     public void wake(int id) {
         RimeNative.wake(p(), id);
+    }
+
+    public void setStaticFriction(int id, float value) {
+        RimeNative.setStaticFriction(p(), id, value);
+    }
+
+    public float getStaticFriction(int id) {
+        return RimeNative.getStaticFriction(p(), id);
+    }
+
+    public void setRollingFriction(int id, float value) {
+        RimeNative.setRollingFriction(p(), id, value);
+    }
+
+    public float getRollingFriction(int id) {
+        return RimeNative.getRollingFriction(p(), id);
+    }
+
+    public void setCcdEnabled(int id, boolean enabled) {
+        RimeNative.setCcdEnabled(p(), id, enabled);
+    }
+
+    public boolean getCcdEnabled(int id) {
+        return RimeNative.getCcdEnabled(p(), id);
+    }
+
+    public int addDistanceJoint(int a, int b,
+            float lax, float lay, float laz, float lbx, float lby, float lbz,
+            float length, float compliance, float damping) {
+        return RimeNative.addDistanceJoint(p(), a, b, lax, lay, laz, lbx, lby, lbz, length, compliance, damping);
+    }
+
+    public int addDistanceJoint(int a, int b, float length) {
+        return addDistanceJoint(a, b, 0f, 0f, 0f, 0f, 0f, 0f, length, 0f, 0f);
+    }
+
+    public boolean removeDistanceJoint(int handle) {
+        return RimeNative.removeDistanceJoint(p(), handle);
+    }
+
+    public int jointCount() {
+        return RimeNative.jointCount(p());
+    }
+
+    public RimeJoint getJointInfo(int index) {
+        if (RimeNative.getJointInfo(p(), index, idBuf, jointDataBuf)) {
+            return new RimeJoint(idBuf[0], idBuf[1], jointDataBuf[0], jointDataBuf[1]);
+        }
+        return null;
     }
 
     public int eventCount() {

@@ -87,4 +87,26 @@ final class RimeNative {
     static native boolean isSleeping(long world, int id);
 
     static native void wake(long world, int id);
+
+    static native void setStaticFriction(long world, int id, float value);
+
+    static native float getStaticFriction(long world, int id);
+
+    static native void setRollingFriction(long world, int id, float value);
+
+    static native float getRollingFriction(long world, int id);
+
+    static native void setCcdEnabled(long world, int id, boolean enabled);
+
+    static native boolean getCcdEnabled(long world, int id);
+
+    static native int addDistanceJoint(long world, int a, int b,
+            float lax, float lay, float laz, float lbx, float lby, float lbz,
+            float length, float compliance, float damping);
+
+    static native boolean removeDistanceJoint(long world, int handle);
+
+    static native int jointCount(long world);
+
+    static native boolean getJointInfo(long world, int index, int[] ids, float[] data);
 }
