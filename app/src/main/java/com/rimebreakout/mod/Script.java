@@ -169,10 +169,14 @@ public final class Script {
         return String.valueOf(o);
     }
 
+    private static Object not(Object o) {
+        return truthy(o) ? (Object) 0.0 : (Object) 1.0;
+    }
+
     static boolean truthy(Object o) {
         if (o == null) return false;
+        if (o instanceof Boolean) return ((Boolean) o).booleanValue();
         if (o instanceof Number) return ((Number) o).doubleValue() != 0.0;
-        if (o instanceof Boolean) return (Boolean) o;
         if (o instanceof CharSequence) return ((CharSequence) o).length() > 0;
         return true;
     }
@@ -958,10 +962,14 @@ public final class Script {
                     else curAct.put(key, eval((Ex) op[2]));
                 }
                 break;
-            case "if":
-                if (truthy(eval((Ex) op[1]))) runOps((List<Object[]>) op[2]);
+            case "if": {
+                Object cv = eval((Ex) op[1]);
+                boolean tv = truthy(cv);
+                if (Boolean.getBoolean("rime.trace")) System.err.println("[TRACE] hook=" + curHook + " op[1].k=" + op[1].getClass().getSimpleName() + " cv=" + cv + " (" + (cv == null ? "null" : cv.getClass().getSimpleName()) + ") tv=" + tv + " op2class=" + op[2].getClass().getSimpleName());
+                if (tv) runOps((List<Object[]>) op[2]);
                 else if (op[3] != null) runOps((List<Object[]>) op[3]);
                 break;
+            }
             case "while": {
                 int guard = 0;
                 while (truthy(eval((Ex) op[1]))) {
@@ -1063,8 +1071,12 @@ public final class Script {
             }
             case "neg":
                 return -asNum(eval(e.a));
-            case "not":
-                return truthy(eval(e.a)) ? 0.0 : 1.0;
+            case "not": {
+                Object nv = eval(e.a);
+                Object r = not(nv);
+                if (Boolean.getBoolean("rime.trace")) System.err.println("[TRACE-NOT] nv=" + nv + " r=" + r);
+                return r;
+            }
             case "and":
                 return truthy(eval(e.a)) && truthy(eval((Ex) e.v)) ? 1.0 : 0.0;
             case "or":
@@ -1617,6 +1629,12 @@ public final class Script {
 
     void reset() {
         vars.clear();
+        globals.clear();
+        depth = 0;
+        curAct = null;
+        curHook = "";
+        curArgc = 0;
+        hookActs.clear();
         actMap.clear();
         actList.clear();
     }

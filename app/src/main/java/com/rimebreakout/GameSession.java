@@ -10,6 +10,11 @@ import java.util.Random;
 public final class GameSession {
     public interface HudSink {
         void postHud(String hud, String status);
+
+        /** 可选：模组声明显示在屏幕左侧的文本（如连击提示）。 */
+        default void postHud(String hud, String status, String side) {
+            postHud(hud, status);
+        }
     }
 
     public static final int MAX_BRICKS = 64;
@@ -59,6 +64,7 @@ public final class GameSession {
     public volatile int modGeneration = 0;
     private String lastHud = "";
     private String lastStatus = "";
+    private String lastSide = "";
 
     public GameSession(HudSink sink) {
         this.sink = sink;
@@ -226,11 +232,13 @@ public final class GameSession {
 
     private void updateHud() {
         String hud = core.hudText();
+        String side = core.hudLeft;
         String status = core.statusText();
-        if (!hud.equals(lastHud) || !status.equals(lastStatus)) {
+        if (!hud.equals(lastHud) || !status.equals(lastStatus) || !side.equals(lastSide)) {
             lastHud = hud;
             lastStatus = status;
-            sink.postHud(hud, status);
+            lastSide = side;
+            sink.postHud(hud, status, side);
         }
     }
 

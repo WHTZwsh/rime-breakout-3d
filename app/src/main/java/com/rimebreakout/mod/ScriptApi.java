@@ -31,6 +31,8 @@ final class ScriptApi {
             case "ballY": return (double) g.ballPos[1];
             case "ballZ": return (double) g.ballPos[2];
             case "bricks": return (double) g.bricks.size();
+            case "time": return g.time;
+            case "ballLost": return (double) g.ballLostCount;
             default: return 0.0;
         }
     }

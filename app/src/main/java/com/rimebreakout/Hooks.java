@@ -27,7 +27,7 @@ public final class Hooks {
 
     public boolean dispatch(String name, double a, double b, double c) {
         ModRuntime rt = runtime;
-        if (rt == null || !rt.active()) {
+        if (rt == null || !rt.active() || !rt.hasHook(name)) {
             num[0] = Float.NaN;
             num[1] = Float.NaN;
             num[2] = Float.NaN;
@@ -39,7 +39,7 @@ public final class Hooks {
 
     public void dispatchVoid(String name, double a, double b, double c) {
         ModRuntime rt = runtime;
-        if (rt == null || !rt.active()) return;
+        if (rt == null || !rt.active() || !rt.hasHook(name)) return;
         lastName = name;
         rt.dispatch(name, a, b, c, num);
     }

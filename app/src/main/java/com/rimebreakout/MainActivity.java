@@ -58,6 +58,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private View currentGameView;
     private TextView hudView;
     private TextView statusView;
+    private TextView sideHudView;
     private GearView settingsButton;
     private FrameLayout popupLayer;
     private SharedPreferences prefs;
@@ -86,6 +87,14 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private TextView dlgLightLabel;
     private TextView dlgBtnLightOn;
     private TextView dlgBtnLightOff;
+    private TextView dlgSecPopup;
+    private TextView dlgPopupFontLabel;
+    private TextView dlgPopupStrokeLabel;
+    private TextView dlgPopupStrokeVal;
+    private TextView dlgPopupColorLabel;
+    private TextView[] dlgPopupFontPills;
+    private TextView[] dlgPopupColorPills;
+    private SeekBar dlgPopupStrokeBar;
     private TextView dlgSecMods;
     private TextView dlgImportMods;
     private LinearLayout modsHost;
@@ -94,14 +103,19 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private int lang = 1;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
+    private int popupFont = 0;
+    private int popupStrokeColor = 0xFF0B1424;
+    private float popupStrokeWidth = 4f;
     private int openDialogs = 0;
     private String hudText = "";
     private String statusText = "";
+    private String sideText = "";
 
     private static final int REQ_MOD_IMPORT = 4201;
 
     private final List<GameSession.PopupView> popupSnap = new ArrayList<>();
     private final Map<Integer, TextView> popupViews = new HashMap<>();
+    private boolean popupStyleDirty = false;
     private final float[] popupProj = new float[16];
     private final float[] popupLook = new float[16];
     private final float[] popupVp = new float[16];
@@ -140,6 +154,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
+        popupFont = prefs.getInt("popup_font", 0);
+        popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
+        popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -184,6 +201,19 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         FrameLayout.LayoutParams hl = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         hl.topMargin = dp(14);
         root.addView(hudView, hl);
+
+        sideHudView = new TextView(this);
+        sideHudView.setTypeface(Typeface.create("sans-serif-rounded", Typeface.BOLD));
+        sideHudView.setTextSize(22f);
+        sideHudView.setTextColor(0xFFFFE66D);
+        sideHudView.setShadowLayer(8f, 0f, 2f, 0xEE000000);
+        sideHudView.setLetterSpacing(0.06f);
+        sideHudView.setIncludeFontPadding(false);
+        sideHudView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        sideHudView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.START | Gravity.CENTER_VERTICAL);
+        shl.leftMargin = dp(16);
+        root.addView(sideHudView, shl);
 
         statusView = new TextView(this);
         statusView.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
@@ -230,8 +260,46 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (popupLayer != null) popupLayer.removeCallbacks(popupTicker);
     }
 
+    private static float clampStroke(float v) {
+        if (Float.isNaN(v)) return 4f;
+        return Math.max(0f, Math.min(12f, v));
+    }
+
+    private Typeface popupTypeface() {
+        if (popupFont == 1) return Typeface.create("casual", Typeface.BOLD);
+        if (popupFont == 2) return Typeface.create("sans-serif", Typeface.BOLD);
+        return Typeface.create("sans-serif-rounded", Typeface.BOLD);
+    }
+
+    private void updatePopupLook(TextView tv) {
+        if (tv == null) return;
+        Object tag = tv.getTag();
+        strokePopup(tv, tag != null && "1".equals(tag.toString()));
+    }
+
+    private void strokePopup(final TextView tv, final boolean crit) {
+        tv.setTypeface(popupTypeface());
+        tv.setTag(crit ? "1" : "0");
+        final int fill = crit ? 0xFFFFD166 : 0xFFFFF3B0;
+        final float width = clampStroke(popupStrokeWidth);
+        tv.setTextColor(fill);
+        tv.setShadowLayer(0f, 0f, 0f, 0);
+        tv.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        tv.getPaint().setAntiAlias(true);
+        tv.getPaint().setStyle(android.graphics.Paint.Style.FILL);
+        tv.getPaint().setStrokeWidth(0f);
+        tv.setShadowLayer(width > 0.01f ? width : 0f, 0f, 0f, popupStrokeColor);
+        tv.invalidate();
+    }
+
     private void updatePopups() {
         if (popupLayer == null || session == null) return;
+        if (popupStyleDirty) {
+            popupStyleDirty = false;
+            for (TextView v : popupViews.values()) {
+                updatePopupLook(v);
+            }
+        }
         int w = popupLayer.getWidth();
         int h = popupLayer.getHeight();
         if (w <= 0 || h <= 0) return;
@@ -247,19 +315,21 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             TextView tv = popupViews.get(p.id);
             if (tv == null) {
                 tv = new TextView(this);
-                tv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+                tv.setTypeface(popupTypeface());
                 tv.setIncludeFontPadding(false);
                 tv.setLetterSpacing(0.02f);
+                tv.setTag(p.crit ? "1" : "0");
                 tv.setText("+" + p.amount);
-                tv.setTextSize(p.crit ? 22f : 18f);
-                tv.setTextColor(p.crit ? 0xFFFFD166 : 0xFFFFF2A8);
-                tv.setShadowLayer(dp(4), 0f, dp(2), 0xDD000000);
+                tv.setTextSize(p.crit ? 23f : 19f);
+                tv.setTextColor(p.crit ? 0xFFFFD166 : 0xFFFFF3B0);
+                tv.setShadowLayer(0f, 0f, 0f, 0);
                 tv.setGravity(Gravity.CENTER);
                 tv.setClickable(false);
                 tv.setFocusable(false);
                 popupLayer.addView(tv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
                 popupViews.put(p.id, tv);
             }
+            strokePopup(tv, p.crit);
             float t = p.life <= 0f ? 1f : Math.max(0f, Math.min(1f, p.age / p.life));
             popupIn[0] = p.x;
             popupIn[1] = p.y + t * 0.95f;
@@ -527,6 +597,14 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgLightLabel = null;
                     dlgBtnLightOn = null;
                     dlgBtnLightOff = null;
+                    dlgSecPopup = null;
+                    dlgPopupFontLabel = null;
+                    dlgPopupStrokeLabel = null;
+                    dlgPopupStrokeVal = null;
+                    dlgPopupColorLabel = null;
+                    dlgPopupFontPills = null;
+                    dlgPopupColorPills = null;
+                    dlgPopupStrokeBar = null;
                     dlgSecMods = null;
                     dlgImportMods = null;
                     modsHost = null;
@@ -733,6 +811,92 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         content.addView(displayCard, sectionLp(10));
         content.addView(controlsCard, sectionLp(10));
         content.addView(generalCard, sectionLp(10));
+
+        dlgSecPopup = makeLabel("", 12.5f, 0xFF6FE7FF, true);
+        LinearLayout popupCard = makeSection(dlgSecPopup);
+
+        dlgPopupFontLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        final String[] fontNames = {t("圆体", "Rounded"), "Casual", "Standard"};
+        dlgPopupFontPills = new TextView[fontNames.length];
+        LinearLayout fontRow = new LinearLayout(this);
+        fontRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < fontNames.length; i++) {
+            final int idx = i;
+            TextView pill = makePill(fontNames[i], popupFont == i, 12.5f);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    popupFont = idx;
+                    prefs.edit().putInt("popup_font", popupFont).apply();
+                    for (int k = 0; k < dlgPopupFontPills.length; k++) stylePill(dlgPopupFontPills[k], k == popupFont);
+                    popupStyleDirty = true;
+                }
+            });
+            dlgPopupFontPills[i] = pill;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(5);
+            fontRow.addView(pill, lp);
+        }
+        addRow(popupCard, dlgPopupFontLabel, fontRow, true);
+
+        LinearLayout strokeHead = new LinearLayout(this);
+        strokeHead.setOrientation(LinearLayout.HORIZONTAL);
+        dlgPopupStrokeLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        strokeHead.addView(dlgPopupStrokeLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgPopupStrokeVal = makeLabel(String.format(Locale.US, "%.1f", popupStrokeWidth), 14f, 0xFF6FE7FF, true);
+        strokeHead.addView(dlgPopupStrokeVal);
+        popupCard.addView(strokeHead, sectionLp(8));
+        dlgPopupStrokeBar = new SeekBar(this);
+        dlgPopupStrokeBar.setMax(120);
+        dlgPopupStrokeBar.setProgress(Math.round(popupStrokeWidth * 10f));
+        dlgPopupStrokeBar.getProgressDrawable().setTint(0xFF4DD9F0);
+        dlgPopupStrokeBar.getThumb().setTint(0xFF6FE7FF);
+        dlgPopupStrokeBar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        dlgPopupStrokeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                popupStrokeWidth = clampStroke(progress / 10f);
+                prefs.edit().putFloat("popup_stroke_width", popupStrokeWidth).apply();
+                if (dlgPopupStrokeVal != null) dlgPopupStrokeVal.setText(String.format(Locale.US, "%.1f", popupStrokeWidth));
+                popupStyleDirty = true;
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        popupCard.addView(dlgPopupStrokeBar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        dlgPopupColorLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
+        final int[] colors = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
+        final String[] colorNames = {t("深蓝", "Navy"), t("黑", "Black"), t("青", "Cyan"), t("粉", "Pink"), t("金", "Gold")};
+        dlgPopupColorPills = new TextView[colors.length];
+        LinearLayout colorRow = new LinearLayout(this);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < colors.length; i++) {
+            final int idx = i;
+            TextView pill = makePill(colorNames[i], popupStrokeColor == colors[i], 11.5f);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    popupStrokeColor = colors[idx];
+                    prefs.edit().putInt("popup_stroke_color", popupStrokeColor).apply();
+                    for (int k = 0; k < dlgPopupColorPills.length; k++) stylePill(dlgPopupColorPills[k], colors[k] == popupStrokeColor);
+                    popupStyleDirty = true;
+                }
+            });
+            dlgPopupColorPills[i] = pill;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(4);
+            colorRow.addView(pill, lp);
+        }
+        addRow(popupCard, dlgPopupColorLabel, colorRow, true);
+        content.addView(popupCard, sectionLp(10));
 
         dlgSecMods = makeLabel("", 12.5f, 0xFF6FE7FF, true);
         LinearLayout modsCard = makeSection(dlgSecMods);
@@ -1321,6 +1485,25 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             dlgBtnLightOff.setText(t("关", "Off"));
             stylePill(dlgBtnLightOff, !lighting);
         }
+        if (dlgSecPopup != null) dlgSecPopup.setText(t("积分跳字", "SCORE POPUPS"));
+        if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
+        if (dlgPopupStrokeLabel != null) dlgPopupStrokeLabel.setText(t("描边粗细", "Stroke width"));
+        if (dlgPopupColorLabel != null) dlgPopupColorLabel.setText(t("描边颜色", "Stroke color"));
+        if (dlgPopupFontPills != null) {
+            String[] fn = {t("圆体", "Rounded"), "Casual", "Standard"};
+            for (int i = 0; i < dlgPopupFontPills.length; i++) {
+                dlgPopupFontPills[i].setText(fn[i]);
+                stylePill(dlgPopupFontPills[i], popupFont == i);
+            }
+        }
+        if (dlgPopupColorPills != null) {
+            int[] colors = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
+            String[] cn = {t("深蓝", "Navy"), t("黑", "Black"), t("青", "Cyan"), t("粉", "Pink"), t("金", "Gold")};
+            for (int i = 0; i < dlgPopupColorPills.length; i++) {
+                dlgPopupColorPills[i].setText(cn[i]);
+                stylePill(dlgPopupColorPills[i], popupStrokeColor == colors[i]);
+            }
+        }
         if (dlgSecMods != null) dlgSecMods.setText(t("模组", "MODS"));
         if (dlgImportMods != null) dlgImportMods.setText(t("导入模组 (.zip)", "Import mod (.zip)"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
@@ -1351,6 +1534,11 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
     @Override
     public void postHud(final String hud, final String status) {
+        postHud(hud, status, "");
+    }
+
+    @Override
+    public void postHud(final String hud, final String status, final String side) {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -1363,6 +1551,11 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     statusText = status;
                     statusView.setText(status);
                     statusView.setVisibility(status.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+                }
+                if (sideHudView != null && !side.equals(sideText)) {
+                    sideText = side;
+                    sideHudView.setText(side.toUpperCase(Locale.US));
+                    sideHudView.setVisibility(side.isEmpty() ? View.GONE : View.VISIBLE);
                 }
             }
         });

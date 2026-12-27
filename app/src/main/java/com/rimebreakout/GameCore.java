@@ -81,6 +81,12 @@ public final class GameCore {
     public final float[] ballRot = new float[4];
     public volatile float sensitivity = SENS_DEFAULT;
     public volatile int language = 1;
+    /** 模组通过 act."leftText" 输出的左侧居中提示（如连击），由 hudText() 同步更新。 */
+    public String hudLeft = "";
+    /** 累计游戏时间（秒，仅非暂停模拟时间），供模组脚本做计时。 */
+    public double time = 0.0;
+    /** 每次掉球递增，供模组感知球撞到下方屏幕。 */
+    public int ballLostCount = 0;
     public final List<Brick> bricks = new ArrayList<>();
     public final List<ScorePopup> scorePopups = new ArrayList<>();
     private int popupSeq = 0;
@@ -289,6 +295,8 @@ public final class GameCore {
     public void update(float dt, float targetX, boolean action) {
         if (!(dt > 0f)) dt = 1f / 60f;
         if (dt > 0.05f) dt = 0.05f;
+        time += dt;
+        h.dispatchVoid("tick", dt, 0, 0);
         if (h.dispatch("update", dt, targetX, action ? 1 : 0)) {
             syncBall();
             return;
@@ -527,6 +535,8 @@ public final class GameCore {
         boolean bad = Float.isNaN(x) || Float.isNaN(y) || Float.isNaN(z) || Float.isInfinite(x) || Float.isInfinite(y) || Float.isInfinite(z);
         if (bad || z > 0.9f || Math.abs(x) > 5.2f || y < -0.5f) {
             lives--;
+            ballLostCount++;
+            h.dispatchVoid("ball_lost", lives, state, 0);
             if (lives <= 0) {
                 state = STATE_GAME_OVER;
             } else {
@@ -537,7 +547,10 @@ public final class GameCore {
     }
 
     public String hudText() {
+        hudLeft = "";
         if (h.dispatch("hud", 0, 0, 0)) {
+            String lt = textOf("leftText");
+            if (lt != null) hudLeft = lt;
             String s = textOf("text");
             if (s != null) return s;
         }

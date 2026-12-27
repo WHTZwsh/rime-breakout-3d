@@ -284,7 +284,7 @@ public final class RimeGameTest {
         ModRuntime.Mod combo = rt.byId("neon_combo");
         if (aurora == null || combo == null || aurora.failed || combo.failed) throw new AssertionError("builtin load failed: " + (aurora == null ? "null" : aurora.error) + " / " + (combo == null ? "null" : combo.error));
         if (rt.settingsFor("aurora_arena").size() != 4) throw new AssertionError("aurora settings");
-        if (rt.settingsFor("neon_combo").size() != 4) throw new AssertionError("combo settings");
+        if (rt.settingsFor("neon_combo").size() != 5) throw new AssertionError("combo settings " + rt.settingsFor("neon_combo").size());
         if (!"极光青".equals(rt.getSetting("aurora_arena", "aurora_palette"))) throw new AssertionError("default palette");
         rt.setSetting("aurora_arena", "aurora_rings", 99.0);
         if (!Double.valueOf(8.0).equals(rt.getSetting("aurora_arena", "aurora_rings"))) throw new AssertionError("slider clamp " + rt.getSetting("aurora_arena", "aurora_rings"));
@@ -363,26 +363,58 @@ public final class RimeGameTest {
         s.packScene(scene);
         if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 5f) throw new AssertionError("re-enable aurora");
 
-        // 连击模组：脚本函数、状态、hud 文本
+        // 连击模组：5 秒超时 / 掉球清零 / 左侧居中显示
         s.core.hooks().dispatch("brick_hit", 0, 0, 1);
         float m = s.core.hooks().num[0];
         if (m != 1f) throw new AssertionError("combo first multiplier " + m);
-        s.core.hooks().dispatchVoid("brick_broken", 0, 0, 1);
-        s.core.hooks().dispatchVoid("brick_broken", 1, 0, 1);
+        s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (!s.core.hudLeft.isEmpty()) throw new AssertionError("combo left should be hidden at x1");
         s.core.hooks().dispatch("brick_hit", 0, 0, 1);
         m = s.core.hooks().num[0];
-        if (m != 2f) throw new AssertionError("combo multiplier " + m);
+        if (m != 2f) throw new AssertionError("combo second multiplier " + m);
+        String hud = s.core.hudText();
+        if (!hud.contains("SCORE") && !hud.contains("分数")) throw new AssertionError("main hud missing: " + hud);
+        if (!"COMBO x2".equals(s.core.hudLeft)) throw new AssertionError("combo left expected COMBO x2 got [" + s.core.hudLeft + "]");
+        // 5 秒内没有击中砖块 -> 连击结束
+        for (int i = 0; i < 330; i++) s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (!s.core.hudLeft.isEmpty()) throw new AssertionError("combo should expire after 5s: " + s.core.hudLeft);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        if (s.core.hooks().num[0] != 1f) throw new AssertionError("combo multiplier after timeout");
+        // 连击到 x3 后掉球 -> 立即清零
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (s.core.hudLeft.isEmpty()) throw new AssertionError("combo left missing before ball lost");
+        s.core.ballLostCount++;
+        s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (!s.core.hudLeft.isEmpty()) throw new AssertionError("combo should reset on ball lost: " + s.core.hudLeft);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        if (s.core.hooks().num[0] != 1f) throw new AssertionError("combo multiplier after ball lost");
+        // 自定义连击时限生效（设为 2 秒后约 2.5 秒超时）
+        rt.setSetting("neon_combo", "combo_window", 2.0);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        s.core.hooks().dispatch("brick_hit", 0, 0, 1);
+        s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (s.core.hudLeft.isEmpty()) throw new AssertionError("combo left missing with custom window");
+        for (int i = 0; i < 160; i++) s.core.update(1f / 60f, 0f, false);
+        s.core.hudText();
+        if (!s.core.hudLeft.isEmpty()) throw new AssertionError("combo window setting not honored");
+        rt.setSetting("neon_combo", "combo_window", 5.0);
+        // 开关关闭连击
         rt.setSetting("neon_combo", "combo_on", false);
         s.core.hooks().dispatch("brick_hit", 0, 0, 1);
-        m = s.core.hooks().num[0];
-        if (m != 1f) throw new AssertionError("combo off multiplier " + m);
-        rt.setSetting("neon_combo", "combo_on", true);
+        if (s.core.hooks().num[0] != 1f) throw new AssertionError("combo off multiplier");
         s.core.update(1f / 60f, 0f, false);
-        String hud = s.core.hudText();
-        if (!hud.contains("COMBO x2")) throw new AssertionError("combo hud: " + hud);
+        if (!s.core.hudText().isEmpty() && s.core.hudLeft.contains("COMBO")) throw new AssertionError("combo left when disabled");
         rt.setEnabled("neon_combo", false);
         s.core.update(1f / 60f, 0f, false);
-        if (s.core.hudText().contains("COMBO")) throw new AssertionError("combo hud after disable: " + s.core.hudText());
+        s.core.hudText();
+        if (s.core.hudLeft.contains("COMBO")) throw new AssertionError("combo left after mod disable");
 
         // 外部模组目录加载 + 自定义脚本 + 错误隔离
         File root = new File("/tmp/rime-test-ext-" + System.nanoTime());
@@ -499,6 +531,24 @@ public final class RimeGameTest {
         core.loadLevel(1);
         s.snapshotPopups(snaps);
         if (!snaps.isEmpty()) throw new AssertionError("popups leaked across level load");
+        final String[] gotSide = new String[]{""};
+        GameSession s3 = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+            @Override
+            public void postHud(String hud, String status, String side) {
+                gotSide[0] = side;
+            }
+        });
+        ModRuntime cm = freshMods("hudside");
+        cm.bind(s3);
+        s3.attachMods(cm);
+        s3.tick(1f / 60f);
+        cm.dispatch("brick_hit", 0, 0, 1, new float[3]);
+        cm.dispatch("brick_hit", 0, 0, 1, new float[3]);
+        s3.tick(1f / 60f);
+        if (!gotSide[0].contains("COMBO x2")) throw new AssertionError("side hud callback got [" + gotSide[0] + "]");
         System.out.println("score popups OK: hit +20, break +130, lifetime, level reset");
     }
 

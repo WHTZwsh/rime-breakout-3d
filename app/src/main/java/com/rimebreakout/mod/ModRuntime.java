@@ -202,6 +202,15 @@ public final class ModRuntime {
         return false;
     }
 
+    /** 是否存在已启用且真正定义了该钩子的模组（用于跳过无意义调用）。 */
+    public boolean hasHook(String hook) {
+        for (Mod m : mods) {
+            if (!m.enabled || m.failed || m.placeholder) continue;
+            if (m.script.hasHook(hook)) return true;
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ 加载
 
     public void loadAll() {
@@ -559,6 +568,15 @@ public final class ModRuntime {
     }
 
     public boolean dispatch(String hook, double a, double b, double c, float[] out) {
+        if (!hasHook(hook)) {
+            if (out != null) {
+                out[0] = Float.NaN;
+                out[1] = Float.NaN;
+                out[2] = Float.NaN;
+            }
+            lastOut.clear();
+            return false;
+        }
         if (out != null) {
             out[0] = Float.NaN;
             out[1] = Float.NaN;
@@ -566,6 +584,7 @@ public final class ModRuntime {
         }
         boolean hit = false;
         Object text = null;
+        String leftText = null;
         double[] nums = null;
         for (Mod m : mods) {
             if (!m.enabled || m.failed || m.placeholder) continue;
@@ -581,6 +600,8 @@ public final class ModRuntime {
                         for (Script.Act act : m.script.actList()) {
                             Object at = act.get("text");
                             if (at != null) text = at;
+                            Object lt = act.get("leftText");
+                            if (lt != null) leftText = String.valueOf(lt);
                         }
                     }
                     Object n0 = m.script.peekRequest(0);
@@ -609,6 +630,7 @@ public final class ModRuntime {
         if (!hit) return false;
         lastOut.clear();
         if (text != null) lastOut.put("text", text);
+        if (leftText != null) lastOut.put("leftText", leftText);
         return true;
     }
 
@@ -1048,10 +1070,10 @@ public final class ModRuntime {
             + "id = neon_combo\n"
             + "name = 连击霓虹\n"
             + "name_en = \"Neon Combo\"\n"
-            + "version = 1.0\n"
+            + "version = 2.0\n"
             + "author = \"Rime Team\"\n"
-            + "description = \"连续击碎砖块累计连击，得分随倍率上升；可自定义每层倍率、上限与提示文字。\"\n"
-            + "description_en = \"Chain brick breaks for a rising score multiplier. Tune the per-hit step, cap and HUD text.\"\n"
+            + "description = \"连续击碎砖块累计连击，得分随倍率上升；5 秒内未击砖或掉球即中断，连击提示显示在屏幕左侧。可自定义每层倍率与上限。\"\n"
+            + "description_en = \"Chain brick breaks for a rising score multiplier. The chain drops after 5 seconds without a brick hit or when the ball is lost; combo text sits on the left edge. Tune step and cap.\"\n"
             + "priority = 20\n"
             + "declare {\n"
             + "  settings.toggle#combo_on {\n"
@@ -1080,21 +1102,36 @@ public final class ModRuntime {
             + "    label_en = \"Show combo text\"\n"
             + "    default = true\n"
             + "  }\n"
+            + "  settings.slider#combo_window {\n"
+            + "    label = 连击时限(秒)\n"
+            + "    label_en = \"Combo time limit (s)\"\n"
+            + "    min = 2\n"
+            + "    max = 10\n"
+            + "    step = 0.5\n"
+            + "    default = 5\n"
+            + "  }\n"
             + "}\n";
-
     static final String COMBO_SCRIPT = ""
-            + "on level_ready(lv) { combo = 0; }\n"
-            + "on brick_broken(col, row) {\n"
-            + "    if (!setting(\"combo_on\", 1)) { return; }\n"
-            + "    combo = combo + 1;\n"
-            + "}\n"
+            + "on level_ready(lv) { combo = 0; last_hit = 0; last_lost = 0; }\n"
             + "on brick_hit(col, row) {\n"
             + "    if (!setting(\"combo_on\", 1)) { return 1; }\n"
-            + "    m = 1 + min(combo * setting(\"combo_step\", 0.5), setting(\"combo_cap\", 4) - 1);\n"
+            + "    now = game.time;\n"
+            + "    win = setting(\"combo_window\", 5);\n"
+            + "    if (game.ballLost != last_lost) { combo = 0; last_lost = game.ballLost; }\n"
+            + "    if (combo > 0 && now - last_hit > win) { combo = 0; }\n"
+            + "    combo = combo + 1;\n"
+            + "    last_hit = now;\n"
+            + "    m = 1 + min(max(combo - 1, 0) * setting(\"combo_step\", 0.5), setting(\"combo_cap\", 4) - 1);\n"
             + "    return round(m);\n"
+            + "}\n"
+            + "on tick(dt) {\n"
+            + "    if (!setting(\"combo_on\", 1)) { combo = 0; return; }\n"
+            + "    if (game.ballLost != last_lost) { last_lost = game.ballLost; combo = 0; }\n"
+            + "    if (combo > 0 && game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; }\n"
             + "}\n"
             + "on hud() {\n"
             + "    if (!setting(\"combo_text\", 1) || combo < 2) { return; }\n"
-            + "    act.\"text\" = \"SCORE \" + game.score + \"   COMBO x\" + combo;\n"
+            + "    if (game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; return; }\n"
+            + "    act.\"leftText\" = \"COMBO x\" + combo;\n"
             + "}\n";
 }

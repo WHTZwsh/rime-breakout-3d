@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <time.h>
 #include <cstring>
 #include <vector>
 
@@ -110,6 +111,14 @@ struct Ctx {
     VkDescriptorSet descSet = VK_NULL_HANDLE;
     VkBuffer cameraBuf = VK_NULL_HANDLE;
     VkDeviceMemory cameraMem = VK_NULL_HANDLE;
+    void* cameraMapped = nullptr;
+    VkPipeline curPipe = VK_NULL_HANDLE;
+    VkBuffer curVb = VK_NULL_HANDLE;
+    VkBuffer curIb = VK_NULL_HANDLE;
+    ObjPC lastObjPC;
+    int hasLastObjPC = 0;
+    float lastBgPC[16] = {};
+    int hasLastBgPC = 0;
     float glow = 1.0f;
     VkCommandPool cmdPool = VK_NULL_HANDLE;
     VkCommandBuffer cmds[MAX_FRAMES] = {};
@@ -501,6 +510,8 @@ static int create_descriptors(Ctx* c) {
     ai.pSetLayouts = &c->setLayout;
     if (vkAllocateDescriptorSets(c->device, &ai, &c->descSet) != VK_SUCCESS) return 0;
     if (!create_buffer(c, sizeof(CameraUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 1, &c->cameraBuf, &c->cameraMem)) return 0;
+    if (vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &c->cameraMapped) != VK_SUCCESS) return 0;
+    std::memset(c->cameraMapped, 0, sizeof(CameraUBO));
     VkDescriptorBufferInfo bi;
     bi.buffer = c->cameraBuf;
     bi.offset = 0;
@@ -785,7 +796,7 @@ static int create_meshes(Ctx* c) {
     return upload_mesh(c, &c->disc, v, idx);
 }
 
-static void push_obj(VkCommandBuffer cmd, VkPipelineLayout layout, float px, float py, float pz, const float* rot9, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
+static void push_obj(Ctx* c, VkCommandBuffer cmd, VkPipelineLayout layout, float px, float py, float pz, const float* rot9, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
     ObjPC pc;
     std::memset(&pc, 0, sizeof(pc));
     pc.pos[0] = px;
@@ -816,10 +827,14 @@ static void push_obj(VkCommandBuffer cmd, VkPipelineLayout layout, float px, flo
     pc.params[1] = rim;
     pc.params[2] = alpha;
     pc.params[3] = 0.0f;
-    vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+    if (!c->hasLastObjPC || std::memcmp(&c->lastObjPC, &pc, sizeof(pc)) != 0) {
+        vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+        std::memcpy(&c->lastObjPC, &pc, sizeof(pc));
+        c->hasLastObjPC = 1;
+    }
 }
 
-static void push_surface(VkCommandBuffer cmd, VkPipelineLayout pcLayout, const float* s, float glow) {
+static void push_surface(Ctx* c, VkCommandBuffer cmd, VkPipelineLayout pcLayout, const float* s, float glow) {
     ObjPC pc;
     std::memset(&pc, 0, sizeof(pc));
     pc.pos[0] = s[0];
@@ -842,15 +857,28 @@ static void push_surface(VkCommandBuffer cmd, VkPipelineLayout pcLayout, const f
     pc.params[1] = s[12];
     pc.params[2] = s[13];
     pc.params[3] = s[14];
-    vkCmdPushConstants(cmd, pcLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+    if (!c->hasLastObjPC || std::memcmp(&c->lastObjPC, &pc, sizeof(pc)) != 0) {
+        vkCmdPushConstants(cmd, pcLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+        std::memcpy(&c->lastObjPC, &pc, sizeof(pc));
+        c->hasLastObjPC = 1;
+    }
 }
 
 static void draw_mesh(Ctx* c, VkCommandBuffer cmd, const Mesh* m, float px, float py, float pz, const float* rot9, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->objPipe);
-    VkDeviceSize off = 0;
-    vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &off);
-    vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
-    push_obj(cmd, c->objLayout, px, py, pz, rot9, sx, sy, sz, r, g, b, emissive, spec, rim, alpha, pattern);
+    if (c->curPipe != c->objPipe) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->objPipe);
+        c->curPipe = c->objPipe;
+    }
+    if (c->curVb != m->vb) {
+        VkDeviceSize off = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &off);
+        c->curVb = m->vb;
+    }
+    if (c->curIb != m->ib) {
+        vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
+        c->curIb = m->ib;
+    }
+    push_obj(c, cmd, c->objLayout, px, py, pz, rot9, sx, sy, sz, r, g, b, emissive, spec, rim, alpha, pattern);
     vkCmdDrawIndexed(cmd, m->count, 1, 0, 0, 0);
 }
 
@@ -859,6 +887,11 @@ static void draw_box(Ctx* c, VkCommandBuffer cmd, float cx, float cy, float cz, 
 }
 
 static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32_t w, uint32_t h, VkFramebuffer fb) {
+    c->curPipe = VK_NULL_HANDLE;
+    c->curVb = VK_NULL_HANDLE;
+    c->curIb = VK_NULL_HANDLE;
+    c->hasLastObjPC = 0;
+    c->hasLastBgPC = 0;
     VkClearValue clears[2];
     clears[0].color.float32[0] = 0.008f;
     clears[0].color.float32[1] = 0.018f;
@@ -895,6 +928,7 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     vkCmdSetScissor(cmd, 0, 1, &sc);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->bgPipe);
+    c->curPipe = c->bgPipe;
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->bgLayout, 0, 1, &c->descSet, 0, nullptr);
     const float* tail = &scene[SCENE_TAIL];
     float bgpc[16];
@@ -912,15 +946,23 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     bgpc[13] = tail[13];
     bgpc[14] = tail[14];
     vkCmdPushConstants(cmd, c->bgLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 64, bgpc);
+    std::memcpy(c->lastBgPC, bgpc, 64);
+    c->hasLastBgPC = 1;
     vkCmdDraw(cmd, 3, 1, 0, 0);
+    // 背景使用不同 pipeline layout，切回物体 layout 时 push constants 失效
+    c->hasLastObjPC = 0;
 
     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->objLayout, 0, 1, &c->descSet, 0, nullptr);
 
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->floorPipe);
+    c->curPipe = c->floorPipe;
+    c->hasLastObjPC = 0;
     VkDeviceSize off = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &c->plane.vb, &off);
     vkCmdBindIndexBuffer(cmd, c->plane.ib, 0, VK_INDEX_TYPE_UINT16);
-    push_obj(cmd, c->objLayout, 0.0f, 0.0f, -4.8f, nullptr, 10.8f, 1.0f, 13.2f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
+    c->curVb = c->plane.vb;
+    c->curIb = c->plane.ib;
+    push_obj(c, cmd, c->objLayout, 0.0f, 0.0f, -4.8f, nullptr, 10.8f, 1.0f, 13.2f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     vkCmdDrawIndexed(cmd, c->plane.count, 1, 0, 0, 0);
 
     draw_box(c, cmd, -4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
@@ -967,16 +1009,26 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
 
     int surfCount = (int) scene[SCENE_SURF_COUNT];
     if (surfCount > MAX_SURFACES) surfCount = MAX_SURFACES;
-    for (int i = 0; i < surfCount; i++) {
-        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
-        int shape = (int) s[3];
-        const Mesh* m = shape == SURF_SPHERE ? &c->sphere : shape == SURF_PLANE ? &c->plane : shape == SURF_DISC ? &c->disc : &c->cube;
+    if (surfCount > 0) {
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->surfPipe);
-        VkDeviceSize soff = 0;
-        vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &soff);
-        vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
-        push_surface(cmd, c->objLayout, s, tail[0]);
-        vkCmdDrawIndexed(cmd, m->count, 1, 0, 0, 0);
+        c->curPipe = c->surfPipe;
+        c->hasLastObjPC = 0;
+        for (int i = 0; i < surfCount; i++) {
+            const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+            int shape = (int) s[3];
+            const Mesh* m = shape == SURF_SPHERE ? &c->sphere : shape == SURF_PLANE ? &c->plane : shape == SURF_DISC ? &c->disc : &c->cube;
+            if (c->curVb != m->vb) {
+                VkDeviceSize soff = 0;
+                vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &soff);
+                c->curVb = m->vb;
+            }
+            if (c->curIb != m->ib) {
+                vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
+                c->curIb = m->ib;
+            }
+            push_surface(c, cmd, c->objLayout, s, tail[0]);
+            vkCmdDrawIndexed(cmd, m->count, 1, 0, 0, 0);
+        }
     }
 
     vkCmdEndRenderPass(cmd);
@@ -1013,6 +1065,7 @@ static void update_camera(Ctx* c, float aspect, const float* scene) {
         for (int i = 0; i < pcount; i++) {
             const float* p = &scene[SCENE_PARTICLE_OFF + i * 8];
             float s = p[3];
+            if (s <= pickS[3]) continue;
             for (int k = 0; k < 4; k++) {
                 if (s > pickS[k]) {
                     for (int j = 3; j > k; j--) {
@@ -1040,10 +1093,15 @@ static void update_camera(Ctx* c, float aspect, const float* scene) {
     }
     u.lInfo[0] = glow;
     u.lInfo[1] = (float) n;
-    void* p = nullptr;
-    vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &p);
-    std::memcpy(p, &u, sizeof(CameraUBO));
-    vkUnmapMemory(c->device, c->cameraMem);
+    if (c->cameraMapped) {
+        std::memcpy(c->cameraMapped, &u, sizeof(CameraUBO));
+    } else {
+        void* p = nullptr;
+        if (vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &p) == VK_SUCCESS) {
+            std::memcpy(p, &u, sizeof(CameraUBO));
+            vkUnmapMemory(c->device, c->cameraMem);
+        }
+    }
 }
 
 #ifndef VK_OFFSCREEN_TEST
@@ -1123,7 +1181,17 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     ci.preTransform = preTransform;
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
+    uint32_t pmCount = 0;
+    if (vkGetPhysicalDeviceSurfacePresentModesKHR(c->phys, c->surface, &pmCount, nullptr) == VK_SUCCESS && pmCount > 0) {
+        std::vector<VkPresentModeKHR> modes(pmCount);
+        if (vkGetPhysicalDeviceSurfacePresentModesKHR(c->phys, c->surface, &pmCount, modes.data()) == VK_SUCCESS) {
+            for (uint32_t i = 0; i < pmCount; i++) {
+                if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) { pm = VK_PRESENT_MODE_MAILBOX_KHR; break; }
+            }
+        }
+    }
+    ci.presentMode = pm;
     ci.clipped = VK_TRUE;
     if (vkCreateSwapchainKHR(c->device, &ci, nullptr, &c->swapchain) != VK_SUCCESS) return 0;
     if (vkGetSwapchainImagesKHR(c->device, c->swapchain, &c->imageCount, nullptr) != VK_SUCCESS || c->imageCount == 0) return 0;
@@ -1197,6 +1265,7 @@ static int draw_frame_android(Ctx* c, const float* scene, int w, int h) {
     VkCommandBufferBeginInfo bi;
     std::memset(&bi, 0, sizeof(bi));
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) return 1;
     record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffers[img]);
     if (vkEndCommandBuffer(cmd) != VK_SUCCESS) return 1;
@@ -1281,6 +1350,7 @@ static int render_offscreen(Ctx* c, const float* scene, uint8_t* out) {
     VkCommandBufferBeginInfo bi;
     std::memset(&bi, 0, sizeof(bi));
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) return 0;
     record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffer);
     VkImageMemoryBarrier bar;
@@ -1396,7 +1466,10 @@ static void destroy_all(Ctx* c) {
         destroy_mesh(c, &c->plane);
         destroy_mesh(c, &c->disc);
         if (c->cameraBuf) vkDestroyBuffer(c->device, c->cameraBuf, nullptr);
-        if (c->cameraMem) vkFreeMemory(c->device, c->cameraMem, nullptr);
+        if (c->cameraMem) {
+            if (c->cameraMapped) vkUnmapMemory(c->device, c->cameraMem);
+            vkFreeMemory(c->device, c->cameraMem, nullptr);
+        }
         if (c->descPool) vkDestroyDescriptorPool(c->device, c->descPool, nullptr);
         if (c->setLayout) vkDestroyDescriptorSetLayout(c->device, c->setLayout, nullptr);
         if (c->objPipe) vkDestroyPipeline(c->device, c->objPipe, nullptr);
@@ -1539,6 +1612,110 @@ static void build_demo_scene(float* s) {
     s[9] = (float) np;
 }
 
+
+static void render_bench_once(Ctx* c, const float* scene) {
+    update_camera(c, (float) c->width / (float) c->height, scene);
+    VkCommandBuffer cmd = c->cmds[0];
+    vkResetCommandBuffer(cmd, 0);
+    VkCommandBufferBeginInfo bi;
+    std::memset(&bi, 0, sizeof(bi));
+    bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    vkBeginCommandBuffer(cmd, &bi);
+    record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffer);
+    vkEndCommandBuffer(cmd);
+    VkSubmitInfo si;
+    std::memset(&si, 0, sizeof(si));
+    si.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    si.commandBufferCount = 1;
+    si.pCommandBuffers = &cmd;
+    vkQueueSubmit(c->queue, 1, &si, VK_NULL_HANDLE);
+    vkQueueWaitIdle(c->queue);
+}
+
+static void run_stress_bench(Ctx* c, int frames) {
+    float scene[SCENE_FLOATS];
+    std::memset(scene, 0, sizeof(scene));
+    scene[0] = 0.0f; scene[1] = 0.26f; scene[2] = -3.4f;
+    scene[3] = 1.0f;
+    scene[7] = 0.0f;
+    for (int i = 0; i < MAX_BRICKS; i++) {
+        float* b = &scene[SCENE_BRICK_OFF + i * BRICK_STRIDE];
+        b[0] = -3.5f + (i % 8) * 1.0f; b[1] = 0.42f; b[2] = -5.6f - (i / 8) * 0.8f;
+        b[3] = 2.0f; b[4] = 0.3f + 0.01f * i; b[5] = 0.5f; b[6] = 0.9f;
+    }
+    scene[8] = (float) MAX_BRICKS;
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        float* p = &scene[SCENE_PARTICLE_OFF + i * 8];
+        p[0] = -3.5f + ((i * 37) % 70) * 0.1f; p[1] = 0.6f + ((i * 13) % 40) * 0.05f; p[2] = -5.0f - (i % 40) * 0.08f;
+        p[3] = 0.12f; p[4] = 0.2f; p[5] = 0.8f; p[6] = 1.0f;
+    }
+    scene[9] = (float) MAX_PARTICLES;
+    for (int i = 0; i < MAX_SURFACES; i++) {
+        float* q = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        q[0] = -3.0f + (i % 12) * 0.55f; q[1] = 1.2f + (i / 12) * 0.4f; q[2] = -3.0f - (i % 5) * 0.5f;
+        q[3] = (float) (i % 4);
+        q[4] = 0.2f; q[5] = 0.2f; q[6] = 0.2f;
+        q[7] = 0.2f; q[8] = 0.9f; q[9] = 0.8f; q[10] = 1.2f; q[11] = 0.3f; q[12] = 0.2f; q[13] = 1.0f;
+    }
+    scene[SCENE_SURF_COUNT] = (float) MAX_SURFACES;
+    scene[SCENE_TAIL + 0] = 1.0f; scene[SCENE_TAIL + 3] = 0.008f; scene[SCENE_TAIL + 4] = 0.018f; scene[SCENE_TAIL + 5] = 0.05f;
+    scene[SCENE_TAIL + 6] = 0.055f; scene[SCENE_TAIL + 7] = 0.018f; scene[SCENE_TAIL + 8] = 0.10f; scene[SCENE_TAIL + 9] = 1.0f;
+    for (int i = 0; i < 8; i++) render_bench_once(c, scene);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (int i = 0; i < frames; i++) render_bench_once(c, scene);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double ms = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / 1e6 / frames;
+    std::printf("stress bench: %d frames, avg %.3f ms/frame (%.1f FPS)\n", frames, ms, 1000.0 / ms);
+}
+
+
+static void run_cpu_bench(Ctx* c, int iters) {
+    float scene[SCENE_FLOATS];
+    std::memset(scene, 0, sizeof(scene));
+    scene[3] = 1.0f;
+    for (int i = 0; i < MAX_BRICKS; i++) {
+        float* b = &scene[SCENE_BRICK_OFF + i * BRICK_STRIDE];
+        b[0] = -3.5f + (i % 8) * 1.0f; b[1] = 0.42f; b[2] = -5.6f - (i / 8) * 0.8f; b[3] = 2.0f;
+        b[4] = 0.4f; b[5] = 0.6f; b[6] = 0.9f;
+    }
+    scene[8] = (float) MAX_BRICKS;
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        float* p = &scene[SCENE_PARTICLE_OFF + i * 8];
+        p[0] = -3.0f + ((i * 37) % 60) * 0.1f; p[1] = 0.6f + (i % 30) * 0.05f; p[2] = -4.0f - (i % 20) * 0.1f;
+        p[3] = 0.1f; p[4] = 0.3f; p[5] = 0.9f; p[6] = 1.0f;
+    }
+    scene[9] = (float) MAX_PARTICLES;
+    for (int i = 0; i < MAX_SURFACES; i++) {
+        float* q = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        q[0] = -3.0f + (i % 12) * 0.5f; q[1] = 1.4f + (i / 12) * 0.3f; q[2] = -3.0f - (i % 5) * 0.5f;
+        q[3] = (float) (i % 4); q[4] = q[5] = q[6] = 0.2f;
+        q[7] = 0.3f; q[8] = 0.9f; q[9] = 0.8f; q[10] = 1.4f; q[13] = 1.0f;
+    }
+    scene[SCENE_SURF_COUNT] = (float) MAX_SURFACES;
+    scene[SCENE_TAIL] = 1.0f;
+    VkCommandBuffer cmd = c->cmds[0];
+    for (int k = 0; k < 50; k++) {
+        vkResetCommandBuffer(cmd, 0);
+        VkCommandBufferBeginInfo bi; std::memset(&bi, 0, sizeof(bi)); bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        vkBeginCommandBuffer(cmd, &bi);
+        record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffer);
+        vkEndCommandBuffer(cmd);
+    }
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    for (int k = 0; k < iters; k++) {
+        vkResetCommandBuffer(cmd, 0);
+        VkCommandBufferBeginInfo bi; std::memset(&bi, 0, sizeof(bi)); bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+        vkBeginCommandBuffer(cmd, &bi);
+        record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffer);
+        vkEndCommandBuffer(cmd);
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    double us = ((t1.tv_sec - t0.tv_sec) * 1e9 + (t1.tv_nsec - t0.tv_nsec)) / 1e3 / iters;
+    std::printf("cpu record bench: avg %.1f us/frame over %d frames\n", us, iters);
+}
+
 int main(int argc, char** argv) {
     const char* outPath = argc > 1 ? argv[1] : "vk_preview.ppm";
     int W = argc > 2 ? std::atoi(argv[2]) : 1600;
@@ -1558,6 +1735,14 @@ int main(int argc, char** argv) {
     }
     static float scene[SCENE_FLOATS];
     build_demo_scene(scene);
+    if (argc > 5 && std::strcmp(argv[5], "cpu") == 0) {
+        run_cpu_bench(c, argc > 6 ? std::atoi(argv[6]) : 500);
+        destroy_all(c); delete c; return 0;
+    }
+    if (argc > 5 && std::strcmp(argv[5], "bench") == 0) {
+        run_stress_bench(c, argc > 6 ? std::atoi(argv[6]) : 200);
+        destroy_all(c); delete c; return 0;
+    }
     scene[SCENE_TAIL + 0] = 1.0f;
     scene[SCENE_TAIL + 3] = 0.008f;
     scene[SCENE_TAIL + 4] = 0.018f;
