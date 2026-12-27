@@ -1132,28 +1132,29 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
 }
 
 static void update_camera(Ctx* c, float aspect, const float* scene) {
-    CameraUBO u;
-    std::memset(&u, 0, sizeof(u));
-    build_camera(&u, aspect);
+    CameraUBO fallback;
+    CameraUBO* u = c->cameraMapped ? reinterpret_cast<CameraUBO*>(c->cameraMapped) : &fallback;
+    std::memset(u, 0, sizeof(CameraUBO));
+    build_camera(u, aspect);
     float glow = c->glow;
     if (glow < 0.0f) glow = 0.0f;
     int n = 0;
     if (scene && glow > 0.001f) {
-        u.lPos[n][0] = scene[0];
-        u.lPos[n][1] = scene[1];
-        u.lPos[n][2] = scene[2];
-        u.lPos[n][3] = 5.6f;
-        u.lCol[n][0] = 0.50f;
-        u.lCol[n][1] = 0.80f;
-        u.lCol[n][2] = 1.0f;
+        u->lPos[n][0] = scene[0];
+        u->lPos[n][1] = scene[1];
+        u->lPos[n][2] = scene[2];
+        u->lPos[n][3] = 5.6f;
+        u->lCol[n][0] = 0.50f;
+        u->lCol[n][1] = 0.80f;
+        u->lCol[n][2] = 1.0f;
         n++;
-        u.lPos[n][0] = scene[7];
-        u.lPos[n][1] = 0.5f;
-        u.lPos[n][2] = -0.9f;
-        u.lPos[n][3] = 4.4f;
-        u.lCol[n][0] = 1.0f;
-        u.lCol[n][1] = 0.62f;
-        u.lCol[n][2] = 0.28f;
+        u->lPos[n][0] = scene[7];
+        u->lPos[n][1] = 0.5f;
+        u->lPos[n][2] = -0.9f;
+        u->lPos[n][3] = 4.4f;
+        u->lCol[n][0] = 1.0f;
+        u->lCol[n][1] = 0.62f;
+        u->lCol[n][2] = 0.28f;
         n++;
         int pcount = (int) scene[9];
         if (pcount > MAX_PARTICLES) pcount = MAX_PARTICLES;
@@ -1178,24 +1179,22 @@ static void update_camera(Ctx* c, float aspect, const float* scene) {
         for (int k = 0; k < 4 && n < 6; k++) {
             if (pick[k] < 0) continue;
             const float* p = &scene[SCENE_PARTICLE_OFF + pick[k] * 8];
-            u.lPos[n][0] = p[0];
-            u.lPos[n][1] = p[1];
-            u.lPos[n][2] = p[2];
-            u.lPos[n][3] = 2.8f + pickS[k] * 6.0f;
-            u.lCol[n][0] = p[4];
-            u.lCol[n][1] = p[5];
-            u.lCol[n][2] = p[6];
+            u->lPos[n][0] = p[0];
+            u->lPos[n][1] = p[1];
+            u->lPos[n][2] = p[2];
+            u->lPos[n][3] = 2.8f + pickS[k] * 6.0f;
+            u->lCol[n][0] = p[4];
+            u->lCol[n][1] = p[5];
+            u->lCol[n][2] = p[6];
             n++;
         }
     }
-    u.lInfo[0] = glow;
-    u.lInfo[1] = (float) n;
-    if (c->cameraMapped) {
-        std::memcpy(c->cameraMapped, &u, sizeof(CameraUBO));
-    } else {
+    u->lInfo[0] = glow;
+    u->lInfo[1] = (float) n;
+    if (!c->cameraMapped) {
         void* p = nullptr;
         if (vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &p) == VK_SUCCESS) {
-            std::memcpy(p, &u, sizeof(CameraUBO));
+            std::memcpy(p, u, sizeof(CameraUBO));
             vkUnmapMemory(c->device, c->cameraMem);
         }
     }

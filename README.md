@@ -1,6 +1,6 @@
 # Rime Breakout 3D
 
-使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 2.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题。
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 2.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配。
 
 ![opengl preview](screenshot_preview.png)
 
@@ -8,8 +8,8 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v2.4](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v2.4/RimeBreakout3D.apk)
-- **源码归档**：[RimeBreakout3D-v2.4-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v2.4/RimeBreakout3D-v2.4-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v3.0](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v3.0/RimeBreakout3D.apk)
+- **源码归档**：[RimeBreakout3D-v3.0-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v3.0/RimeBreakout3D-v3.0-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角设置按钮与模组绘制的场景表面。
@@ -236,15 +236,16 @@ RimeBreakout3D/
 │   │   ├── GameCore.java               纯 Java 物理世界、关卡、计分、状态机、积分跳字事件（不依赖 Android）
 │   │   ├── GameSession.java            共享会话：输入、暂停、粒子、跳字快照、HUD 节流、场景打包（不依赖 Android）
 │   │   ├── Hooks.java                  模组钩子桥（未加载模组时为空操作）
-│   │   ├── GameRenderer.java           OpenGL ES 2.0 渲染器（背景 / 表面）
-│   │   ├── GearView.java               设置入口自绘齿轮图标按钮
+│   │   ├── GameRenderer.java           GLES 3.0 实例化渲染器（背景 / 表面，含逐对象回退）
+│   │   ├── GearView.java               MD3 圆形图标设置按钮（原生波纹 + 自绘齿轮）
 │   │   ├── ScorePopupView.java         积分跳字绘制与设置预览（打包字体 + 双 Paint 描边）
 │   │   ├── VulkanView.java             SurfaceView + 渲染线程
 │   │   ├── VulkanNative.java           Vulkan JNI 声明
-│   │   ├── Mesh.java                   GL 程序化网格
+│   │   ├── Mesh.java                   GL 程序化网格（含实例化绘制）
 │   │   ├── UpdateChecker.java          GitHub Release 更新检测
+│   │   ├── ui/                         MD3 原生界面模块：Md3 / SettingsUi / HudLayer / Dialogs
 │   │   ├── mod/                        模组运行时：ModManifest / Script / ScriptApi / Scene / MiniJson / ModRuntime
-│   │   └── MainActivity.java           界面、积分跳字层、模组导入、设置 / 模组 / 关于弹窗、渲染器切换
+│   │   └── MainActivity.java           生命周期、输入、渲染器安装、模组导入与 UI 模块协调
 │   ├── cpp/
 │   │   ├── vulkan_renderer.cpp         Vulkan 渲染器（Android swapchain / 离屏测试双路径）
 │   │   ├── vk_shaders.h                内嵌 SPIR-V 数组（自动生成）
@@ -305,22 +306,22 @@ g++ -O2 -std=c++17 -DVK_OFFSCREEN_TEST app/src/main/cpp/vulkan_renderer.cpp -lvu
 VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.ppm 1600 720
 ```
 
-## APK 信息（v2.4）
+## APK 信息（v3.0）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 15 / 2.4 |
+| versionCode / versionName | 16 / 3.0 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
-| 文件大小 | 1,487,995 字节（约 1.32 MB） |
-| APK SHA-256 | `03871dbde18bb9f971c254e39a5db11e6af0d3a0a2e645e19e5f65ab23b6c358` |
+| 文件大小 | 1,496,187 字节（约 1.43 MB） |
+| APK SHA-256 | `99db2ac0ae6360dcc7b24f4e845144cfc5dae8b95c51878fb586034970a38d14` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
 | 原生库 | `librime_jni.so` 1,147,944 / 1,184,544 字节；`libgame_vk.so` 352,808 / 344,560 字节（arm64 / x86_64） |
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v2.4 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v2.4) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v3.0 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v3.0) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
@@ -341,20 +342,26 @@ APK 不提交到 Git 仓库，已作为 [v2.4 Release](https://github.com/WHTZws
 - **着色器**：5 个 GLSL ES 100 着色器与 7 个 Vulkan GLSL 450 着色器（`obj` / `floor` / `bg` / `surf`）通过 `glslangValidator` / `glslangValidator -V` 与 `spirv-val`。
 - **Vulkan 渲染路径**：桌面 lavapipe 离屏渲染成功；默认无模组画面与 v1.9 默认画面逐字节一致；`sky` 参数写入 tail 后天空变为暮光紫；`surf` 参数绘制 4 个演示表面（盒子与球体）；`RIME_DUMP_SCENE` 校验场景尾与表面数据布局（base=2512、tail=4064、floats=4080）。
 - **OpenGL 渲染路径**：与 Vulkan 使用同一份 `SCENE_FLOATS=4080` 场景数据；背景由 tail 的渐变 / 辉光 / 暗角参数驱动，表面按 shape 选择立方体 / 球 / 平面 / 圆盘并叠加自发光与场景辉光。
-- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 15 / versionName 2.4、仅 INTERNET 权限）、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号（`create / render / destroy / setLighting`，已无 `setBackground`）与 Java native 方法一致、`classes.dex` 内包含 `aurora_arena` / `neon_combo` 模组、`GearView` / `ImportResult` / `ScorePopup` / `importZip`（v2.1）；APK 内 `lib/arm64-v8a/librime_jni.so` 与 `lib/x86_64/librime_jni.so` 的 SHA-256 与引擎 0.2.0 最新构建产物一致（`a13cdf9f…` / `e43db79b…`）。
+- **APK**：`apksigner verify`（v2/v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 16 / versionName 3.0、仅 INTERNET 权限）、`readelf -d`（依赖仅系统库、无 `TEXTREL`）、JNI 符号（`create / render / destroy / setLighting`，已无 `setBackground`）与 Java native 方法一致、`classes.dex` 内包含 `aurora_arena` / `neon_combo` 模组、`GearView` / `ImportResult` / `ScorePopup` / `importZip`（v2.1）；APK 内 `lib/arm64-v8a/librime_jni.so` 与 `lib/x86_64/librime_jni.so` 的 SHA-256 与引擎 0.2.0 最新构建产物一致（`a13cdf9f…` / `e43db79b…`）。
 - **Vulkan 性能与回归（v2.3 实例化重构）**：
   - **卡顿根因**：此前 Vulkan 所有物体（含不透明砖块、墙、粒子）都开启 `blendEnable=VK_TRUE` 使移动 GPU 无法做 early-z 遮挡剔除，且每帧约 300–430 次 `vkCmdDrawIndexed` 逐个推 push constants 与绑缓冲，驱动 CPU 开销极高。
   - **本次优化**：① 不透明物体管线（`objPipe` / `instPipe`）关闭混合恢复硬件 early-z（地面羽化与阴影、透明表面走独立 `instBlendPipe`）；② 新增实例化绘制（`inst.vert` / `inst.frag` + per-instance 顶点属性 `binding=1, inputRate=INSTANCE`，持久映射 40 KB 实例缓冲），把墙/描边 + 砖块 + 粒子 + 盒形不透明表面合并成 **1 次实例化 draw**，球体/平面/圆盘表面各自合并，透明表面分组实例化；默认场景 draw call 从 ~300 次降到 **约 6–8 次**（降幅 >95%）；③ 保留 v2.2 的相机 UBO 持久映射、绑定状态缓存、push 去重、`ONE_TIME_SUBMIT` 与 `MAILBOX` 优先。曾测试背面剔除，因程序化立方体绕序不统一会导致像素变化而放弃（画面保持原样）。
   - **实测数据（桌面 lavapipe/llvmpipe 离屏）**：压力场景（64 砖 + 256 粒子 + 96 表面）纯 CPU 命令录制平均耗时从 **95.8 µs/帧降至 3.4 µs/帧（降低约 96%）**；含软光栅整帧耗时从 **14.44 ms 降至 11.31 ms（提升约 22%）**。默认 1600×720 画面与优化前 345.6 万字节像素对比仅 8 个字节存在 1/255 的浮点舍入差异（视觉完全一致），带 4 个演示表面的 `surf` 场景同样最大差 1/255。
 - **桌面回归**：`RimeGameTest` 全部通过（设置 / 粒子上限 / 会话 / 会话扩展 / 模组 / 积分跳字 / 模组导入 / 砖块布局 / 更新检测 / 通关 / GAME OVER / 重开）；`LongRun` 360.5 秒进入第 6 关、3 条命未丢、无 NaN；`Debug` 运行正常。**积分跳字屏幕投影用 16:9 相机参数核算**：砖块 (0, 0.97, −5.6) 投影到 (960, 400)，左右砖块均落在 1920×1080 可视区内；OpenGL 与 Vulkan 相机 / FOV / 纵横比参数一致，共用同一屏幕坐标公式。
+- **v3.0 重构与性能验证**：
+  - **UI 模块化与功能完整性**：`MainActivity` 由 1,630 行瘦身为协调器，界面拆分为 `ui/Md3`（MD3 主题令牌与组件工厂）、`ui/SettingsUi`（设置 / 模组设置 / 跳字预览）、`ui/HudLayer`（HUD / 连击 / 状态 / 跳字覆盖层）、`ui/Dialogs`（关于 / 更新）；静态核对 v2.4 全部 55 条中文 i18n 文案与 7 个 `SharedPreferences` 键无遗漏（MD3 Switch 的「已启用 / 已关闭」转为无障碍描述保留）。
+  - **GLES 路径实例化**：上下文由 GLES 2.0 升至 3.0（minSdk 24 保证支持），新增 `INST_VS` / `INST_FS`（逐行复用 `OBJ_VS` / `OBJ_FS` 光照公式）、持久映射实例 VBO 与 `glDrawElementsInstanced`；墙、描边、砖块、挡板、粒子与不透明模组表面按形状合并为 ≤4 次实例化绘制，压力场景 draw call 从 **320+ 降至约 10（约 30 倍）**；不支持实例化时保留逐对象回退路径。
+  - **每帧零分配**：`GameSession.updateEffects` 改为双缓冲 `float[7]` 状态池 + Map 交换，`snapshotPopups` 与粒子改为对象池，`GameRenderer.updateLights` 复用临时数组，`HudLayer` 复用 `popupSeen` 集合；桌面回归结果与重构前逐项一致（`packed=17`、分数 / 关卡 / 生命不变）。
+  - **Vulkan 像素与基准**：`update_camera` 直接写入持久映射 UBO，省去栈临时拷贝；1600×720 离屏默认画面与 v2.4 逐字节一致（3,456,016 字节，0 差异）；CPU 录制 3.5 → 3.4 µs/帧，压力整帧 11.524 → 11.552 ms（噪声范围内，v2.4 已接近该优化路径上限）。
 
 未执行：
 
 - 未在真实 Android 设备或模拟器上安装运行；模组设置界面（含 360 dp 高度下的滚动布局）、齿轮图标按钮、模组导入系统文件选择器、积分跳字覆盖层与极光粒子在真机 GLES / Vulkan GPU 上的实际显示尚未实机确认。
-- 未在真机上验证触摸手感、帧率与 GPU 兼容性；如 Vulkan 初始化失败会自动回退 OpenGL。
+- 未在真机上验证触摸手感、帧率与 GPU 兼容性；如 Vulkan 初始化失败会自动回退 OpenGL。v3.0 的 MD3 设置界面、GLES 3.0 实例化路径与每帧零分配优化的真机帧率提升尚未实机实测，仅以 draw call 核算、桌面回归与 Vulkan 离屏像素一致性验证。
 
 ## 更新记录
 
+- **v3.0（versionCode 16）**：整体代码重构与 UI 重做。① UI 改为标准原生 **Material Design 3（MD3 / Material You）** 风格：深色表面容器层级（surface / surfaceContainer / surfaceContainerHigh）、1dp outline 描边、16/20/28dp 圆角、系统原生波纹 state layer、MD3 Switch / FilterChip / Filled·Tonal·OutlinedButton / 规范字号与 8dp 网格；设置页（画面 / 操控 / 通用 / 积分跳字 / 模组）、关于与更新弹窗、HUD 与齿轮按钮全部按该风格重做。② 代码模块化：`MainActivity` 从 1,630 行瘦身为生命周期与协调器，界面拆到 `ui/Md3`、`ui/SettingsUi`、`ui/HudLayer`、`ui/Dialogs`，全部既有功能、中英文案、设置持久化键与模组 API 契约保持不变。③ 流畅度工程优化：GLES 上下文升级至 3.0 并使用实例化批量绘制（压力场景 draw call 320+ → 约 10）、`GameSession` 与渲染/UI 层消除每帧临时对象分配（双缓冲状态池、粒子/跳字快照对象池、复用光照挑选数组与集合）、Vulkan UBO 直写持久映射内存；Vulkan 离屏默认画面与 v2.4 逐字节一致，回归与耐久测试通过。④ 版本升至 3.0 / versionCode 16。
 - **v2.4（versionCode 15）**：修复积分跳字显示异常：`ScorePopupView` 的 `fill` / `stroke` 两个 Paint 默认 `Align.LEFT`，而 `onDraw` 以 View 中心 `cx` 作为文字起点，导致跳字相对投影锚点向右偏移约半个字宽并可能被右侧裁剪；现统一设为 `Align.CENTER`，文字与描边围绕锚点居中绘制，设置内 `+120` 预览同步居中。同时移除 `updatePopups()` 首帧手动 `tv.layout()` 与 `setX/setY` 叠加造成的二重偏移，`style()` 内同步 `measure()` 保证同帧定位尺寸正确。版本升至 2.4 / versionCode 15。
 - **v2.3（versionCode 14）**：① 修复字体调节无效：v2.2 依赖系统 `sans-serif-rounded` 字体族，许多设备无该字体而静默回退默认字体；现打包三款开源圆润 TTF 到 `assets/fonts/`（`Varela Round` 圆润 / `Lilita One` 胖圆 / `Chango` 卡通，OFL 开源许可并附许可文本），通过 `Typeface.createFromAsset` 加载缓存；跳字改用 `ScorePopupView` 自绘（先 `STROKE` 画圆角描边轮廓再 `FILL` 填色，取代 `setShadowLayer`），设置内新增 `+120` 实时预览，修改字体 / 描边粗细 / 描边颜色即时可见。② Vulkan 实例化重构大幅解决卡顿：不透明物体关闭 blend 恢复 early-z 遮挡剔除（修复 v2.2 把全部物体设成 alpha 混合导致 GPU 片元翻倍的问题）；新增实例化渲染管线与持久映射实例顶点缓冲，把墙、砖块、粒子与表面按网格与透明状态合并为少量实例化 draw（默认约 6–8 次 draw call，原 300+ 次），纯 CPU 命令录制开销 95.8 µs → 3.4 µs；默认画面像素级验证一致（最大 1/255 舍入差）。③ 版本升至 2.3 / versionCode 14。
 - **v2.2（versionCode 13）**：① 积分跳字字体改为圆润无衬线（默认 `sans-serif-rounded`，可在设置切换 Casual / 标准），只给跳字加描边（深色柔边描边），在设置新增「积分跳字 / SCORE POPUPS」分区调节字体、描边粗细（0–12）与描边颜色（深蓝 / 黑 / 青 / 粉 / 金），即时生效并持久化。② 连击机制优化：每次击砖累计连击，**5 秒内未击中砖块或球掉落下方出界（`ballLostCount` 增加）立即中断清零**，新增连击时限设置（默认 5 秒）；连击提示 `COMBO xN` 改为在**屏幕左侧垂直居中**独立显示，顶部比分 HUD 保持完整；实现上采用 `game.time` / `game.ballLost` 脚本属性与 `tick` 帧钩子、`act."leftText"` 输出，不影响物理更新。③ Vulkan 渲染性能优化：相机 Uniform Buffer 持久映射、`record_scene` 录制内管线 / 顶点缓冲 / 索引缓冲绑定状态缓存去重（大量连续立方体砖块与粒子只绑定一次缓冲）、push constants 数据相同跳过重复推送、`surf` 管线移出逐表面循环外只绑一次、粒子最大四光源挑选早退、命令缓冲使用 `VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT`、交换链在设备支持时优先 `MAILBOX` 呈现模式降低延迟与阻塞；默认离屏画面像素与 v2.1 完全一致。④ 桌面回归测试补充连击时限 / 掉球 / 自定义时限 / 侧边 HUD 回调测试；版本升至 2.2 / versionCode 13。

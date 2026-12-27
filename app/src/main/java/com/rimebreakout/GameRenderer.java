@@ -1,6 +1,7 @@
 package com.rimebreakout;
 
 import android.opengl.GLES20;
+import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 
@@ -159,6 +160,77 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    gl_FragColor = vec4(col, alpha);\n" +
             "}\n";
 
+    private static final String INST_VS =
+            "uniform mat4 uViewProj;\n" +
+            "attribute vec3 aPos;\n" +
+            "attribute vec3 aNormal;\n" +
+            "attribute vec4 iPos;\n" +
+            "attribute vec4 iScale;\n" +
+            "attribute vec4 iColor;\n" +
+            "attribute vec4 iParams;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vNormal;\n" +
+            "varying vec3 vObj;\n" +
+            "varying vec4 vColor;\n" +
+            "varying vec4 vParams;\n" +
+            "void main() {\n" +
+            "    vec3 local = aPos * iScale.xyz;\n" +
+            "    vec3 world = iPos.xyz + local;\n" +
+            "    vWorld = world;\n" +
+            "    vNormal = normalize(aNormal / max(iScale.xyz, vec3(0.0001)));\n" +
+            "    vObj = aPos;\n" +
+            "    vColor = iColor;\n" +
+            "    vParams = vec4(iScale.w, iParams.x, iParams.y, iPos.w);\n" +
+            "    gl_Position = uViewProj * vec4(world, 1.0);\n" +
+            "}\n";
+
+    private static final String INST_FS =
+            "precision mediump float;\n" +
+            "uniform vec3 uCamera;\n" +
+            "uniform vec3 uLightPos[6];\n" +
+            "uniform vec3 uLightCol[6];\n" +
+            "uniform float uLightRad[6];\n" +
+            "uniform float uGlow;\n" +
+            "varying vec3 vWorld;\n" +
+            "varying vec3 vNormal;\n" +
+            "varying vec3 vObj;\n" +
+            "varying vec4 vColor;\n" +
+            "varying vec4 vParams;\n" +
+            "void main() {\n" +
+            "    vec3 n = normalize(vNormal);\n" +
+            "    vec3 v = normalize(uCamera - vWorld);\n" +
+            "    vec3 l = normalize(vec3(-0.35, 0.9, 0.35));\n" +
+            "    float diff = max(dot(n, l), 0.0);\n" +
+            "    vec3 h = normalize(l + v);\n" +
+            "    float spec = pow(max(dot(n, h), 0.0), 48.0) * vColor.a;\n" +
+            "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * vParams.y;\n" +
+            "    vec3 base = vColor.rgb;\n" +
+            "    if (vParams.w > 0.5) {\n" +
+            "        float cap = smoothstep(0.45, 0.62, abs(vObj.y));\n" +
+            "        base = mix(vColor.rgb, vec3(0.06, 0.45, 1.0), cap * 0.85);\n" +
+            "    }\n" +
+            "    vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * vParams.x;\n" +
+            "    for (int i = 0; i < 6; i++) {\n" +
+            "        vec3 dl = uLightPos[i] - vWorld;\n" +
+            "        float ll = length(dl);\n" +
+            "        float att = clamp(1.0 - ll / max(uLightRad[i], 0.001), 0.0, 1.0);\n" +
+            "        att = att * att * uGlow;\n" +
+            "        if (att > 0.0) {\n" +
+            "            vec3 ld = dl / max(ll, 0.0001);\n" +
+            "            float nl = max(dot(n, ld), 0.0);\n" +
+            "            float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * vColor.a;\n" +
+            "            col += uLightCol[i] * att * (1.2 * nl * base + sp * 0.9);\n" +
+            "        }\n" +
+            "    }\n" +
+            "    float fog = smoothstep(30.0, 62.0, length(vWorld - uCamera));\n" +
+            "    col = mix(col, vec3(0.012, 0.02, 0.05), fog);\n" +
+            "    gl_FragColor = vec4(col, vParams.z);\n" +
+            "}\n";
+
+    private static final int MAX_INSTANCES = 512;
+    private static final int INST_FLOATS = 16;
+    private static final int GROUPS = 4;
+
     private final GameSession session;
     private int progObj;
     private int progBg;
@@ -208,9 +280,28 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] lightPos = new float[MAX_LIGHTS * 3];
     private final float[] lightCol = new float[MAX_LIGHTS * 3];
     private final float[] lightRad = new float[MAX_LIGHTS];
+    private int[] pickIdx = {-1, -1, -1, -1};
+    private float[] pickScore = {-1f, -1f, -1f, -1f};
     private float lightGlow = 1f;
     private float aspect = 20f / 9f;
     private long lastNano = 0L;
+
+    private int progInst;
+    private int uInstViewProj;
+    private int uInstCamera;
+    private int uInstLightPos;
+    private int uInstLightCol;
+    private int uInstLightRad;
+    private int uInstGlow;
+    private boolean instReady = false;
+    private final int[] instVbo = new int[1];
+    private final float[] instArr = new float[MAX_INSTANCES * INST_FLOATS];
+    private final FloatBuffer instUpload = ByteBuffer
+            .allocateDirect(MAX_INSTANCES * INST_FLOATS * 4)
+            .order(ByteOrder.nativeOrder()).asFloatBuffer();
+    private final int[] instStart = new int[GROUPS];
+    private final int[] instCount = new int[GROUPS];
+    private int instCursor = 0;
 
     public GameRenderer(GameSession session) {
         this.session = session;
@@ -299,7 +390,33 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         sphere = Mesh.sphere(18, 28);
         plane = Mesh.plane();
         disc = Mesh.disc(28);
+        initInstancing();
         lastNano = 0L;
+    }
+
+    private void initInstancing() {
+        instReady = false;
+        try {
+            progInst = linkProgram(INST_VS, INST_FS,
+                    new String[]{"aPos", "aNormal", "iPos", "iScale", "iColor", "iParams"});
+            uInstViewProj = GLES20.glGetUniformLocation(progInst, "uViewProj");
+            uInstCamera = GLES20.glGetUniformLocation(progInst, "uCamera");
+            uInstLightPos = GLES20.glGetUniformLocation(progInst, "uLightPos");
+            uInstLightCol = GLES20.glGetUniformLocation(progInst, "uLightCol");
+            uInstLightRad = GLES20.glGetUniformLocation(progInst, "uLightRad");
+            uInstGlow = GLES20.glGetUniformLocation(progInst, "uGlow");
+            GLES30.glGenBuffers(1, instVbo, 0);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, instArr.length * 4, null, GLES30.GL_DYNAMIC_DRAW);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0);
+            for (int i = 2; i <= 5; i++) {
+                GLES30.glEnableVertexAttribArray(i);
+                GLES30.glVertexAttribDivisor(i, 1);
+            }
+            instReady = true;
+        } catch (Exception e) {
+            instReady = false;
+        }
     }
 
     @Override
@@ -365,8 +482,12 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         setLight(n++, core.ballPos[0], core.ballPos[1], core.ballPos[2], 5.6f, 0.50f, 0.80f, 1.0f);
         setLight(n++, core.paddleX, 0.5f, -0.9f, 4.4f, 1.0f, 0.62f, 0.28f);
         List<GameSession.Particle> ps = session.particles;
-        int[] pick = {-1, -1, -1, -1};
-        float[] pickS = {-1f, -1f, -1f, -1f};
+        int[] pick = pickIdx;
+        float[] pickS = pickScore;
+        for (int k = 0; k < 4; k++) {
+            pick[k] = -1;
+            pickS[k] = -1f;
+        }
         int pcount = Math.min(ps.size(), GameSession.MAX_PARTICLES);
         for (int i = 0; i < pcount; i++) {
             GameSession.Particle p = ps.get(i);
@@ -415,6 +536,187 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void draw() {
+        if (instReady) {
+            drawInstancedPath();
+        } else {
+            drawFallback();
+        }
+    }
+
+    private void putInst(int group, float x, float y, float z, float sx, float sy, float sz,
+                         float r, float g, float b, float emissive, float spec, float rim,
+                         float alpha, float pattern) {
+        if (instCursor >= MAX_INSTANCES) return;
+        if (instCount[group] == 0) instStart[group] = instCursor;
+        int o = (instStart[group] + instCount[group]) * INST_FLOATS;
+        instArr[o] = x;
+        instArr[o + 1] = y;
+        instArr[o + 2] = z;
+        instArr[o + 3] = pattern;
+        instArr[o + 4] = sx;
+        instArr[o + 5] = sy;
+        instArr[o + 6] = sz;
+        instArr[o + 7] = emissive;
+        instArr[o + 8] = r;
+        instArr[o + 9] = g;
+        instArr[o + 10] = b;
+        instArr[o + 11] = spec;
+        instArr[o + 12] = rim;
+        instArr[o + 13] = alpha;
+        instArr[o + 14] = 0f;
+        instArr[o + 15] = 0f;
+        instCount[group]++;
+        instCursor++;
+    }
+
+    private void drawInstGroup(int group) {
+        int n = instCount[group];
+        if (n <= 0) return;
+        Mesh mesh = group == 0 ? cube : group == 1 ? sphere : group == 2 ? plane : disc;
+        mesh.drawInstanced(n, instStart[group] * INST_FLOATS * 4);
+    }
+
+    private void drawInstancedPath() {
+        GameCore core = session.core;
+        updateLights(core);
+        session.packScene(sceneBuf);
+        int tail = Scene.TAIL_POS;
+        float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
+        if (lightGlow > 0f) lightGlow = Math.max(0f, Math.min(3f, lightGlow * sceneGlow));
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(false);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glUseProgram(progBg);
+        GLES20.glUniform1f(uBgAspect, aspect);
+        GLES20.glUniform3f(uBgTop, sceneBuf[tail + Scene.TAIL_BG_TOP], sceneBuf[tail + Scene.TAIL_BG_TOP + 1], sceneBuf[tail + Scene.TAIL_BG_TOP + 2]);
+        GLES20.glUniform3f(uBgBottom, sceneBuf[tail + Scene.TAIL_BG_BOTTOM], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 1], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 2]);
+        GLES20.glUniform3f(uGlowTint, sceneBuf[tail + Scene.TAIL_GLOW_TINT], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 1], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 2]);
+        GLES20.glUniform1f(uBgGlow, sceneGlow);
+        GLES20.glUniform1f(uBgVignette, sceneBuf[tail + Scene.TAIL_VIGNETTE]);
+        GLES20.glDisableVertexAttribArray(Mesh.ATTR_NORMAL);
+        GLES20.glEnableVertexAttribArray(Mesh.ATTR_POS);
+        bgQuad.position(0);
+        GLES20.glVertexAttribPointer(Mesh.ATTR_POS, 2, GLES20.GL_FLOAT, false, 0, bgQuad);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+
+        GLES20.glUseProgram(progFloor);
+        GLES20.glUniformMatrix4fv(uFloorViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uFloorCamera, EYE[0], EYE[1], EYE[2]);
+        GLES20.glUniform3f(uFloorPos, 0f, 0f, -4.8f);
+        GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
+        GLES20.glUniform3f(uFloorScale, 10.8f, 1f, 13.2f);
+        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        plane.draw();
+        GLES20.glDisable(GLES20.GL_BLEND);
+
+        instCursor = 0;
+        for (int g = 0; g < GROUPS; g++) instCount[g] = 0;
+        putInst(0, -4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1f, 0f);
+        putInst(0, 4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1f, 0f);
+        putInst(0, 0f, 1.8f, -11.15f, 9.0f, 3.6f, 0.5f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1f, 0f);
+        putInst(0, -4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f, 1f, 0f);
+        putInst(0, 4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f, 1f, 0f);
+        putInst(0, 0f, 1.55f, -10.88f, 8.0f, 0.06f, 0.04f, 0.85f, 0.28f, 1.0f, 1.3f, 0.1f, 0.0f, 1f, 0f);
+        for (int i = 0; i < core.bricks.size(); i++) {
+            GameCore.Brick b = core.bricks.get(i);
+            float v = 0.72f + 0.14f * (b.hp - 1);
+            float em = 0.24f + 0.16f * (b.hp - 1);
+            putInst(0, b.x, b.y, b.z, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f,
+                    b.r * v, b.g * v, b.b * v, em, 0.38f, 0.55f, 1f, 0f);
+        }
+        putInst(0, core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z,
+                GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f,
+                0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f, 1f, 0f);
+        List<GameSession.Particle> particles = session.particles;
+        for (int i = 0; i < particles.size(); i++) {
+            GameSession.Particle p = particles.get(i);
+            float s = p.size * (0.35f + 0.65f * (p.life / p.maxLife));
+            putInst(0, p.x, p.y, p.z, s, s, s, p.r, p.g, p.b, 1.0f, 0.25f, 0.0f, 1f, 0f);
+        }
+        int surfCount = Math.min((int) sceneBuf[Scene.SURFACES_COUNT], Scene.MAX_SURFACES);
+        for (int g = 0; g < GROUPS; g++) {
+            for (int i = 0; i < surfCount; i++) {
+                int o = Scene.SURFACES_OFF + i * Scene.SURF_STRIDE;
+                if ((int) sceneBuf[o + 3] != g) continue;
+                float alpha = sceneBuf[o + 13];
+                if (alpha < 1f) continue;
+                putInst(g, sceneBuf[o], sceneBuf[o + 1], sceneBuf[o + 2],
+                        sceneBuf[o + 4], sceneBuf[o + 5], sceneBuf[o + 6],
+                        sceneBuf[o + 7], sceneBuf[o + 8], sceneBuf[o + 9],
+                        sceneBuf[o + 10] * Math.max(sceneGlow, 0.15f),
+                        sceneBuf[o + 11], sceneBuf[o + 12], alpha, sceneBuf[o + 14]);
+            }
+        }
+
+        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(true);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
+        if (instCursor > 0) {
+            instUpload.clear();
+            instUpload.put(instArr, 0, instCursor * INST_FLOATS);
+            instUpload.flip();
+            GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, instCursor * INST_FLOATS * 4, instUpload);
+        }
+        for (int i = 2; i <= 5; i++) {
+            GLES30.glEnableVertexAttribArray(i);
+            GLES30.glVertexAttribDivisor(i, 1);
+        }
+        GLES20.glUseProgram(progInst);
+        GLES20.glUniformMatrix4fv(uInstViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uInstCamera, EYE[0], EYE[1], EYE[2]);
+        uploadLights(uInstLightPos, uInstLightCol, uInstLightRad, uInstGlow);
+        for (int g = 0; g < GROUPS; g++) drawInstGroup(g);
+
+        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0);
+        for (int i = 2; i <= 5; i++) GLES20.glDisableVertexAttribArray(i);
+        GLES20.glUseProgram(progObj);
+        GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
+        uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow);
+        quatToMat3(core.ballRot, ballRotMat);
+        drawMesh(sphere, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat,
+                GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f,
+                0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1f, 1f);
+
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        GLES20.glDepthMask(false);
+        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - GameCore.BALL_RADIUS) / 1.0f));
+        float shadowD = GameCore.BALL_RADIUS * 2.5f * (1.0f - 0.25f * hFactor);
+        drawMesh(disc, core.ballPos[0], 0.02f, core.ballPos[2], IDENT3, shadowD, 1f, shadowD,
+                0f, 0f, 0f, 0f, 0f, 0f, 0.42f - 0.18f * hFactor, 0f);
+        GLES20.glDepthMask(true);
+
+        if (surfCount > 0) {
+            for (int i = 0; i < surfCount; i++) {
+                int o = Scene.SURFACES_OFF + i * Scene.SURF_STRIDE;
+                float alpha = sceneBuf[o + 13];
+                if (alpha >= 1f) continue;
+                int shape = (int) sceneBuf[o + 3];
+                Mesh mesh = shape == Scene.SHAPE_SPHERE ? sphere : shape == Scene.SHAPE_PLANE ? plane
+                        : shape == Scene.SHAPE_DISC ? disc : cube;
+                drawMesh(mesh, sceneBuf[o], sceneBuf[o + 1], sceneBuf[o + 2], IDENT3,
+                        sceneBuf[o + 4], sceneBuf[o + 5], sceneBuf[o + 6],
+                        sceneBuf[o + 7], sceneBuf[o + 8], sceneBuf[o + 9],
+                        sceneBuf[o + 10] * Math.max(sceneGlow, 0.15f),
+                        sceneBuf[o + 11], sceneBuf[o + 12], alpha, sceneBuf[o + 14]);
+            }
+        }
+        GLES20.glDisable(GLES20.GL_BLEND);
+    }
+
+    private void drawFallback() {
+        if (!instReady) {
+            for (int i = 2; i <= 5; i++) {
+                GLES30.glVertexAttribDivisor(i, 0);
+                GLES20.glDisableVertexAttribArray(i);
+            }
+        }
         GameCore core = session.core;
         updateLights(core);
         session.packScene(sceneBuf);

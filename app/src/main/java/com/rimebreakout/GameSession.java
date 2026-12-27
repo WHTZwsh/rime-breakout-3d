@@ -55,7 +55,13 @@ public final class GameSession {
     public final List<Particle> particles = new ArrayList<>();
     private final HudSink sink;
     private final Random rng = new Random(1337L);
-    private final Map<Integer, float[]> prevBricks = new HashMap<>();
+    private Map<Integer, float[]> prevBricks = new HashMap<>();
+    private Map<Integer, float[]> curBricks = new HashMap<>();
+    private final float[][][] brickStates = {new float[MAX_BRICKS][7], new float[MAX_BRICKS][7]};
+    private int stateSlot = 0;
+    private int brickStateUsed = 0;
+    private final List<Particle> particlePool = new ArrayList<>(MAX_PARTICLES);
+    private final List<PopupView> popupPool = new ArrayList<>();
     private volatile float touchTarget = 0f;
     private volatile boolean launchQueued = false;
     private volatile boolean paused = false;
@@ -133,7 +139,7 @@ public final class GameSession {
 
     private void spawnBurst(float x, float y, float z, float r, float g, float b, int count) {
         for (int i = 0; i < count; i++) {
-            Particle p = new Particle();
+            Particle p = particlePool.isEmpty() ? new Particle() : particlePool.remove(particlePool.size() - 1);
             p.x = x + (rng.nextFloat() - 0.5f) * 0.5f;
             p.y = y + (rng.nextFloat() - 0.5f) * 0.6f;
             p.z = z + (rng.nextFloat() - 0.5f) * 0.4f;
@@ -152,42 +158,51 @@ public final class GameSession {
             if (particles.size() < MAX_PARTICLES) {
                 particles.add(p);
             } else {
-                particles.remove(0);
+                particlePool.add(particles.remove(0));
                 particles.add(p);
             }
         }
     }
 
     private void updateEffects(float dt) {
+        curBricks.clear();
+        brickStateUsed = 0;
         if (core.state == GameCore.STATE_GAME_OVER) {
             prevBricks.clear();
         } else {
-            Map<Integer, GameCore.Brick> cur = new HashMap<>();
-            for (GameCore.Brick b : core.bricks) {
-                cur.put(b.bodyId, b);
+            for (int i = 0; i < core.bricks.size() && brickStateUsed < MAX_BRICKS; i++) {
+                GameCore.Brick b = core.bricks.get(i);
+                float[] st = brickStates[stateSlot][brickStateUsed++];
+                st[0] = b.x;
+                st[1] = b.y;
+                st[2] = b.z;
+                st[3] = b.hp;
+                st[4] = b.r;
+                st[5] = b.g;
+                st[6] = b.b;
+                curBricks.put(b.bodyId, st);
             }
             for (Map.Entry<Integer, float[]> e : prevBricks.entrySet()) {
                 float[] prev = e.getValue();
-                GameCore.Brick b = cur.get(e.getKey());
-                if (b == null) {
+                float[] now = curBricks.get(e.getKey());
+                if (now == null) {
                     spawnBurst(prev[0], prev[1], prev[2], prev[4], prev[5], prev[6], 18);
-                } else if (b.hp < (int) prev[3]) {
-                    spawnBurst(b.x, b.y, b.z, b.r, b.g, b.b, 5);
+                } else if ((int) now[3] < (int) prev[3]) {
+                    spawnBurst(now[0], now[1], now[2], now[4], now[5], now[6], 5);
                 }
             }
-            Map<Integer, float[]> next = new HashMap<>();
-            for (GameCore.Brick b : cur.values()) {
-                next.put(b.bodyId, new float[]{b.x, b.y, b.z, b.hp, b.r, b.g, b.b});
-            }
-            prevBricks.clear();
-            prevBricks.putAll(next);
+            Map<Integer, float[]> swap = prevBricks;
+            prevBricks = curBricks;
+            curBricks = swap;
         }
+        stateSlot = 1 - stateSlot;
         Iterator<Particle> it = particles.iterator();
         while (it.hasNext()) {
             Particle p = it.next();
             p.life -= dt;
             if (p.life <= 0f) {
                 it.remove();
+                particlePool.add(p);
                 continue;
             }
             p.vy -= 13f * dt;
@@ -211,12 +226,15 @@ public final class GameSession {
         }
     }
 
-    /** 复制当前积分跳字列表，供 UI 线程每帧读取。 */
+    /** 复制当前积分跳字列表，供 UI 线程每帧读取；复用快照对象避免每帧分配。 */
     public void snapshotPopups(List<PopupView> out) {
         out.clear();
         synchronized (core.scorePopups) {
+            int n = core.scorePopups.size();
+            while (popupPool.size() < n) popupPool.add(new PopupView());
+            int k = 0;
             for (GameCore.ScorePopup sp : core.scorePopups) {
-                PopupView v = new PopupView();
+                PopupView v = popupPool.get(k++);
                 v.id = sp.id;
                 v.x = sp.x;
                 v.y = sp.y;

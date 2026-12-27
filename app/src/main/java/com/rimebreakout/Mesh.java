@@ -1,6 +1,7 @@
 package com.rimebreakout;
 
 import android.opengl.GLES20;
+import android.opengl.GLES30;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -46,6 +47,23 @@ final class Mesh {
         GLES20.glVertexAttribPointer(ATTR_POS, 3, GLES20.GL_FLOAT, false, 0, pos);
         GLES20.glVertexAttribPointer(ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, 0, normal);
         GLES20.glDrawElements(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, idx);
+    }
+
+    /** 使用当前绑定的实例 VBO 与字节偏移进行一次实例化绘制。 */
+    void drawInstanced(int primcount, int instByteOffset) {
+        pos.position(0);
+        normal.position(0);
+        idx.position(0);
+        GLES20.glEnableVertexAttribArray(ATTR_POS);
+        GLES20.glEnableVertexAttribArray(ATTR_NORMAL);
+        GLES20.glVertexAttribPointer(ATTR_POS, 3, GLES20.GL_FLOAT, false, 0, pos);
+        GLES20.glVertexAttribPointer(ATTR_NORMAL, 3, GLES20.GL_FLOAT, false, 0, normal);
+        int stride = 16 * 4;
+        GLES20.glVertexAttribPointer(2, 4, GLES20.GL_FLOAT, false, stride, instByteOffset);
+        GLES20.glVertexAttribPointer(3, 4, GLES20.GL_FLOAT, false, stride, instByteOffset + 16);
+        GLES20.glVertexAttribPointer(4, 4, GLES20.GL_FLOAT, false, stride, instByteOffset + 32);
+        GLES20.glVertexAttribPointer(5, 4, GLES20.GL_FLOAT, false, stride, instByteOffset + 48);
+        GLES30.glDrawElementsInstanced(GLES20.GL_TRIANGLES, indexCount, GLES20.GL_UNSIGNED_SHORT, idx, primcount);
     }
 
     static Mesh cube() {
