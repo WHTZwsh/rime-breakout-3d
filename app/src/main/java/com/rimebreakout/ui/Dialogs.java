@@ -25,10 +25,12 @@ public final class Dialogs {
         void checkForUpdates(boolean manual);
         void openUrl(String url);
         void onDialogOpened(Dialog dialog);
+        default String updateStatusText() { return ""; }
     }
 
     private final Context ctx;
     private final Host host;
+    private TextView aboutStatusView;
 
     public Dialogs(Context ctx, Host host) {
         this.ctx = ctx;
@@ -62,49 +64,71 @@ public final class Dialogs {
         return scroll;
     }
 
+    public void refreshAboutStatus() {
+        if (aboutStatusView != null) aboutStatusView.setText(host.updateStatusText());
+    }
+
     public Dialog showAbout() {
         final Dialog dialog = new Dialog(ctx, Md3.dialogTheme(ctx));
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = shell();
 
-        LinearLayout content = new LinearLayout(ctx);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(20), dp(24), dp(4));
-
-        content.addView(Md3.label(ctx, t("关于", "About"), 20f, Md3.ON_SURFACE, true));
-        TextView msg = Md3.label(ctx, host.aboutText(), 14.5f, Md3.ON_SURFACE_VARIANT, false);
-        msg.setLineSpacing(dp(5), 1.0f);
-        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        mlp.topMargin = dp(14);
-        content.addView(msg, mlp);
-
-        TextView verView = Md3.label(ctx, t("当前版本：v", "Current version: v") + host.currentVersion(), 13.5f, Md3.PRIMARY, true);
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        vlp.topMargin = dp(12);
-        content.addView(verView, vlp);
-
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        Md3.MaxHeightScrollView scroll = boundedScroll(content);
-        box.addView(scroll, scrollLp);
-
-        // 「检测新版本」固定在滚动区下方，任何分辨率 / 字体大小下均完整可见、无需滚动
-        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_TONAL, 14.5f);
+        // 顶部固定行：「关于」标题在左，实心主色「检测新版本」按钮在右，一打开就能直接看到
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(24), dp(20), dp(24), dp(6));
+        TextView title = Md3.label(ctx, t("关于", "About"), 20f, Md3.ON_SURFACE, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        header.addView(title, tlp);
+        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_FILLED, 15f);
+        checkBtn.setMinHeight(dp(46));
+        checkBtn.setPadding(dp(20), dp(11), dp(20), dp(11));
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ulp.leftMargin = dp(24);
-        ulp.rightMargin = dp(24);
-        ulp.topMargin = dp(6);
-        ulp.bottomMargin = dp(4);
-        box.addView(checkBtn, ulp);
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ulp.leftMargin = dp(12);
+        header.addView(checkBtn, ulp);
+        box.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.checkForUpdates(true);
             }
         });
+
+        aboutStatusView = Md3.label(ctx, host.updateStatusText(), 12.5f, Md3.PRIMARY, false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.leftMargin = dp(24);
+        slp.rightMargin = dp(24);
+        slp.bottomMargin = dp(6);
+        box.addView(aboutStatusView, slp);
+        dialog.setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(android.content.DialogInterface d) {
+                aboutStatusView = null;
+            }
+        });
+
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(8), dp(24), dp(4));
+
+        TextView verView = Md3.label(ctx, t("当前版本：v", "Current version: v") + host.currentVersion(), 13.5f, Md3.PRIMARY, true);
+        content.addView(verView);
+        TextView msg = Md3.label(ctx, host.aboutText(), 14.5f, Md3.ON_SURFACE_VARIANT, false);
+        msg.setLineSpacing(dp(5), 1.0f);
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.topMargin = dp(12);
+        content.addView(msg, mlp);
+
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        Md3.MaxHeightScrollView scroll = boundedScroll(content);
+        box.addView(scroll, scrollLp);
 
         LinearLayout bottom = new LinearLayout(ctx);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
@@ -156,7 +180,7 @@ public final class Dialogs {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         host.onDialogOpened(dialog);
-        Md3.finishDialog(ctx, dialog, box, 500, 0.86f);
+        Md3.finishDialog(ctx, dialog, box, 520, 0.86f);
         return dialog;
     }
 

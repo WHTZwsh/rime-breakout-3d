@@ -160,10 +160,19 @@ public final class MainActivity extends Activity
     @Override
     public String currentVersion() {
         try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return (v == null || v.isEmpty()) ? "3.5" : v;
         } catch (Exception e) {
-            return "0";
+            return "3.5";
         }
+    }
+
+    private String updateStatus = "";
+
+    @Override
+    public String updateStatusText() {
+        if (!updateStatus.isEmpty()) return updateStatus;
+        return t("点右上角按钮手动检查，进游戏也会自动检测", "Use Check for updates; also checks on launch");
     }
 
     @Override
@@ -447,21 +456,28 @@ public final class MainActivity extends Activity
         startUpdateCheck(false, initial);
     }
 
+    private void setUpdateStatus(String s) {
+        updateStatus = s;
+        if (dialogs != null) dialogs.refreshAboutStatus();
+    }
+
     private void startUpdateCheck(final boolean manual, final boolean autoInitial) {
         if (manual) pendingAutoUpdate = null;
         if (updateChecking) {
             if (manual) {
                 updateManual = true;
-                Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+                setUpdateStatus(t("正在检测新版本…", "Checking for updates…"));
+                Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_LONG).show();
             }
             return;
         }
         updateChecking = true;
         updateManual = manual;
+        setUpdateStatus(t("正在检测新版本…", "Checking for updates…"));
         final int seq = ++updateSeq;
         final String current = currentVersion();
         if (manual || autoInitial) {
-            Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_LONG).show();
         }
         UpdateChecker.checkAsync(UPDATE_API, current, new UpdateChecker.Callback() {
             @Override
@@ -484,19 +500,26 @@ public final class MainActivity extends Activity
 
     private void handleUpdateResult(UpdateChecker.Result result, boolean manual, boolean autoInitial) {
         if (result.ok && result.hasUpdate) {
+            setUpdateStatus(t("发现新版本 v", "New version found: v") + result.latestVersion);
             if (manual || !anyDialogShowing()) {
                 showUpdateDialog(result);
             } else {
                 // 有其它弹窗时不丢弃新版本结果，待弹窗关闭后自动补弹
                 pendingAutoUpdate = result;
             }
-        } else if (manual) {
-            showUpdateDialog(result);
-        } else if (autoInitial) {
-            if (result.ok) {
-                Toast.makeText(this, t("已是最新版本 v", "Up to date, v") + currentVersion(), Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, t("自动检测更新未成功，可在 设置 → 关于 中重试", "Auto update check failed. Retry in Settings → About"), Toast.LENGTH_SHORT).show();
+        } else if (result.ok) {
+            setUpdateStatus(t("已是最新版本 v", "Up to date: v") + currentVersion());
+            if (manual) {
+                showUpdateDialog(result);
+            } else if (autoInitial) {
+                Toast.makeText(this, t("自动检测完成：已是最新版本 v", "Auto check: up to date, v") + currentVersion(), Toast.LENGTH_LONG).show();
+            }
+        } else {
+            setUpdateStatus(t("检测失败，点「检测新版本」重试", "Check failed, tap Check for updates to retry"));
+            if (manual) {
+                showUpdateDialog(result);
+            } else if (autoInitial) {
+                Toast.makeText(this, t("自动检测更新未成功，可在 设置 → 关于 中重试", "Auto update check failed. Retry in Settings → About"), Toast.LENGTH_LONG).show();
             }
         }
     }
