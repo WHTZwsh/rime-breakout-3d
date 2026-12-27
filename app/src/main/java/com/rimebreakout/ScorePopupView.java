@@ -24,8 +24,10 @@ public final class ScorePopupView extends View {
         setFocusable(false);
         fill.setStyle(Paint.Style.FILL);
         fill.setAntiAlias(true);
+        fill.setTextAlign(Paint.Align.CENTER);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setAntiAlias(true);
+        stroke.setTextAlign(Paint.Align.CENTER);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         stroke.setStrokeCap(Paint.Cap.ROUND);
     }
@@ -50,6 +52,8 @@ public final class ScorePopupView extends View {
         fill.setColor(isCrit ? 0xFFFFD166 : 0xFFFFF6D6);
         stroke.setColor(strokeColor);
         if (sizeChanged) {
+            // 同步测量，避免调用方同帧读到旧尺寸导致定位偏移
+            measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
             requestLayout();
             invalidate();
         }
@@ -69,7 +73,7 @@ public final class ScorePopupView extends View {
     }
 
     public float textHalfWidth() {
-        float w = fill.measureText(label) + strokePx * 2f;
+        float w = fill.measureText(label) + strokePx;
         return w * 0.5f;
     }
 

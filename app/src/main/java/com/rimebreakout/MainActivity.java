@@ -345,7 +345,6 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                 tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
                 tw = tv.getMeasuredWidth();
                 th = tv.getMeasuredHeight();
-                tv.layout(Math.round(sx - tw * 0.5f), Math.round(sy - th * 0.5f), Math.round(sx + tw * 0.5f), Math.round(sy + th * 0.5f));
             }
             tv.setVisibility(View.VISIBLE);
             tv.setX(sx - tw * 0.5f);
