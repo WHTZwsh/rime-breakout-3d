@@ -313,7 +313,7 @@ VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./build/vk_offscreen out.p
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
 | 文件大小 | 1,381,185 字节（约 1.32 MB） |
-| APK SHA-256 | `9c9f2e1d64412ca0de96ca3b67701ac58c050e6a80f59c85a26a93ec86430900` |
+| APK SHA-256 | `9a6d0646dad9c45a5f1dc548a091c538d0185742be1f178c8d82d628434688f6` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
 | 原生库 | `librime_jni.so` 1,147,944 / 1,184,544 字节；`libgame_vk.so` 341,688 / 332,944 字节（arm64 / x86_64） |
 | 原生库依赖 | `libc.so`、`libm.so`、`libdl.so`、`liblog.so`；Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |

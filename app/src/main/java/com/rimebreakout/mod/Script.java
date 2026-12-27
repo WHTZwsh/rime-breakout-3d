@@ -965,7 +965,6 @@ public final class Script {
             case "if": {
                 Object cv = eval((Ex) op[1]);
                 boolean tv = truthy(cv);
-                if (Boolean.getBoolean("rime.trace")) System.err.println("[TRACE] hook=" + curHook + " op[1].k=" + op[1].getClass().getSimpleName() + " cv=" + cv + " (" + (cv == null ? "null" : cv.getClass().getSimpleName()) + ") tv=" + tv + " op2class=" + op[2].getClass().getSimpleName());
                 if (tv) runOps((List<Object[]>) op[2]);
                 else if (op[3] != null) runOps((List<Object[]>) op[3]);
                 break;
@@ -1071,12 +1070,8 @@ public final class Script {
             }
             case "neg":
                 return -asNum(eval(e.a));
-            case "not": {
-                Object nv = eval(e.a);
-                Object r = not(nv);
-                if (Boolean.getBoolean("rime.trace")) System.err.println("[TRACE-NOT] nv=" + nv + " r=" + r);
-                return r;
-            }
+            case "not":
+                return not(eval(e.a));
             case "and":
                 return truthy(eval(e.a)) && truthy(eval((Ex) e.v)) ? 1.0 : 0.0;
             case "or":
