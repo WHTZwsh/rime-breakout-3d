@@ -1,5 +1,6 @@
 import com.rimebreakout.GameCore;
 import com.rimebreakout.GameSession;
+import com.rimebreakout.LevelGenerator;
 import com.rimebreakout.UpdateChecker;
 import com.rimebreakout.mod.ModManifest;
 import com.rimebreakout.mod.ModRuntime;
@@ -134,7 +135,8 @@ public final class RimeGameTest {
         if (last[0] == null || !last[0].startsWith("SCORE") || !last[1].contains("TAP TO LAUNCH")) {
             throw new AssertionError("hud/status not pushed: " + last[0] + " | " + last[1]);
         }
-        if (s.core.state != GameCore.STATE_READY || s.core.bricks.size() != 22) throw new AssertionError("initial state");
+        if (s.core.state != GameCore.STATE_READY || s.core.bricks.size() < LevelGenerator.MIN_BRICKS
+                || s.core.bricks.size() > LevelGenerator.MAX_ROWS * LevelGenerator.COLS) throw new AssertionError("initial state");
         s.onTouch(750f, 1000, true);
         for (int i = 0; i < 6 && s.core.state == GameCore.STATE_READY; i++) {
             s.tick(1f / 60f);
@@ -168,46 +170,169 @@ public final class RimeGameTest {
         System.out.printf("session OK: state=%d bricks=%d particles=%d paddle=%.3f sceneFloats=%d%n", s.core.state, nb, np, scene[7], GameSession.SCENE_FLOATS);
     }
 
+    private static long layoutSignature(GameCore g) {
+        long sig = 0x9E3779B97F4A7C15L;
+        for (GameCore.Brick b : g.bricks) {
+            long cell = 1L << (b.row * LevelGenerator.COLS + b.col);
+            sig ^= cell * (0x9E3779B1L + b.hp * 131L);
+        }
+        return sig;
+    }
+
     private static void testBrickLayout() {
         GameCore g = new GameCore();
-        if (g.remaining != 22 || g.bricks.size() != 22) throw new AssertionError("level 1 bricks " + g.remaining);
-        boolean[][] present = new boolean[3][9];
+        Set<Long> signatures = new HashSet<>();
+        Set<Integer> archetypes = new HashSet<>();
         Set<Integer> colors = new HashSet<>();
-        for (GameCore.Brick b : g.bricks) {
-            if (present[b.row][b.col]) throw new AssertionError("duplicate brick " + b.row + "," + b.col);
-            present[b.row][b.col] = true;
-            if (!finite(b.r) || !finite(b.g) || !finite(b.b)) throw new AssertionError("bad brick color");
-            if (b.r < 0f || b.r > 1f || b.g < 0f || b.g > 1f || b.b < 0f || b.b > 1f) throw new AssertionError("color range");
-            int key = ((int) (b.r * 255f) << 16) | ((int) (b.g * 255f) << 8) | (int) (b.b * 255f);
-            colors.add(key);
+        GameCore again = new GameCore();
+        int[] deepLevels = {1, 2, 3, 4, 5, 6, 7, 8, 16, 33, 50, 100, 500, 1000};
+        for (int lv = 1; lv <= 32; lv++) {
+            g.loadLevel(lv);
+            if (g.remaining < LevelGenerator.MIN_BRICKS || g.remaining > LevelGenerator.MAX_ROWS * LevelGenerator.COLS
+                    || g.remaining > GameSession.MAX_BRICKS || g.bricks.size() != g.remaining || g.totalBricks != g.remaining) {
+                throw new AssertionError("level " + lv + " brick count " + g.remaining);
+            }
+            boolean[][] present = new boolean[LevelGenerator.MAX_ROWS][LevelGenerator.COLS];
+            for (GameCore.Brick b : g.bricks) {
+                if (b.row < 0 || b.row >= LevelGenerator.MAX_ROWS || b.col < 0 || b.col >= LevelGenerator.COLS) {
+                    throw new AssertionError("grid index out of range " + b.row + "," + b.col);
+                }
+                if (present[b.row][b.col]) throw new AssertionError("duplicate brick " + b.row + "," + b.col);
+                present[b.row][b.col] = true;
+                float ex = LevelGenerator.START_X + b.col * LevelGenerator.STEP_X;
+                float ez = LevelGenerator.START_Z - b.row * LevelGenerator.STEP_Z;
+                if (Math.abs(b.x - ex) > 1e-4f || Math.abs(b.z - ez) > 1e-4f || b.z < -9.5f || b.z > -5.0f) {
+                    throw new AssertionError("brick pos off grid: " + b.x + "," + b.z);
+                }
+                if (!finite(b.r) || !finite(b.g) || !finite(b.b)) throw new AssertionError("bad brick color");
+                if (b.r < 0f || b.r > 1f || b.g < 0f || b.g > 1f || b.b < 0f || b.b > 1f) throw new AssertionError("color range");
+                if (b.hp < 1 || b.hp > LevelGenerator.MAX_HP || b.maxHp != b.hp) throw new AssertionError("bad hp " + b.hp);
+                int key = ((int) (b.r * 255f) << 16) | ((int) (b.g * 255f) << 8) | (int) (b.b * 255f);
+                colors.add(key);
+            }
+            if (lv <= 8) archetypes.add(g.patternId);
+            if (lv <= 32) signatures.add(layoutSignature(g));
+            // 同一关卡号在不同实例中必须完全一致（确定性生成）
+            again.loadLevel(lv);
+            if (layoutSignature(again) != layoutSignature(g) || again.patternId != g.patternId) {
+                throw new AssertionError("procedural layout not deterministic at lv=" + lv);
+            }
         }
-        if (colors.size() < 6) throw new AssertionError("random colors too uniform: " + colors.size());
-        int holes = 0;
-        for (int r = 0; r < 3; r++) {
-            int rowHoles = 0;
-            for (int c = 0; c < 9; c++) {
-                boolean original = !(r == 2 && (c == 0 || c == 8));
-                if (original && !present[r][c]) {
-                    holes++;
-                    rowHoles++;
+        for (int lv : deepLevels) {
+            g.loadLevel(lv);
+            if (g.remaining < LevelGenerator.MIN_BRICKS || g.patternId < 0 || g.patternId >= LevelGenerator.PATTERN_COUNT) {
+                throw new AssertionError("deep endless level failed lv=" + lv + " bricks=" + g.remaining);
+            }
+        }
+        if (archetypes.size() != LevelGenerator.PATTERN_COUNT) {
+            throw new AssertionError("expected all 8 archetypes in first 8 levels, got " + archetypes.size());
+        }
+        if (signatures.size() < 26) throw new AssertionError("procedural layouts too repetitive: " + signatures.size() + "/32");
+        if (colors.size() < 30) throw new AssertionError("procedural colors too uniform: " + colors.size());
+        g.loadLevel(1);
+        g.language = 1;
+        if (!g.hudText().contains("∞")) throw new AssertionError("endless HUD marker missing: " + g.hudText());
+        g.language = 0;
+        if (!g.hudText().contains("∞")) throw new AssertionError("endless ZH HUD marker missing: " + g.hudText());
+        g.state = GameCore.STATE_LEVEL_CLEAR;
+        g.level = 3;
+        String st = g.statusText();
+        if (!st.contains("下一关")) throw new AssertionError("next pattern preview missing: " + st);
+        System.out.printf("brick layout OK: procedural 8 archetypes, 32-level distinct=%d/32, colors=%d, endless levels 100/500/1000 OK%n",
+                signatures.size(), colors.size());
+    }
+
+    private static int countTrailSurfaces(float[] scene) {
+        int n = (int) scene[com.rimebreakout.mod.Scene.SURFACES_COUNT];
+        int cnt = 0;
+        for (int i = 0; i < n; i++) {
+            int o = com.rimebreakout.mod.Scene.SURFACES_OFF + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
+            float alpha = scene[o + 13];
+            if (alpha > 0f && alpha < 0.999f) {
+                if ((int) scene[o + 3] != com.rimebreakout.mod.Scene.SHAPE_BOX) throw new AssertionError("trail shape not box");
+                cnt++;
+            }
+        }
+        return cnt;
+    }
+
+    private static void testPaddleTrail() {
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        // 静止时：不产生残影
+        for (int i = 0; i < 30; i++) {
+            s.tick(1f / 60f);
+            s.packScene(scene);
+        }
+        if (countTrailSurfaces(scene) != 0) throw new AssertionError("trail should be empty when paddle stationary");
+
+        // 预置挡板到左侧 -2.8 并停稳清空历史，再单向加速滑向 +2.8
+        for (int i = 0; i < 30; i++) {
+            float f = (-2.8f / GameCore.TOUCH_WORLD_HALF + 1f) * 0.5f;
+            s.onTouch(f * 1000f, 1000, false);
+            s.tick(1f / 60f);
+        }
+        // 先让挡板从 -2.8 单向加速滑向 +2.8：所有残影必须严格落在本体左侧（运动后方）
+        int maxSeen = 0;
+        float minAlpha = 1f, maxAlpha = 0f;
+        for (int i = 0; i < 22; i++) {
+            float target = -2.8f + i * 0.3f;
+            float f = (target / GameCore.TOUCH_WORLD_HALF + 1f) * 0.5f;
+            s.onTouch(f * 1000f, 1000, false);
+            s.tick(1f / 60f);
+            s.packScene(scene);
+            int cnt = countTrailSurfaces(scene);
+            maxSeen = Math.max(maxSeen, cnt);
+            int sc = (int) scene[com.rimebreakout.mod.Scene.SURFACES_COUNT];
+            for (int k = 0; k < sc; k++) {
+                int o = com.rimebreakout.mod.Scene.SURFACES_OFF + k * com.rimebreakout.mod.Scene.SURF_STRIDE;
+                float gx = scene[o];
+                float alpha = scene[o + 13];
+                if (!finite(gx) || Math.abs(gx) > GameCore.PADDLE_LIMIT + 0.01f) {
+                    throw new AssertionError("trail x invalid: " + gx);
+                }
+                if (gx > s.core.paddleX + 1e-3f) {
+                    throw new AssertionError("trail should lag behind rightward motion: ghost=" + gx + " paddle=" + s.core.paddleX);
+                }
+                minAlpha = Math.min(minAlpha, alpha);
+                maxAlpha = Math.max(maxAlpha, alpha);
+            }
+        }
+        if (maxSeen < 3) throw new AssertionError("expected paddle trail ghosts during fast slide, max=" + maxSeen);
+
+        // 高速往复滑动压力测试：残影数量与坐标始终有界合法
+        for (int i = 0; i < 120; i++) {
+            float target = ((i / 9) % 2 == 0) ? 2.85f : -2.85f;
+            float f = (target / GameCore.TOUCH_WORLD_HALF + 1f) * 0.5f;
+            s.onTouch(f * 1000f, 1000, false);
+            s.tick(1f / 60f);
+            s.packScene(scene);
+            int sc = (int) scene[com.rimebreakout.mod.Scene.SURFACES_COUNT];
+            if (sc > com.rimebreakout.mod.Scene.MAX_SURFACES) throw new AssertionError("surface overflow");
+            for (int k = 0; k < sc; k++) {
+                int o = com.rimebreakout.mod.Scene.SURFACES_OFF + k * com.rimebreakout.mod.Scene.SURF_STRIDE;
+                if (!finite(scene[o]) || Math.abs(scene[o]) > GameCore.PADDLE_LIMIT + 0.01f) {
+                    throw new AssertionError("trail x off board during oscillation: " + scene[o]);
                 }
             }
-            if (rowHoles != 1) throw new AssertionError("row " + r + " holes " + rowHoles);
         }
-        if (holes != 3) throw new AssertionError("level 1 holes " + holes);
-        GameCore again = new GameCore();
-        for (int i = 0; i < g.bricks.size(); i++) {
-            GameCore.Brick a = g.bricks.get(i);
-            GameCore.Brick b = again.bricks.get(i);
-            if (a.row != b.row || a.col != b.col || a.x != b.x || a.z != b.z || a.hp != b.hp || a.r != b.r || a.g != b.g || a.b != b.b) {
-                throw new AssertionError("layout not deterministic at " + i);
-            }
+
+        // 关闭开关后：滑动也不产生残影
+        s.setPaddleTrail(false);
+        for (int i = 0; i < 30; i++) {
+            float target = (i % 2 == 0) ? -2.8f : 2.8f;
+            float f = (target / GameCore.TOUCH_WORLD_HALF + 1f) * 0.5f;
+            s.onTouch(f * 1000f, 1000, false);
+            s.tick(1f / 60f);
+            s.packScene(scene);
+            if (countTrailSurfaces(scene) != 0) throw new AssertionError("trail still present after disabling");
         }
-        again.loadLevel(2);
-        if (again.remaining != 30) throw new AssertionError("level 2 bricks " + again.remaining);
-        again.loadLevel(3);
-        if (again.remaining != 36) throw new AssertionError("level 3 bricks " + again.remaining);
-        System.out.printf("brick layout OK: level1=%d (holes=3, colors=%d), level2=%d, level3=%d%n", g.remaining, colors.size(), 30, 36);
+        s.setPaddleTrail(true);
+        System.out.printf("paddle trail OK: maxGhosts=%d alpha=[%.3f, %.3f], toggle off/on OK%n", maxSeen, minAlpha, maxAlpha);
     }
 
     private static void testUpdateChecker() {
@@ -651,18 +776,20 @@ public final class RimeGameTest {
         testScorePopups();
         testImportZip();
         testBrickLayout();
+        testPaddleTrail();
         testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());
         GameCore game = new GameCore();
-        System.out.printf("level 1: bricks=%d%n", game.remaining);
-        if (game.remaining != 22) throw new AssertionError("level 1 brick count " + game.remaining);
+        int initialBricks = game.remaining;
+        System.out.printf("level 1: bricks=%d pattern=%s%n", game.remaining, LevelGenerator.patternName(game.patternId, false));
+        if (initialBricks < LevelGenerator.MIN_BRICKS) throw new AssertionError("level 1 brick count " + initialBricks);
         play(game, 1, 60 * 600, true, 3, false);
 
         GameCore loose = new GameCore();
         play(loose, 2, 60 * 300, false, 99, true);
         if (loose.lives != 0) throw new AssertionError("lives should be 0");
         loose.update(1f / 60f, 0f, true);
-        if (loose.state != GameCore.STATE_READY || loose.lives != 3 || loose.level != 1 || loose.score != 0 || loose.remaining != 22) {
+        if (loose.state != GameCore.STATE_READY || loose.lives != 3 || loose.level != 1 || loose.score != 0 || loose.remaining != initialBricks) {
             throw new AssertionError("restart failed state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " score=" + loose.score + " remaining=" + loose.remaining);
         }
         System.out.println("restart OK: state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " bricks=" + loose.remaining);

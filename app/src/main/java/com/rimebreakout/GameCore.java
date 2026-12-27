@@ -76,6 +76,8 @@ public final class GameCore {
     public int score = 0;
     public int lives = 3;
     public int level = 1;
+    /** 当前关卡程序化结构图案 id（见 LevelGenerator.PATTERN_*），无尽模式无限递增。 */
+    public int patternId = 0;
     public float paddleX = 0f;
     public final float[] ballPos = new float[3];
     public final float[] ballRot = new float[4];
@@ -162,113 +164,12 @@ public final class GameCore {
         world.setLinearDamping(ballId, 0.0f);
         world.setAngularDamping(ballId, 0.005f);
 
-        buildBricks(lv);
+        patternId = LevelGenerator.archetypeForLevel(lv);
+        int n = LevelGenerator.build(world, lv, bricks, brickByBody);
+        remaining = n;
+        totalBricks = n;
         h.dispatchVoid("level_ready", lv, 0, 0);
         syncBall();
-    }
-
-    private boolean isSkipped(int lv, int rows, int r, int c, int cols) {
-        if (r == rows - 1 && (c == 0 || c == cols - 1)) return true;
-        if (lv >= 3 && r == rows - 2 && (c == 0 || c == cols - 1)) return true;
-        return false;
-    }
-
-    private static void hsvToRgb(float h, float s, float v, float[] out) {
-        float hh = (h - (float) Math.floor(h)) * 6f;
-        int i = (int) hh;
-        float f = hh - i;
-        float p = v * (1f - s);
-        float q = v * (1f - s * f);
-        float t = v * (1f - s * (1f - f));
-        switch (i % 6) {
-            case 0:
-                out[0] = v;
-                out[1] = t;
-                out[2] = p;
-                break;
-            case 1:
-                out[0] = q;
-                out[1] = v;
-                out[2] = p;
-                break;
-            case 2:
-                out[0] = p;
-                out[1] = v;
-                out[2] = t;
-                break;
-            case 3:
-                out[0] = p;
-                out[1] = q;
-                out[2] = v;
-                break;
-            case 4:
-                out[0] = t;
-                out[1] = p;
-                out[2] = v;
-                break;
-            default:
-                out[0] = v;
-                out[1] = p;
-                out[2] = q;
-                break;
-        }
-    }
-
-    private void buildBricks(int lv) {
-        int rows = Math.min(3 + (lv - 1), 5);
-        int cols = 9;
-        float startX = -3.6f;
-        float stepX = 0.9f;
-        float startZ = -5.6f;
-        float stepZ = 0.76f;
-        int[] hpByRow = new int[]{1, 2, 1, 2, 3};
-        Random levelRng = new Random(0x5EEDL ^ (lv * 0x9E3779B97F4A7C15L));
-        int holes = 3 + ((lv - 1) % 3);
-        if (holes > rows) holes = rows;
-        int[] rowOrder = new int[rows];
-        for (int i = 0; i < rows; i++) rowOrder[i] = i;
-        for (int i = rows - 1; i > 0; i--) {
-            int j = levelRng.nextInt(i + 1);
-            int t = rowOrder[i];
-            rowOrder[i] = rowOrder[j];
-            rowOrder[j] = t;
-        }
-        boolean[][] hole = new boolean[rows][cols];
-        for (int h = 0; h < holes; h++) {
-            int r = rowOrder[h];
-            int valid = 0;
-            for (int c = 0; c < cols; c++) {
-                if (!isSkipped(lv, rows, r, c, cols)) valid++;
-            }
-            if (valid == 0) continue;
-            int pick = levelRng.nextInt(valid);
-            for (int c = 0; c < cols; c++) {
-                if (isSkipped(lv, rows, r, c, cols)) continue;
-                if (pick == 0) {
-                    hole[r][c] = true;
-                    break;
-                }
-                pick--;
-            }
-        }
-        float[] rgb = new float[3];
-        for (int r = 0; r < rows; r++) {
-            int hp = hpByRow[Math.min(r, 4)];
-            for (int c = 0; c < cols; c++) {
-                if (isSkipped(lv, rows, r, c, cols) || hole[r][c]) continue;
-                float bx = startX + c * stepX;
-                float bz = startZ - r * stepZ;
-                hsvToRgb(levelRng.nextFloat(), 0.68f + levelRng.nextFloat() * 0.27f, 0.88f + levelRng.nextFloat() * 0.12f, rgb);
-                int id = world.addBox(BRICK_HALF_X, BRICK_HALF_Y, BRICK_HALF_Z, 400f, bx, BRICK_HALF_Y, bz, RimeWorld.STATIC);
-                world.setFriction(id, 0.15f);
-                world.setRestitution(id, 1.0f);
-                Brick b = new Brick(bx, BRICK_HALF_Y, bz, hp, hp, id, c, r, rgb[0], rgb[1], rgb[2]);
-                bricks.add(b);
-                brickByBody.put(id, b);
-            }
-        }
-        remaining = bricks.size();
-        totalBricks = bricks.size();
     }
 
     private static float clamp(float v, float lo, float hi) {
@@ -390,7 +291,7 @@ public final class GameCore {
     }
 
     private void launchBall() {
-        float speed = Math.min(8.0f + 0.7f * (level - 1), 12.0f);
+        float speed = Math.min(8.0f + 0.65f * (level - 1), 13.0f);
         targetSpeed = speed;
         paddleSign = -paddleSign;
         float vx = paddleSign * (1.0f + rng.nextFloat() * 1.6f);
@@ -555,9 +456,9 @@ public final class GameCore {
             if (s != null) return s;
         }
         if (language == 1) {
-            return String.format(Locale.US, "SCORE %05d     LEVEL %02d     LIVES %d", score, level, Math.max(lives, 0));
+            return String.format(Locale.US, "SCORE %05d     LEVEL %02d ∞     LIVES %d", score, level, Math.max(lives, 0));
         }
-        return String.format(Locale.US, "分数 %05d     关卡 %02d     生命 %d", score, level, Math.max(lives, 0));
+        return String.format(Locale.US, "分数 %05d     关卡 %02d ∞     生命 %d", score, level, Math.max(lives, 0));
     }
 
     public String statusText() {
@@ -567,7 +468,11 @@ public final class GameCore {
         }
         boolean en = language == 1;
         if (state == STATE_READY) return en ? "DRAG TO MOVE  ·  TAP TO LAUNCH" : "拖动移动挡板  ·  点击发球";
-        if (state == STATE_LEVEL_CLEAR) return en ? String.format(Locale.US, "LEVEL %d CLEARED", level) : String.format(Locale.US, "第 %d 关通过", level);
+        if (state == STATE_LEVEL_CLEAR) {
+            String nextName = LevelGenerator.patternName(LevelGenerator.archetypeForLevel(level + 1), en);
+            return en ? String.format(Locale.US, "LEVEL %d CLEARED  ·  NEXT: %s", level, nextName)
+                    : String.format(Locale.US, "第 %d 关通过  ·  下一关：%s", level, nextName);
+        }
         if (state == STATE_GAME_OVER) {
             if (en) return String.format(Locale.US, "GAME OVER  ·  SCORE %d\nTAP TO RESTART", score);
             return String.format(Locale.US, "游戏结束  ·  得分 %d\n点击重新开始", score);

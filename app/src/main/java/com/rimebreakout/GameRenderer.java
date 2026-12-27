@@ -652,7 +652,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             putInst(0, b.x, b.y, b.z, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f,
                     b.r * v, b.g * v, b.b * v, em, 0.38f, 0.55f, 1f, 0f);
         }
-        putInst(0, core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z,
+        putInst(0, sceneBuf[7], GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z,
                 GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f,
                 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f, 1f, 0f);
         List<GameSession.Particle> particles = session.particles;

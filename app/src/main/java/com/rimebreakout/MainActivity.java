@@ -54,6 +54,7 @@ public final class MainActivity extends Activity
     private Dialog updateDialog;
 
     private boolean lighting = true;
+    private boolean paddleTrail = true;
     private int lang = 1;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
@@ -63,6 +64,10 @@ public final class MainActivity extends Activity
     private int openDialogs = 0;
     private boolean updateChecking = false;
     private boolean updateManual = false;
+    private int updateSeq = 0;
+    private long lastAutoCheckMs = 0L;
+    private UpdateChecker.Result pendingAutoUpdate = null;
+    private static final long AUTO_CHECK_INTERVAL_MS = 3 * 60 * 1000L;
     private Typeface[] popupFonts;
 
     private final View.OnTouchListener touchListener = new View.OnTouchListener() {
@@ -191,6 +196,7 @@ public final class MainActivity extends Activity
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
+        paddleTrail = prefs.getBoolean("paddle_trail", true);
         popupFont = prefs.getInt("popup_font", 0);
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
@@ -203,6 +209,7 @@ public final class MainActivity extends Activity
         session.setLanguage(lang);
         session.setSensitivity(sens);
         session.setLighting(lighting);
+        session.setPaddleTrail(paddleTrail);
         mods = new ModRuntime(new File(getFilesDir(), "rime"));
         ModRuntime.setToastSink(new ModRuntime.ToastSink() {
             @Override
@@ -246,7 +253,7 @@ public final class MainActivity extends Activity
 
         setContentView(root);
         installGameView();
-        checkForUpdates(false);
+        startAutoUpdateCheck(true);
         hud.start();
     }
 
@@ -329,6 +336,19 @@ public final class MainActivity extends Activity
     }
 
     @Override
+    public boolean paddleTrail() {
+        return paddleTrail;
+    }
+
+    @Override
+    public void applyPaddleTrail(boolean value) {
+        paddleTrail = value;
+        prefs.edit().putBoolean("paddle_trail", paddleTrail).apply();
+        session.setPaddleTrail(paddleTrail);
+        refreshUi();
+    }
+
+    @Override
     public void applyLanguage(int value) {
         lang = value == 1 ? 1 : 0;
         prefs.edit().putInt("lang", lang).apply();
@@ -391,12 +411,15 @@ public final class MainActivity extends Activity
             @Override
             public void onDismiss(DialogInterface d) {
                 openDialogs = Math.max(0, openDialogs - 1);
-                if (openDialogs == 0) session.setPaused(false);
+                if (openDialogs == 0) {
+                    session.setPaused(false);
+                }
                 if (d == settingsUi.dialog()) {
                     settingsUi.closeDialogRefs();
                 }
                 if (d == aboutDialog) aboutDialog = null;
                 if (d == updateDialog) updateDialog = null;
+                if (openDialogs == 0) flushPendingAutoUpdate();
             }
         });
     }
@@ -415,37 +438,80 @@ public final class MainActivity extends Activity
 
     @Override
     public void checkForUpdates(final boolean manual) {
-        if (manual) updateManual = true;
+        startUpdateCheck(manual, false);
+    }
+
+    /** 启动时或回到前台超时后的自动检测：initial 为 true 时给出可见的检测与结果反馈。 */
+    private void startAutoUpdateCheck(boolean initial) {
+        lastAutoCheckMs = System.currentTimeMillis();
+        startUpdateCheck(false, initial);
+    }
+
+    private void startUpdateCheck(final boolean manual, final boolean autoInitial) {
+        if (manual) pendingAutoUpdate = null;
         if (updateChecking) {
-            if (manual) Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+            if (manual) {
+                updateManual = true;
+                Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+            }
             return;
         }
         updateChecking = true;
+        updateManual = manual;
+        final int seq = ++updateSeq;
         final String current = currentVersion();
-        if (manual) Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+        if (manual || autoInitial) {
+            Toast.makeText(this, t("正在检测新版本…", "Checking for updates…"), Toast.LENGTH_SHORT).show();
+        }
         UpdateChecker.checkAsync(UPDATE_API, current, new UpdateChecker.Callback() {
             @Override
             public void onResult(final UpdateChecker.Result result) {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
+                        if (seq != updateSeq) return;
                         updateChecking = false;
-                        boolean requested = updateManual || manual;
+                        boolean requested = manual || updateManual;
                         updateManual = false;
                         if (isFinishing()) return;
                         if (Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
-                        if (result.ok && result.hasUpdate) {
-                            if (requested || !anyDialogShowing()) showUpdateDialog(result);
-                        } else if (requested) {
-                            showUpdateDialog(result);
-                        }
+                        handleUpdateResult(result, requested, autoInitial);
                     }
                 });
             }
         });
     }
 
+    private void handleUpdateResult(UpdateChecker.Result result, boolean manual, boolean autoInitial) {
+        if (result.ok && result.hasUpdate) {
+            if (manual || !anyDialogShowing()) {
+                showUpdateDialog(result);
+            } else {
+                // 有其它弹窗时不丢弃新版本结果，待弹窗关闭后自动补弹
+                pendingAutoUpdate = result;
+            }
+        } else if (manual) {
+            showUpdateDialog(result);
+        } else if (autoInitial) {
+            if (result.ok) {
+                Toast.makeText(this, t("已是最新版本 v", "Up to date, v") + currentVersion(), Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, t("自动检测更新未成功，可在 设置 → 关于 中重试", "Auto update check failed. Retry in Settings → About"), Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void flushPendingAutoUpdate() {
+        if (pendingAutoUpdate == null || isFinishing()) return;
+        if (Build.VERSION.SDK_INT >= 17 && isDestroyed()) return;
+        if (anyDialogShowing()) return;
+        UpdateChecker.Result r = pendingAutoUpdate;
+        pendingAutoUpdate = null;
+        showUpdateDialog(r);
+    }
+
     private void showUpdateDialog(UpdateChecker.Result result) {
+        dismissSettings();
         if (aboutDialog != null && aboutDialog.isShowing()) aboutDialog.dismiss();
         if (updateDialog != null && updateDialog.isShowing()) updateDialog.dismiss();
         updateDialog = dialogs.showUpdate(result);
@@ -572,6 +638,10 @@ public final class MainActivity extends Activity
             ((GLSurfaceView) currentGameView).onResume();
         } else if (currentGameView instanceof VulkanView) {
             ((VulkanView) currentGameView).onResume();
+        }
+        flushPendingAutoUpdate();
+        if (lastAutoCheckMs > 0 && System.currentTimeMillis() - lastAutoCheckMs >= AUTO_CHECK_INTERVAL_MS) {
+            startAutoUpdateCheck(false);
         }
     }
 

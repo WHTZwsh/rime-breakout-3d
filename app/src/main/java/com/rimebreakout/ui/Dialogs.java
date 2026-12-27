@@ -55,7 +55,8 @@ public final class Dialogs {
         Md3.MaxHeightScrollView scroll = new Md3.MaxHeightScrollView(ctx);
         scroll.setVerticalScrollBarEnabled(true);
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
-        scroll.setMaxHeightPx(Math.max(dp(110), (int) (screenH * 0.86f) - dp(176)));
+        // 只限制正文滚动区的最大高度（屏幕高度 62%），操作按钮放在滚动区外固定显示，绝不裁剪
+        scroll.setMaxHeightPx(Math.max(dp(120), (int) (screenH * 0.62f)));
         scroll.addView(child, new android.widget.ScrollView.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return scroll;
@@ -78,23 +79,32 @@ public final class Dialogs {
         mlp.topMargin = dp(14);
         content.addView(msg, mlp);
 
-        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_TONAL, 14f);
+        TextView verView = Md3.label(ctx, t("当前版本：v", "Current version: v") + host.currentVersion(), 13.5f, Md3.PRIMARY, true);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        vlp.topMargin = dp(12);
+        content.addView(verView, vlp);
+
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        Md3.MaxHeightScrollView scroll = boundedScroll(content);
+        box.addView(scroll, scrollLp);
+
+        // 「检测新版本」固定在滚动区下方，任何分辨率 / 字体大小下均完整可见、无需滚动
+        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_TONAL, 14.5f);
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ulp.topMargin = dp(16);
-        ulp.bottomMargin = dp(8);
-        content.addView(checkBtn, ulp);
+        ulp.leftMargin = dp(24);
+        ulp.rightMargin = dp(24);
+        ulp.topMargin = dp(6);
+        ulp.bottomMargin = dp(4);
+        box.addView(checkBtn, ulp);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.checkForUpdates(true);
             }
         });
-
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        Md3.MaxHeightScrollView scroll = boundedScroll(content);
-        box.addView(scroll, scrollLp);
 
         LinearLayout bottom = new LinearLayout(ctx);
         bottom.setOrientation(LinearLayout.HORIZONTAL);

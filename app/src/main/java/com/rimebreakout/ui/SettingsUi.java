@@ -30,6 +30,8 @@ public final class SettingsUi {
         int lang();
         int rendererMode();
         boolean lighting();
+        default boolean paddleTrail() { return true; }
+        default void applyPaddleTrail(boolean value) { }
         float sens();
         int popupFont();
         void applyRenderer(int mode);
@@ -77,6 +79,8 @@ public final class SettingsUi {
     private TextView dlgSecGeneral;
     private TextView dlgLightLabel;
     private Md3.Switch dlgLightSwitch;
+    private TextView dlgTrailLabel;
+    private Md3.Switch dlgTrailSwitch;
     private TextView dlgSecPopup;
     private TextView dlgPopupFontLabel;
     private TextView dlgPopupStrokeLabel;
@@ -129,6 +133,8 @@ public final class SettingsUi {
         dlgSecGeneral = null;
         dlgLightLabel = null;
         dlgLightSwitch = null;
+        dlgTrailLabel = null;
+        dlgTrailSwitch = null;
         dlgSecPopup = null;
         dlgPopupFontLabel = null;
         dlgPopupStrokeLabel = null;
@@ -205,6 +211,17 @@ public final class SettingsUi {
             }
         });
         displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 10));
+
+        dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
+        dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
+        dlgTrailSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyPaddleTrail(isChecked);
+            }
+        });
+        displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 10));
         content.addView(displayCard, Md3.cardLp(ctx, 4));
 
         // 操控
@@ -481,6 +498,11 @@ public final class SettingsUi {
         if (dlgSecGeneral != null) dlgSecGeneral.setText(t("通用", "GENERAL"));
         if (dlgLightLabel != null) dlgLightLabel.setText(t("动态光影", "Dynamic lighting"));
         if (dlgLightSwitch != null) dlgLightSwitch.setCheckedSilently(host.lighting());
+        if (dlgTrailLabel != null) dlgTrailLabel.setText(t("挡板滑动残影", "Paddle afterimage"));
+        if (dlgTrailSwitch != null) {
+            dlgTrailSwitch.setCheckedSilently(host.paddleTrail());
+            dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
+        }
         if (dlgSecPopup != null) dlgSecPopup.setText(t("积分跳字", "SCORE POPUPS"));
         if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
         if (dlgPopupStrokeLabel != null) dlgPopupStrokeLabel.setText(t("描边粗细", "Stroke width"));

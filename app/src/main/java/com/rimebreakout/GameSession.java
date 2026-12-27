@@ -66,11 +66,22 @@ public final class GameSession {
     private volatile boolean launchQueued = false;
     private volatile boolean paused = false;
     public volatile boolean lighting = true;
+    /** 挡板滑动残影开关（默认开启）。 */
+    public volatile boolean paddleTrail = true;
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
     private String lastHud = "";
     private String lastStatus = "";
     private String lastSide = "";
+
+    // 挡板残影历史环形缓冲（仅由 packScene 调用线程读写，零每帧分配）
+    private static final int TRAIL_HISTORY = 48;
+    private static final float[] TRAIL_AGES = {0.022f, 0.042f, 0.064f, 0.088f, 0.114f, 0.142f};
+    private final float[] trailTimes = new float[TRAIL_HISTORY];
+    private final float[] trailXs = new float[TRAIL_HISTORY];
+    private int trailHead = 0;
+    private int trailSize = 0;
+    private int trailLevel = -1;
 
     public GameSession(HudSink sink) {
         this.sink = sink;
@@ -124,12 +135,135 @@ public final class GameSession {
         lighting = value;
     }
 
+    public void setPaddleTrail(boolean value) {
+        paddleTrail = value;
+        if (!value) clearTrailHistory();
+    }
+
+    public boolean isPaddleTrail() {
+        return paddleTrail;
+    }
+
+    private void clearTrailHistory() {
+        trailHead = 0;
+        trailSize = 0;
+    }
+
+    private void syncTrailLevel() {
+        if (trailLevel != core.level) {
+            trailLevel = core.level;
+            clearTrailHistory();
+        }
+    }
+
+    private void pushTrailSample(double t, float x) {
+        trailTimes[trailHead] = (float) t;
+        trailXs[trailHead] = x;
+        trailHead = (trailHead + 1) % TRAIL_HISTORY;
+        if (trailSize < TRAIL_HISTORY) trailSize++;
+    }
+
+    private float trailXAt(float t, int oldestIdx, float oldestTime, float newestX) {
+        if (t <= oldestTime) return Float.NaN;
+        // 从最旧到最新顺序线性扫描相邻采样区间
+        int prev = oldestIdx;
+            for (int k = 1; k < trailSize; k++) {
+            int cur = (oldestIdx + k) % TRAIL_HISTORY;
+            if (trailTimes[cur] >= t) {
+                float t0 = trailTimes[prev];
+                float t1 = trailTimes[cur];
+                if (t1 - t0 > 0.06f) return trailXs[prev]; // 跨空档（暂停/跳帧）不做线性拉伸
+                float f = t1 > t0 + 1e-6f ? (t - t0) / (t1 - t0) : 1f;
+                if (f < 0f) f = 0f;
+                if (f > 1f) f = 1f;
+                return trailXs[prev] + (trailXs[cur] - trailXs[prev]) * f;
+            }
+            prev = cur;
+        }
+        return newestX;
+    }
+
+    /** 在场景表面末尾追加挡板残影（透明盒子），同时兼容 OpenGL 与 Vulkan 渲染路径。 */
+    private void appendPaddleTrail(float[] out, float curX) {
+        int surfCount = Math.min((int) out[com.rimebreakout.mod.Scene.SURFACES_COUNT], com.rimebreakout.mod.Scene.MAX_SURFACES);
+        if (!paddleTrail) {
+            out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = (float) surfCount;
+            return;
+        }
+        float now = (float) core.time;
+        syncTrailLevel();
+        // 若调用方未经过 tick 直接 packScene，兜底补录当前采样
+        int lastIdx = (trailHead - 1 + TRAIL_HISTORY) % TRAIL_HISTORY;
+        if (trailSize == 0 || now - trailTimes[lastIdx] > 1e-4f) pushTrailSample(now, curX);
+        if (trailSize < 3 || surfCount >= com.rimebreakout.mod.Scene.MAX_SURFACES) {
+            out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = (float) surfCount;
+            return;
+        }
+        int oldestIdx = (trailHead - trailSize + TRAIL_HISTORY) % TRAIL_HISTORY;
+        float oldestTime = trailTimes[oldestIdx];
+        if (now - oldestTime < 0.03f) {
+            out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = (float) surfCount;
+            return;
+        }
+        float refX = trailXAt(now - 0.05f, oldestIdx, oldestTime, curX);
+        float dtSpan = 0.05f;
+        if (Float.isNaN(refX) && now - oldestTime > 0.006f) {
+            refX = trailXs[oldestIdx];
+            dtSpan = now - oldestTime;
+        }
+        float speed = Float.isNaN(refX) ? 0f : Math.abs(curX - refX) / dtSpan;
+        float intensity = (speed - 1.1f) / 7.0f;
+        if (intensity <= 0f) {
+            out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = (float) surfCount;
+            return;
+        }
+        if (intensity > 1f) intensity = 1f;
+
+        // 从最旧（最透明）画到最新（最接近本体），保证叠加层次自然
+        for (int i = TRAIL_AGES.length - 1; i >= 0 && surfCount < com.rimebreakout.mod.Scene.MAX_SURFACES; i--) {
+            float age = TRAIL_AGES[i];
+            float t = now - age;
+            if (t < oldestTime) continue;
+            float gx = trailXAt(t, oldestIdx, oldestTime, curX);
+            if (Float.isNaN(gx) || Math.abs(gx - curX) < 0.05f) continue;
+            float ageNorm = i / (float) (TRAIL_AGES.length - 1);
+            float alpha = 0.40f * (1f - 0.86f * ageNorm) * intensity;
+            if (alpha < 0.012f) continue;
+            if (alpha > 0.85f) alpha = 0.85f;
+            int o = com.rimebreakout.mod.Scene.SURFACES_OFF + surfCount * com.rimebreakout.mod.Scene.SURF_STRIDE;
+            out[o] = gx;
+            out[o + 1] = GameCore.PADDLE_HALF_Y * (0.95f - 0.22f * ageNorm);
+            out[o + 2] = GameCore.PADDLE_Z;
+            out[o + 3] = com.rimebreakout.mod.Scene.SHAPE_BOX;
+            out[o + 4] = GameCore.PADDLE_HALF_X * 2f * (0.94f - 0.14f * ageNorm);
+            out[o + 5] = GameCore.PADDLE_HALF_Y * 2f * (0.86f - 0.26f * ageNorm);
+            out[o + 6] = GameCore.PADDLE_HALF_Z * 2f * (0.92f - 0.24f * ageNorm);
+            out[o + 7] = 0.24f;
+            out[o + 8] = 0.88f;
+            out[o + 9] = 1.0f;
+            out[o + 10] = 1.35f;
+            out[o + 11] = 0.30f;
+            out[o + 12] = 1.1f;
+            out[o + 13] = alpha;
+            out[o + 14] = 0f;
+            out[o + 15] = 0f;
+            surfCount++;
+        }
+        out[com.rimebreakout.mod.Scene.SURFACES_COUNT] = (float) surfCount;
+    }
+
     public void tick(float dt) {
         if (!paused) {
             float target = touchTarget;
             boolean action = launchQueued;
             launchQueued = false;
             core.update(dt, target, action);
+            if (paddleTrail) {
+                syncTrailLevel();
+                pushTrailSample(core.time, core.paddleX);
+            } else {
+                clearTrailHistory();
+            }
             updateEffects(dt);
         } else {
             launchQueued = false;
@@ -315,5 +449,6 @@ public final class GameSession {
         if (rt != null && rt.active()) {
             rt.renderScene(out);
         }
+        appendPaddleTrail(out, out[7]);
     }
 }
