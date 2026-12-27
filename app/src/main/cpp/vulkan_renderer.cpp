@@ -107,6 +107,11 @@ struct Ctx {
     VkPipeline floorPipe = VK_NULL_HANDLE;
     VkPipeline bgPipe = VK_NULL_HANDLE;
     VkPipeline surfPipe = VK_NULL_HANDLE;
+    VkPipeline instPipe = VK_NULL_HANDLE;
+    VkPipeline instBlendPipe = VK_NULL_HANDLE;
+    VkBuffer instVb = VK_NULL_HANDLE;
+    VkDeviceMemory instMem = VK_NULL_HANDLE;
+    void* instMapped = nullptr;
     VkDescriptorPool descPool = VK_NULL_HANDLE;
     VkDescriptorSet descSet = VK_NULL_HANDLE;
     VkBuffer cameraBuf = VK_NULL_HANDLE;
@@ -512,6 +517,12 @@ static int create_descriptors(Ctx* c) {
     if (!create_buffer(c, sizeof(CameraUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 1, &c->cameraBuf, &c->cameraMem)) return 0;
     if (vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &c->cameraMapped) != VK_SUCCESS) return 0;
     std::memset(c->cameraMapped, 0, sizeof(CameraUBO));
+    {
+        const VkDeviceSize instBytes = (VkDeviceSize)640 * 64u;
+        if (!create_buffer(c, instBytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, 1, &c->instVb, &c->instMem)) return 0;
+        if (vkMapMemory(c->device, c->instMem, 0, instBytes, 0, &c->instMapped) != VK_SUCCESS) return 0;
+        std::memset(c->instMapped, 0, (size_t)instBytes);
+    }
     VkDescriptorBufferInfo bi;
     bi.buffer = c->cameraBuf;
     bi.offset = 0;
@@ -546,7 +557,7 @@ static int create_layouts(Ctx* c) {
     return 1;
 }
 
-static VkPipeline make_pipe(Ctx* c, VkPipelineLayout layout, const unsigned int* vs, unsigned int vsBytes, const unsigned int* fs, unsigned int fsBytes, int depth_test, int depth_write, int blend, int vertex_input) {
+static VkPipeline make_pipe(Ctx* c, VkPipelineLayout layout, const unsigned int* vs, unsigned int vsBytes, const unsigned int* fs, unsigned int fsBytes, int depth_test, int depth_write, int blend, int vertex_input, int inst_input = 0) {
     VkShaderModuleCreateInfo vsci;
     std::memset(&vsci, 0, sizeof(vsci));
     vsci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -574,25 +585,37 @@ static VkPipeline make_pipe(Ctx* c, VkPipelineLayout layout, const unsigned int*
     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[1].module = fmod;
     stages[1].pName = "main";
-    VkVertexInputBindingDescription bind;
-    bind.binding = 0;
-    bind.stride = 6 * sizeof(float);
-    bind.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    VkVertexInputAttributeDescription attrs[2];
+    VkVertexInputBindingDescription binds[2];
+    std::memset(binds, 0, sizeof(binds));
+    binds[0].binding = 0;
+    binds[0].stride = 6 * sizeof(float);
+    binds[0].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+    binds[1].binding = 1;
+    binds[1].stride = 16 * sizeof(float);
+    binds[1].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+    VkVertexInputAttributeDescription attrs[6];
     std::memset(attrs, 0, sizeof(attrs));
     attrs[0].location = 0;
+    attrs[0].binding = 0;
     attrs[0].format = VK_FORMAT_R32G32B32_SFLOAT;
     attrs[0].offset = 0;
     attrs[1].location = 1;
+    attrs[1].binding = 0;
     attrs[1].format = VK_FORMAT_R32G32B32_SFLOAT;
     attrs[1].offset = 12;
+    for (int i = 0; i < 4; i++) {
+        attrs[2 + i].location = 2 + i;
+        attrs[2 + i].binding = 1;
+        attrs[2 + i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+        attrs[2 + i].offset = (uint32_t)(i * 16);
+    }
     VkPipelineVertexInputStateCreateInfo vi;
     std::memset(&vi, 0, sizeof(vi));
     vi.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
     if (vertex_input) {
-        vi.vertexBindingDescriptionCount = 1;
-        vi.pVertexBindingDescriptions = &bind;
-        vi.vertexAttributeDescriptionCount = 2;
+        vi.vertexBindingDescriptionCount = inst_input ? 2 : 1;
+        vi.pVertexBindingDescriptions = binds;
+        vi.vertexAttributeDescriptionCount = inst_input ? 6 : 2;
         vi.pVertexAttributeDescriptions = attrs;
     }
     VkPipelineInputAssemblyStateCreateInfo ia;
@@ -667,14 +690,18 @@ static VkPipeline make_pipe(Ctx* c, VkPipelineLayout layout, const unsigned int*
 
 static int create_pipelines(Ctx* c) {
     if (!create_layouts(c)) return 0;
-    c->objPipe = make_pipe(c, c->objLayout, g_obj_vs, g_obj_vs_len, g_obj_fs, g_obj_fs_len, 1, 1, 1, 1);
+    c->objPipe = make_pipe(c, c->objLayout, g_obj_vs, g_obj_vs_len, g_obj_fs, g_obj_fs_len, 1, 1, 0, 1);
     if (!c->objPipe) return 0;
     c->floorPipe = make_pipe(c, c->objLayout, g_obj_vs, g_obj_vs_len, g_floor_fs, g_floor_fs_len, 1, 1, 1, 1);
     if (!c->floorPipe) return 0;
     c->bgPipe = make_pipe(c, c->bgLayout, g_bg_vs, g_bg_vs_len, g_bg_fs, g_bg_fs_len, 0, 0, 0, 0);
     if (!c->bgPipe) return 0;
     c->surfPipe = make_pipe(c, c->objLayout, g_surf_vs, g_surf_vs_len, g_surf_fs, g_surf_fs_len, 1, 1, 1, 1);
-    return c->surfPipe != VK_NULL_HANDLE;
+    if (!c->surfPipe) return 0;
+    c->instPipe = make_pipe(c, c->objLayout, g_inst_vs, g_inst_vs_len, g_inst_fs, g_inst_fs_len, 1, 1, 0, 1, 1);
+    if (!c->instPipe) return 0;
+    c->instBlendPipe = make_pipe(c, c->objLayout, g_inst_vs, g_inst_vs_len, g_inst_fs, g_inst_fs_len, 1, 0, 1, 1, 1);
+    return c->instBlendPipe != VK_NULL_HANDLE;
 }
 
 static void push_vert(std::vector<float>& v, float px, float py, float pz, float nx, float ny, float nz) {
@@ -794,6 +821,38 @@ static int create_meshes(Ctx* c) {
     idx.clear();
     build_disc(v, idx, 28);
     return upload_mesh(c, &c->disc, v, idx);
+}
+
+static void put_inst(float* base, uint32_t* cur, float x, float y, float z, float sx, float sy, float sz,
+                     float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern, float mode) {
+    uint32_t o = (*cur) * 16u;
+    float* p = base + o;
+    p[0] = x; p[1] = y; p[2] = z; p[3] = pattern;
+    p[4] = sx; p[5] = sy; p[6] = sz; p[7] = alpha;
+    p[8] = r; p[9] = g; p[10] = b; p[11] = emissive;
+    p[12] = spec; p[13] = rim; p[14] = mode; p[15] = 0.0f;
+    (*cur)++;
+}
+
+static void draw_instances(Ctx* c, VkCommandBuffer cmd, VkPipeline pipe, const Mesh* m, uint32_t firstInst, uint32_t count) {
+    if (count == 0) return;
+    if (c->curPipe != pipe) {
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipe);
+        c->curPipe = pipe;
+        c->hasLastObjPC = 0;
+    }
+    if (c->curVb != m->vb) {
+        VkDeviceSize voff = 0;
+        vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &voff);
+        c->curVb = m->vb;
+    }
+    VkDeviceSize ioff = (VkDeviceSize)firstInst * 64u;
+    vkCmdBindVertexBuffers(cmd, 1, 1, &c->instVb, &ioff);
+    if (c->curIb != m->ib) {
+        vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
+        c->curIb = m->ib;
+    }
+    vkCmdDrawIndexed(cmd, m->count, count, 0, 0, 0);
 }
 
 static void push_obj(Ctx* c, VkCommandBuffer cmd, VkPipelineLayout layout, float px, float py, float pz, const float* rot9, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
@@ -965,22 +1024,19 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     push_obj(c, cmd, c->objLayout, 0.0f, 0.0f, -4.8f, nullptr, 10.8f, 1.0f, 13.2f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     vkCmdDrawIndexed(cmd, c->plane.count, 1, 0, 0, 0);
 
-    draw_box(c, cmd, -4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
-    draw_box(c, cmd, 4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
-    draw_box(c, cmd, 0.0f, 1.8f, -11.15f, 9.0f, 3.6f, 0.5f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f);
+    // ---- 实例化批量绘制：数百个盒子 / 球 / 圆盘实例合并为少量 draw call ----
+    float* ibase = (float*)c->instMapped;
+    uint32_t cur = 0;
+    const float glowScale = tail[0] > 0.15f ? tail[0] : 0.15f;
 
-    draw_box(c, cmd, -4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f);
-    draw_box(c, cmd, 4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f);
-    draw_box(c, cmd, 0.0f, 1.55f, -10.88f, 8.0f, 0.06f, 0.04f, 0.85f, 0.28f, 1.0f, 1.3f, 0.1f, 0.0f);
-
-    float bx = scene[0];
-    float by = scene[1];
-    float bz = scene[2];
-    float hFactor = (by - 0.26f) / 1.0f;
-    if (hFactor < 0.0f) hFactor = 0.0f;
-    if (hFactor > 1.0f) hFactor = 1.0f;
-    float shadowD = 0.26f * 2.5f * (1.0f - 0.25f * hFactor);
-    draw_mesh(c, cmd, &c->disc, bx, 0.02f, bz, nullptr, shadowD, 1.0f, shadowD, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.42f - 0.18f * hFactor, 0.0f);
+    // 1) 不透明立方体：装饰墙/描边 + 砖块 + 粒子 + 盒形不透明表面
+    uint32_t gStart = cur;
+    put_inst(ibase, &cur, -4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1.0f, 0.0f, 0.0f);
+    put_inst(ibase, &cur, 4.25f, 1.6f, -4.9f, 0.5f, 3.2f, 14.0f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1.0f, 0.0f, 0.0f);
+    put_inst(ibase, &cur, 0.0f, 1.8f, -11.15f, 9.0f, 3.6f, 0.5f, 0.085f, 0.13f, 0.26f, 0.04f, 0.5f, 0.35f, 1.0f, 0.0f, 0.0f);
+    put_inst(ibase, &cur, -4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f, 1.0f, 0.0f, 0.0f);
+    put_inst(ibase, &cur, 4.04f, 0.06f, -4.9f, 0.1f, 0.1f, 14.0f, 0.08f, 0.85f, 1.0f, 1.25f, 0.1f, 0.0f, 1.0f, 0.0f, 0.0f);
+    put_inst(ibase, &cur, 0.0f, 1.55f, -10.88f, 8.0f, 0.06f, 0.04f, 0.85f, 0.28f, 1.0f, 1.3f, 0.1f, 0.0f, 1.0f, 0.0f, 0.0f);
 
     int brickCount = (int) scene[8];
     if (brickCount > MAX_BRICKS) brickCount = MAX_BRICKS;
@@ -989,45 +1045,86 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
         int hp = (int) b[3];
         float v = 0.72f + 0.14f * (float) (hp - 1);
         float em = 0.24f + 0.16f * (float) (hp - 1);
-        draw_mesh(c, cmd, &c->cube, b[0], b[1], b[2], nullptr, 0.76f, 0.84f, 0.56f, b[4] * v, b[5] * v, b[6] * v, em, 0.38f, 0.55f, 1.0f, 0.0f);
+        put_inst(ibase, &cur, b[0], b[1], b[2], 0.76f, 0.84f, 0.56f, b[4] * v, b[5] * v, b[6] * v, em, 0.38f, 0.55f, 1.0f, 0.0f, 0.0f);
     }
-
-    float paddleX = scene[7];
-    draw_box(c, cmd, paddleX, 0.26f, -0.9f, 1.9f, 0.52f, 0.4f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f);
-
-    float rot9[9];
-    quat_to_mat3(&scene[3], rot9);
-    draw_mesh(c, cmd, &c->sphere, bx, by, bz, rot9, 0.52f, 0.52f, 0.52f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
-
+    put_inst(ibase, &cur, scene[7], 0.26f, -0.9f, 1.9f, 0.52f, 0.4f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f, 1.0f, 0.0f, 0.0f);
     int particleCount = (int) scene[9];
     if (particleCount > MAX_PARTICLES) particleCount = MAX_PARTICLES;
     for (int i = 0; i < particleCount; i++) {
         const float* p = &scene[SCENE_PARTICLE_OFF + i * 8];
-        float s = p[3];
-        draw_mesh(c, cmd, &c->cube, p[0], p[1], p[2], nullptr, s, s, s, p[4], p[5], p[6], 1.0f, 0.25f, 0.0f, 1.0f, 0.0f);
+        float szp = p[3];
+        put_inst(ibase, &cur, p[0], p[1], p[2], szp, szp, szp, p[4], p[5], p[6], 1.0f, 0.25f, 0.0f, 1.0f, 0.0f, 0.0f);
     }
-
     int surfCount = (int) scene[SCENE_SURF_COUNT];
     if (surfCount > MAX_SURFACES) surfCount = MAX_SURFACES;
-    if (surfCount > 0) {
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, c->surfPipe);
-        c->curPipe = c->surfPipe;
-        c->hasLastObjPC = 0;
+    for (int i = 0; i < surfCount; i++) {
+        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        if ((int) s[3] == SURF_BOX && s[13] >= 0.999f) {
+            put_inst(ibase, &cur, s[0], s[1], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10] * glowScale, s[11], s[12], 1.0f, s[14], 1.0f);
+        }
+    }
+    draw_instances(c, cmd, c->instPipe, &c->cube, gStart, cur - gStart);
+
+    // 2) 不透明球体表面（shape=1）
+    gStart = cur;
+    for (int i = 0; i < surfCount; i++) {
+        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        if ((int) s[3] == SURF_SPHERE && s[13] >= 0.999f) {
+            put_inst(ibase, &cur, s[0], s[1], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10] * glowScale, s[11], s[12], 1.0f, s[14], 1.0f);
+        }
+    }
+    draw_instances(c, cmd, c->instPipe, &c->sphere, gStart, cur - gStart);
+
+    // 3) 不透明平面与圆盘表面
+    gStart = cur;
+    for (int i = 0; i < surfCount; i++) {
+        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        if ((int) s[3] == SURF_PLANE && s[13] >= 0.999f) {
+            put_inst(ibase, &cur, s[0], s[1], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10] * glowScale, s[11], s[12], 1.0f, s[14], 1.0f);
+        }
+    }
+    draw_instances(c, cmd, c->instPipe, &c->plane, gStart, cur - gStart);
+    gStart = cur;
+    for (int i = 0; i < surfCount; i++) {
+        const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
+        if ((int) s[3] == SURF_DISC && s[13] >= 0.999f) {
+            put_inst(ibase, &cur, s[0], s[1], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10] * glowScale, s[11], s[12], 1.0f, s[14], 1.0f);
+        }
+    }
+    draw_instances(c, cmd, c->instPipe, &c->disc, gStart, cur - gStart);
+
+    // 4) 球本体（保留四元数旋转的精确变换）
+    float bx = scene[0];
+    float by = scene[1];
+    float bz = scene[2];
+    float rot9[9];
+    quat_to_mat3(&scene[3], rot9);
+    draw_mesh(c, cmd, &c->sphere, bx, by, bz, rot9, 0.52f, 0.52f, 0.52f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
+
+
+    // 5) 透明物体（地面阴影圆盘 + alpha<1 的模组表面），统一放到不透明之后混合
+    float hFactor = (by - 0.26f) / 1.0f;
+    if (hFactor < 0.0f) hFactor = 0.0f;
+    if (hFactor > 1.0f) hFactor = 1.0f;
+    float shadowD = 0.26f * 2.5f * (1.0f - 0.25f * hFactor);
+    gStart = cur;
+    put_inst(ibase, &cur, bx, 0.02f, bz, shadowD, 1.0f, shadowD, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.42f - 0.18f * hFactor, 0.0f, 0.0f);
+    for (int shapeGroup = 1; shapeGroup <= 4; shapeGroup++) {
+        int shape = shapeGroup == 4 ? SURF_BOX : shapeGroup - 1; // 1=sphere,2=plane,3=disc,4=box
+        const Mesh* m = shape == SURF_SPHERE ? &c->sphere : shape == SURF_PLANE ? &c->plane : shape == SURF_DISC ? &c->disc : &c->cube;
+        uint32_t sStart = cur;
         for (int i = 0; i < surfCount; i++) {
             const float* s = &scene[SCENE_SURF_OFF + i * SURF_STRIDE];
-            int shape = (int) s[3];
-            const Mesh* m = shape == SURF_SPHERE ? &c->sphere : shape == SURF_PLANE ? &c->plane : shape == SURF_DISC ? &c->disc : &c->cube;
-            if (c->curVb != m->vb) {
-                VkDeviceSize soff = 0;
-                vkCmdBindVertexBuffers(cmd, 0, 1, &m->vb, &soff);
-                c->curVb = m->vb;
+            if ((int) s[3] == shape && s[13] < 0.999f) {
+                put_inst(ibase, &cur, s[0], s[1], s[2], s[4], s[5], s[6], s[7], s[8], s[9], s[10] * glowScale, s[11], s[12], s[13], s[14], 1.0f);
             }
-            if (c->curIb != m->ib) {
-                vkCmdBindIndexBuffer(cmd, m->ib, 0, VK_INDEX_TYPE_UINT16);
-                c->curIb = m->ib;
-            }
-            push_surface(c, cmd, c->objLayout, s, tail[0]);
-            vkCmdDrawIndexed(cmd, m->count, 1, 0, 0, 0);
+        }
+        if (shapeGroup == 1) {
+            // 先画阴影，再画透明球体
+            draw_instances(c, cmd, c->instBlendPipe, &c->disc, gStart, 1);
+            draw_instances(c, cmd, c->instBlendPipe, &c->sphere, sStart, cur - sStart);
+        } else {
+            draw_instances(c, cmd, c->instBlendPipe, m, sStart, cur - sStart);
         }
     }
 
@@ -1465,6 +1562,11 @@ static void destroy_all(Ctx* c) {
         destroy_mesh(c, &c->sphere);
         destroy_mesh(c, &c->plane);
         destroy_mesh(c, &c->disc);
+        if (c->instVb) vkDestroyBuffer(c->device, c->instVb, nullptr);
+        if (c->instMem) {
+            if (c->instMapped) vkUnmapMemory(c->device, c->instMem);
+            vkFreeMemory(c->device, c->instMem, nullptr);
+        }
         if (c->cameraBuf) vkDestroyBuffer(c->device, c->cameraBuf, nullptr);
         if (c->cameraMem) {
             if (c->cameraMapped) vkUnmapMemory(c->device, c->cameraMem);

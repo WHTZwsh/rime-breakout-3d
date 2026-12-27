@@ -114,7 +114,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private static final int REQ_MOD_IMPORT = 4201;
 
     private final List<GameSession.PopupView> popupSnap = new ArrayList<>();
-    private final Map<Integer, TextView> popupViews = new HashMap<>();
+    private final Map<Integer, ScorePopupView> popupViews = new HashMap<>();
+    private ScorePopupView popupPreview;
+    private Typeface[] popupFonts;
     private boolean popupStyleDirty = false;
     private final float[] popupProj = new float[16];
     private final float[] popupLook = new float[16];
@@ -266,39 +268,43 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     }
 
     private Typeface popupTypeface() {
-        if (popupFont == 1) return Typeface.create("casual", Typeface.BOLD);
-        if (popupFont == 2) return Typeface.create("sans-serif", Typeface.BOLD);
-        return Typeface.create("sans-serif-rounded", Typeface.BOLD);
+        if (popupFonts == null) {
+            popupFonts = new Typeface[3];
+            String[] files = {"fonts/VarelaRound-Regular.ttf", "fonts/LilitaOne-Regular.ttf", "fonts/Chango-Regular.ttf"};
+            for (int i = 0; i < files.length; i++) {
+                try {
+                    popupFonts[i] = Typeface.createFromAsset(getAssets(), files[i]);
+                } catch (Exception e) {
+                    popupFonts[i] = Typeface.DEFAULT_BOLD;
+                }
+            }
+        }
+        int idx = popupFont < 0 || popupFont >= 3 ? 0 : popupFont;
+        return popupFonts[idx];
     }
 
-    private void updatePopupLook(TextView tv) {
-        if (tv == null) return;
-        Object tag = tv.getTag();
-        strokePopup(tv, tag != null && "1".equals(tag.toString()));
+    private void applyPopupStyle(ScorePopupView v, String label, boolean crit) {
+        float density = getResources().getDisplayMetrics().density;
+        float baseSp = crit ? 24f : 20f;
+        v.style(label, crit, popupTypeface(), baseSp * density, popupStrokeWidth * density, popupStrokeColor);
     }
 
-    private void strokePopup(final TextView tv, final boolean crit) {
-        tv.setTypeface(popupTypeface());
-        tv.setTag(crit ? "1" : "0");
-        final int fill = crit ? 0xFFFFD166 : 0xFFFFF3B0;
-        final float width = clampStroke(popupStrokeWidth);
-        tv.setTextColor(fill);
-        tv.setShadowLayer(0f, 0f, 0f, 0);
-        tv.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-        tv.getPaint().setAntiAlias(true);
-        tv.getPaint().setStyle(android.graphics.Paint.Style.FILL);
-        tv.getPaint().setStrokeWidth(0f);
-        tv.setShadowLayer(width > 0.01f ? width : 0f, 0f, 0f, popupStrokeColor);
-        tv.invalidate();
+    private void refreshPopupPreview() {
+        if (popupPreview != null) applyPopupStyle(popupPreview, "+120", true);
+    }
+
+    private void strokePopup(final ScorePopupView tv, final boolean crit) {
+        applyPopupStyle(tv, tv.label(), crit);
     }
 
     private void updatePopups() {
         if (popupLayer == null || session == null) return;
         if (popupStyleDirty) {
             popupStyleDirty = false;
-            for (TextView v : popupViews.values()) {
-                updatePopupLook(v);
+            for (ScorePopupView v : popupViews.values()) {
+                strokePopup(v, v.isCritLabel());
             }
+            refreshPopupPreview();
         }
         int w = popupLayer.getWidth();
         int h = popupLayer.getHeight();
@@ -312,24 +318,13 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         Set<Integer> seen = new HashSet<>();
         for (GameSession.PopupView p : popupSnap) {
             seen.add(p.id);
-            TextView tv = popupViews.get(p.id);
+            ScorePopupView tv = popupViews.get(p.id);
             if (tv == null) {
-                tv = new TextView(this);
-                tv.setTypeface(popupTypeface());
-                tv.setIncludeFontPadding(false);
-                tv.setLetterSpacing(0.02f);
-                tv.setTag(p.crit ? "1" : "0");
-                tv.setText("+" + p.amount);
-                tv.setTextSize(p.crit ? 23f : 19f);
-                tv.setTextColor(p.crit ? 0xFFFFD166 : 0xFFFFF3B0);
-                tv.setShadowLayer(0f, 0f, 0f, 0);
-                tv.setGravity(Gravity.CENTER);
-                tv.setClickable(false);
-                tv.setFocusable(false);
+                tv = new ScorePopupView(this);
                 popupLayer.addView(tv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
                 popupViews.put(p.id, tv);
+                applyPopupStyle(tv, "+" + p.amount, p.crit);
             }
-            strokePopup(tv, p.crit);
             float t = p.life <= 0f ? 1f : Math.max(0f, Math.min(1f, p.age / p.life));
             popupIn[0] = p.x;
             popupIn[1] = p.y + t * 0.95f;
@@ -344,11 +339,17 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             float ndcY = popupOut[1] / popupOut[3];
             float sx = (ndcX * 0.5f + 0.5f) * w;
             float sy = (0.5f - ndcY * 0.5f) * h;
-            int tw = tv.getWidth();
-            int th = tv.getHeight();
+            float tw = tv.getMeasuredWidth();
+            float th = tv.getMeasuredHeight();
+            if (tw <= 0f || th <= 0f) {
+                tv.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+                tw = tv.getMeasuredWidth();
+                th = tv.getMeasuredHeight();
+                tv.layout(Math.round(sx - tw * 0.5f), Math.round(sy - th * 0.5f), Math.round(sx + tw * 0.5f), Math.round(sy + th * 0.5f));
+            }
             tv.setVisibility(View.VISIBLE);
-            tv.setX(sx - (tw > 0 ? tw * 0.5f : dp(34)));
-            tv.setY(sy - (th > 0 ? th * 0.5f : dp(14)));
+            tv.setX(sx - tw * 0.5f);
+            tv.setY(sy - th * 0.5f);
             float fadeIn = Math.min(1f, t / 0.10f);
             float fadeOut = Math.min(1f, (1f - t) / 0.32f);
             tv.setAlpha(Math.max(0f, Math.min(1f, Math.min(fadeIn, fadeOut))));
@@ -357,9 +358,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             tv.setScaleX(scale);
             tv.setScaleY(scale);
         }
-        Iterator<Map.Entry<Integer, TextView>> it = popupViews.entrySet().iterator();
+        Iterator<Map.Entry<Integer, ScorePopupView>> it = popupViews.entrySet().iterator();
         while (it.hasNext()) {
-            Map.Entry<Integer, TextView> e = it.next();
+            Map.Entry<Integer, ScorePopupView> e = it.next();
             if (!seen.contains(e.getKey())) {
                 popupLayer.removeView(e.getValue());
                 it.remove();
@@ -605,6 +606,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgPopupFontPills = null;
                     dlgPopupColorPills = null;
                     dlgPopupStrokeBar = null;
+                    popupPreview = null;
                     dlgSecMods = null;
                     dlgImportMods = null;
                     modsHost = null;
@@ -814,9 +816,15 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
         dlgSecPopup = makeLabel("", 12.5f, 0xFF6FE7FF, true);
         LinearLayout popupCard = makeSection(dlgSecPopup);
+        popupPreview = new ScorePopupView(this);
+        FrameLayout previewBox = new FrameLayout(this);
+        FrameLayout.LayoutParams prLp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        previewBox.addView(popupPreview, prLp);
+        popupCard.addView(previewBox, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(62)));
+        refreshPopupPreview();
 
         dlgPopupFontLabel = makeLabel("", 14f, 0xFFE0F2FF, false);
-        final String[] fontNames = {t("圆体", "Rounded"), "Casual", "Standard"};
+        final String[] fontNames = {t("圆润", "Round"), t("胖圆", "Plump"), t("卡通", "Chubby")};
         dlgPopupFontPills = new TextView[fontNames.length];
         LinearLayout fontRow = new LinearLayout(this);
         fontRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -830,6 +838,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     prefs.edit().putInt("popup_font", popupFont).apply();
                     for (int k = 0; k < dlgPopupFontPills.length; k++) stylePill(dlgPopupFontPills[k], k == popupFont);
                     popupStyleDirty = true;
+                    refreshPopupPreview();
                 }
             });
             dlgPopupFontPills[i] = pill;
@@ -860,6 +869,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                 prefs.edit().putFloat("popup_stroke_width", popupStrokeWidth).apply();
                 if (dlgPopupStrokeVal != null) dlgPopupStrokeVal.setText(String.format(Locale.US, "%.1f", popupStrokeWidth));
                 popupStyleDirty = true;
+                refreshPopupPreview();
             }
 
             @Override
@@ -888,6 +898,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     prefs.edit().putInt("popup_stroke_color", popupStrokeColor).apply();
                     for (int k = 0; k < dlgPopupColorPills.length; k++) stylePill(dlgPopupColorPills[k], colors[k] == popupStrokeColor);
                     popupStyleDirty = true;
+                    refreshPopupPreview();
                 }
             });
             dlgPopupColorPills[i] = pill;
@@ -1489,8 +1500,9 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
         if (dlgPopupStrokeLabel != null) dlgPopupStrokeLabel.setText(t("描边粗细", "Stroke width"));
         if (dlgPopupColorLabel != null) dlgPopupColorLabel.setText(t("描边颜色", "Stroke color"));
+        if (dlgPopupStrokeVal != null) dlgPopupStrokeVal.setText(String.format(Locale.US, "%.1f", popupStrokeWidth));
         if (dlgPopupFontPills != null) {
-            String[] fn = {t("圆体", "Rounded"), "Casual", "Standard"};
+            String[] fn = {t("圆润", "Round"), t("胖圆", "Plump"), t("卡通", "Chubby")};
             for (int i = 0; i < dlgPopupFontPills.length; i++) {
                 dlgPopupFontPills[i].setText(fn[i]);
                 stylePill(dlgPopupFontPills[i], popupFont == i);
