@@ -59,6 +59,18 @@ public final class GameCore {
         }
     }
 
+    /** 砖块命中时产生的积分跳字（世界坐标 + 本次得分增量）。 */
+    public static final class ScorePopup {
+        public int id;
+        public float x;
+        public float y;
+        public float z;
+        public int amount;
+        public boolean crit;
+        public float age;
+        public float life;
+    }
+
     private RimeWorld world;
     public int state = STATE_READY;
     public int score = 0;
@@ -70,6 +82,8 @@ public final class GameCore {
     public volatile float sensitivity = SENS_DEFAULT;
     public volatile int language = 1;
     public final List<Brick> bricks = new ArrayList<>();
+    public final List<ScorePopup> scorePopups = new ArrayList<>();
+    private int popupSeq = 0;
     public int remaining = 0;
     public int totalBricks = 0;
 
@@ -111,6 +125,9 @@ public final class GameCore {
         lv = level;
         bricks.clear();
         brickByBody.clear();
+        synchronized (scorePopups) {
+            scorePopups.clear();
+        }
         launchCount = 0;
         state = STATE_READY;
         paddleX = 0f;
@@ -424,19 +441,40 @@ public final class GameCore {
 
     private void hitBrick(Brick br, int mult) {
         br.hp--;
-        score += 10 * mult;
-        if (br.hp <= 0) {
+        int gained = 10 * mult;
+        boolean broken = br.hp <= 0;
+        if (broken) {
             br.alive = false;
             world.removeBody(br.bodyId);
             bricks.remove(br);
             brickByBody.remove(br.bodyId);
             remaining--;
-            score += 40 * br.maxHp * mult;
+            gained += 40 * br.maxHp * mult;
+        }
+        score += gained;
+        addScorePopup(br.x, br.y + 0.55f, br.z, gained, broken);
+        if (broken) {
             h.dispatchVoid("brick_broken", br.col, br.row, br.maxHp);
             if (remaining <= 0) {
                 state = STATE_LEVEL_CLEAR;
                 stateTimer = 1.4f;
             }
+        }
+    }
+
+    private void addScorePopup(float x, float y, float z, int amount, boolean crit) {
+        ScorePopup p = new ScorePopup();
+        p.id = ++popupSeq;
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.amount = amount;
+        p.crit = crit;
+        p.life = crit ? 1.05f : 0.9f;
+        // 同一砖块连续命中时轻微错开，避免多行文字完全重叠
+        p.x += ((popupSeq % 5) - 2) * 0.045f;
+        synchronized (scorePopups) {
+            scorePopups.add(p);
         }
     }
 

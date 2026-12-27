@@ -15,6 +15,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.opengl.GLSurfaceView;
+import android.opengl.Matrix;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -30,10 +31,18 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import com.rimebreakout.mod.ModRuntime;
 
@@ -49,7 +58,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private View currentGameView;
     private TextView hudView;
     private TextView statusView;
-    private TextView settingsView;
+    private GearView settingsButton;
+    private FrameLayout popupLayer;
     private SharedPreferences prefs;
     private Dialog settingsDialog;
     private Dialog aboutDialog;
@@ -77,6 +87,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private TextView dlgBtnLightOn;
     private TextView dlgBtnLightOff;
     private TextView dlgSecMods;
+    private TextView dlgImportMods;
     private LinearLayout modsHost;
     private ModRuntime mods;
     private boolean lighting = true;
@@ -86,6 +97,25 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     private int openDialogs = 0;
     private String hudText = "";
     private String statusText = "";
+
+    private static final int REQ_MOD_IMPORT = 4201;
+
+    private final List<GameSession.PopupView> popupSnap = new ArrayList<>();
+    private final Map<Integer, TextView> popupViews = new HashMap<>();
+    private final float[] popupProj = new float[16];
+    private final float[] popupLook = new float[16];
+    private final float[] popupVp = new float[16];
+    private final float[] popupIn = new float[4];
+    private final float[] popupOut = new float[4];
+    private boolean popupLoop = false;
+    private final Runnable popupTicker = new Runnable() {
+        @Override
+        public void run() {
+            if (!popupLoop || popupLayer == null) return;
+            updatePopups();
+            popupLayer.postOnAnimation(this);
+        }
+    };
 
     private final View.OnTouchListener touchListener = new View.OnTouchListener() {
         @Override
@@ -139,6 +169,11 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         gameContainer = new FrameLayout(this);
         root.addView(gameContainer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        popupLayer = new FrameLayout(this);
+        popupLayer.setClickable(false);
+        popupLayer.setFocusable(false);
+        root.addView(popupLayer, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
         hudView = new TextView(this);
         hudView.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         hudView.setTextSize(17f);
@@ -162,32 +197,169 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         sl.bottomMargin = dp(12);
         root.addView(statusView, sl);
 
-        settingsView = new TextView(this);
-        settingsView.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-        settingsView.setTextSize(14f);
-        settingsView.setTextColor(0xFFCFE9FF);
-        settingsView.setGravity(Gravity.CENTER);
-        settingsView.setIncludeFontPadding(false);
-        settingsView.setLetterSpacing(0.06f);
-        settingsView.setPadding(dp(15), dp(8), dp(15), dp(8));
-        settingsView.setBackground(makePillBg(false));
-        settingsView.setClickable(true);
-        settingsView.setFocusable(true);
-        settingsView.setText(t("设置", "Settings"));
-        settingsView.setOnClickListener(new View.OnClickListener() {
+        settingsButton = new GearView(this);
+        settingsButton.setContentDescription(t("设置", "Settings"));
+        settingsButton.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSettings();
             }
         });
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
-        gl.topMargin = dp(10);
-        gl.rightMargin = dp(14);
-        root.addView(settingsView, gl);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP | Gravity.END);
+        gl.topMargin = dp(8);
+        gl.rightMargin = dp(12);
+        root.addView(settingsButton, gl);
 
         setContentView(root);
         installGameView();
         checkForUpdates(false);
+        startPopupLoop();
+    }
+
+    // ------------------------------------------------------------------ 积分跳字层
+
+    private void startPopupLoop() {
+        if (popupLayer == null || popupLoop) return;
+        popupLoop = true;
+        popupLayer.removeCallbacks(popupTicker);
+        popupLayer.postOnAnimation(popupTicker);
+    }
+
+    private void stopPopupLoop() {
+        popupLoop = false;
+        if (popupLayer != null) popupLayer.removeCallbacks(popupTicker);
+    }
+
+    private void updatePopups() {
+        if (popupLayer == null || session == null) return;
+        int w = popupLayer.getWidth();
+        int h = popupLayer.getHeight();
+        if (w <= 0 || h <= 0) return;
+        session.snapshotPopups(popupSnap);
+        if (popupSnap.isEmpty() && popupViews.isEmpty()) return;
+        float aspect = (float) w / (float) h;
+        Matrix.perspectiveM(popupProj, 0, 44f, aspect, 0.1f, 150f);
+        Matrix.setLookAtM(popupLook, 0, 0f, 8.5f, 4.6f, 0f, 0.1f, -4.6f, 0f, 1f, 0f);
+        Matrix.multiplyMM(popupVp, 0, popupProj, 0, popupLook, 0);
+        Set<Integer> seen = new HashSet<>();
+        for (GameSession.PopupView p : popupSnap) {
+            seen.add(p.id);
+            TextView tv = popupViews.get(p.id);
+            if (tv == null) {
+                tv = new TextView(this);
+                tv.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+                tv.setIncludeFontPadding(false);
+                tv.setLetterSpacing(0.02f);
+                tv.setText("+" + p.amount);
+                tv.setTextSize(p.crit ? 22f : 18f);
+                tv.setTextColor(p.crit ? 0xFFFFD166 : 0xFFFFF2A8);
+                tv.setShadowLayer(dp(4), 0f, dp(2), 0xDD000000);
+                tv.setGravity(Gravity.CENTER);
+                tv.setClickable(false);
+                tv.setFocusable(false);
+                popupLayer.addView(tv, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+                popupViews.put(p.id, tv);
+            }
+            float t = p.life <= 0f ? 1f : Math.max(0f, Math.min(1f, p.age / p.life));
+            popupIn[0] = p.x;
+            popupIn[1] = p.y + t * 0.95f;
+            popupIn[2] = p.z;
+            popupIn[3] = 1f;
+            Matrix.multiplyMV(popupOut, 0, popupVp, 0, popupIn, 0);
+            if (popupOut[3] <= 0.01f) {
+                tv.setVisibility(View.INVISIBLE);
+                continue;
+            }
+            float ndcX = popupOut[0] / popupOut[3];
+            float ndcY = popupOut[1] / popupOut[3];
+            float sx = (ndcX * 0.5f + 0.5f) * w;
+            float sy = (0.5f - ndcY * 0.5f) * h;
+            int tw = tv.getWidth();
+            int th = tv.getHeight();
+            tv.setVisibility(View.VISIBLE);
+            tv.setX(sx - (tw > 0 ? tw * 0.5f : dp(34)));
+            tv.setY(sy - (th > 0 ? th * 0.5f : dp(14)));
+            float fadeIn = Math.min(1f, t / 0.10f);
+            float fadeOut = Math.min(1f, (1f - t) / 0.32f);
+            tv.setAlpha(Math.max(0f, Math.min(1f, Math.min(fadeIn, fadeOut))));
+            float scale = p.crit ? 1.14f : 1.0f;
+            if (t < 0.16f) scale *= 0.80f + 0.34f * (t / 0.16f);
+            tv.setScaleX(scale);
+            tv.setScaleY(scale);
+        }
+        Iterator<Map.Entry<Integer, TextView>> it = popupViews.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<Integer, TextView> e = it.next();
+            if (!seen.contains(e.getKey())) {
+                popupLayer.removeView(e.getValue());
+                it.remove();
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 导入模组
+
+    private void pickModPackage() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQ_MOD_IMPORT);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Intent.ACTION_GET_CONTENT);
+                fallback.addCategory(Intent.CATEGORY_OPENABLE);
+                fallback.setType("*/*");
+                startActivityForResult(Intent.createChooser(fallback, t("选择模组压缩包", "Choose mod package")), REQ_MOD_IMPORT);
+            } catch (Exception e2) {
+                Toast.makeText(this, t("无法打开文件选择器", "No file picker available"), Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_MOD_IMPORT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        importModFromUri(data.getData());
+    }
+
+    private void importModFromUri(Uri uri) {
+        if (mods == null) return;
+        InputStream in = null;
+        try {
+            in = getContentResolver().openInputStream(uri);
+            if (in == null) throw new IOException("cannot open file");
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int r;
+            while ((r = in.read(buf)) > 0) {
+                total += r;
+                if (total > ModRuntime.MAX_PACKAGE_BYTES) throw new IOException("file too large (limit 2 MB)");
+                bo.write(buf, 0, r);
+            }
+            ModRuntime.ImportResult res = mods.importZip(bo.toByteArray());
+            if (!res.ok) {
+                Toast.makeText(this, t("导入失败：", "Import failed: ") + res.error, Toast.LENGTH_LONG).show();
+                return;
+            }
+            mods.loadAll();
+            mods.setEnabled(res.modId, true);
+            session.onModsChanged();
+            rebuildModsUi();
+            updateSettingsLanguage();
+            Toast.makeText(this, t("已导入模组：", "Imported mod: ") + res.name, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, t("导入失败：", "Import failed: ") + (e.getMessage() == null ? e.toString() : e.getMessage()), Toast.LENGTH_LONG).show();
+        } finally {
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Exception ignored) {
+                }
+            }
+        }
     }
 
     private String t(String zh, String en) {
@@ -356,6 +528,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
                     dlgBtnLightOn = null;
                     dlgBtnLightOff = null;
                     dlgSecMods = null;
+                    dlgImportMods = null;
                     modsHost = null;
                 }
                 if (dialog == aboutDialog) {
@@ -563,6 +736,16 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
         dlgSecMods = makeLabel("", 12.5f, 0xFF6FE7FF, true);
         LinearLayout modsCard = makeSection(dlgSecMods);
+        dlgImportMods = makePill("", true, 13f);
+        dlgImportMods.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickModPackage();
+            }
+        });
+        LinearLayout.LayoutParams importLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        importLp.topMargin = dp(8);
+        modsCard.addView(dlgImportMods, importLp);
         modsHost = new LinearLayout(this);
         modsHost.setOrientation(LinearLayout.VERTICAL);
         modsCard.addView(modsHost, sectionLp(6));
@@ -1118,8 +1301,8 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
         lang = value == 1 ? 1 : 0;
         prefs.edit().putInt("lang", lang).apply();
         session.setLanguage(lang);
-        if (settingsView != null) {
-            settingsView.setText(t("设置", "Settings"));
+        if (settingsButton != null) {
+            settingsButton.setContentDescription(t("设置", "Settings"));
         }
         updateSettingsLanguage();
     }
@@ -1139,6 +1322,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
             stylePill(dlgBtnLightOff, !lighting);
         }
         if (dlgSecMods != null) dlgSecMods.setText(t("模组", "MODS"));
+        if (dlgImportMods != null) dlgImportMods.setText(t("导入模组 (.zip)", "Import mod (.zip)"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));
@@ -1205,6 +1389,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     @Override
     protected void onPause() {
         super.onPause();
+        stopPopupLoop();
         if (currentGameView instanceof GLSurfaceView) {
             ((GLSurfaceView) currentGameView).onPause();
         } else if (currentGameView instanceof VulkanView) {
@@ -1216,6 +1401,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
     protected void onResume() {
         super.onResume();
         hideSystemUi();
+        startPopupLoop();
         if (currentGameView instanceof GLSurfaceView) {
             ((GLSurfaceView) currentGameView).onResume();
         } else if (currentGameView instanceof VulkanView) {
@@ -1225,6 +1411,7 @@ public final class MainActivity extends Activity implements GameSession.HudSink 
 
     @Override
     protected void onDestroy() {
+        stopPopupLoop();
         if (settingsDialog != null && settingsDialog.isShowing()) {
             settingsDialog.dismiss();
         }

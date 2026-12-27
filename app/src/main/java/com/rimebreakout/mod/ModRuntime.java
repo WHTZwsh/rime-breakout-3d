@@ -3,6 +3,8 @@ package com.rimebreakout.mod;
 import com.rimebreakout.GameCore;
 import com.rimebreakout.GameSession;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -17,6 +19,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * 模组运行时：加载 files/mods 与内置模组、管理开关与设置、执行脚本钩子与场景扩展。
@@ -690,6 +694,177 @@ public final class ModRuntime {
         }
     }
 
+    // ------------------------------------------------------------------ 导入模组包
+
+    public static final int MAX_PACKAGE_BYTES = 2 * 1024 * 1024;
+    public static final int MAX_PACKAGE_FILES = 64;
+    public static final int MAX_FILE_BYTES = 256 * 1024;
+    public static final int MAX_TOTAL_BYTES = 1024 * 1024;
+
+    public static final class ImportResult {
+        public boolean ok;
+        public String modId = "";
+        public String name = "";
+        public String error = "";
+    }
+
+    /**
+     * 导入 zip 模组包。包内根目录（或唯一一层子目录）需包含 mod.txt，可选 mod.js。
+     * 危险路径（绝对路径 / ..）、系统垃圾文件会被忽略，只读取 mod.txt 与 mod.js，
+     * 并通过 ModManifest 与脚本编译器校验后才写入 files/rime/mods/&lt;id&gt;/。
+     */
+    public ImportResult importZip(byte[] zipBytes) {
+        ImportResult res = new ImportResult();
+        if (zipBytes == null || zipBytes.length == 0) {
+            res.error = "empty package";
+            return res;
+        }
+        if (zipBytes.length > MAX_PACKAGE_BYTES) {
+            res.error = "package too large (limit 2 MB)";
+            return res;
+        }
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        int totalBytes = 0;
+        int entryCount = 0;
+        try (ZipInputStream zin = new ZipInputStream(new ByteArrayInputStream(zipBytes))) {
+            ZipEntry en;
+            byte[] buf = new byte[4096];
+            while ((en = zin.getNextEntry()) != null) {
+                if (en.isDirectory()) continue;
+                if (++entryCount > MAX_PACKAGE_FILES) {
+                    res.error = "too many files in package";
+                    return res;
+                }
+                String raw = en.getName().replace('\\', '/');
+                while (raw.startsWith("./")) raw = raw.substring(2);
+                if (raw.isEmpty() || raw.startsWith("/") || raw.contains("../") || raw.endsWith("/..") || raw.equals("..")) {
+                    continue;
+                }
+                if (raw.startsWith("__MACOSX/")) continue;
+                String base = raw.substring(raw.lastIndexOf('/') + 1);
+                if (base.startsWith("._") || base.isEmpty()) continue;
+                boolean wanted = base.equals(MANIFEST) || base.equals(SCRIPT);
+                ByteArrayOutputStream keep = wanted ? new ByteArrayOutputStream() : null;
+                int fileBytes = 0;
+                int r;
+                while ((r = zin.read(buf)) >= 0) {
+                    if (r == 0) continue;
+                    fileBytes += r;
+                    if (fileBytes > MAX_FILE_BYTES || totalBytes + fileBytes > MAX_TOTAL_BYTES) {
+                        res.error = "package file too large";
+                        return res;
+                    }
+                    if (keep != null) keep.write(buf, 0, r);
+                }
+                if (keep != null) {
+                    totalBytes += fileBytes;
+                    files.put(raw, keep.toByteArray());
+                }
+                zin.closeEntry();
+            }
+        } catch (Exception e) {
+            res.error = "invalid zip: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+            return res;
+        }
+        // 选择最浅层且唯一的 mod.txt
+        List<String> cands = new ArrayList<>();
+        int bestDepth = Integer.MAX_VALUE;
+        for (String p : files.keySet()) {
+            String base = p.substring(p.lastIndexOf('/') + 1);
+            if (!base.equals(MANIFEST)) continue;
+            int depth = p.contains("/") ? p.split("/").length - 1 : 0;
+            if (depth < bestDepth) {
+                bestDepth = depth;
+                cands.clear();
+                cands.add(p);
+            } else if (depth == bestDepth) {
+                cands.add(p);
+            }
+        }
+        if (cands.isEmpty()) {
+            res.error = "missing " + MANIFEST + " in package";
+            return res;
+        }
+        if (cands.size() > 1) {
+            res.error = "multiple " + MANIFEST + " found in package";
+            return res;
+        }
+        String manifestPath = cands.get(0);
+        String prefix = manifestPath.contains("/") ? manifestPath.substring(0, manifestPath.lastIndexOf('/') + 1) : "";
+        String mfText = new String(files.get(manifestPath), StandardCharsets.UTF_8);
+        ModManifest mf;
+        try {
+            mf = ModManifest.parse(mfText);
+        } catch (ModManifest.ParseError e) {
+            res.error = MANIFEST + ": " + e.getMessage();
+            return res;
+        }
+        for (Builtin b : Builtin.all()) {
+            if (b.id.equals(mf.id)) {
+                res.error = "mod id conflicts with built-in mod: " + mf.id;
+                return res;
+            }
+        }
+        byte[] scBytes = files.get(prefix + SCRIPT);
+        String scText = scBytes == null ? "" : new String(scBytes, StandardCharsets.UTF_8);
+        if (!scText.trim().isEmpty()) {
+            Script probe = new Script(new Script.Host() {
+                @Override
+                public Object call(String name, List<Object> args) {
+                    return 0.0;
+                }
+            }, MAX_STEPS);
+            List<String> errs = probe.compile(scText);
+            if (!errs.isEmpty()) {
+                res.error = SCRIPT + ": " + join(errs, "; ");
+                return res;
+            }
+        }
+        File modsRoot = new File(dataDir, DIR);
+        if (!modsRoot.isDirectory() && !modsRoot.mkdirs()) {
+            res.error = "cannot create mods dir";
+            return res;
+        }
+        File tmp = new File(modsRoot, "." + mf.id + ".importing");
+        deleteTree(tmp);
+        try {
+            writeText(new File(tmp, MANIFEST), mfText);
+            if (scBytes != null) writeText(new File(tmp, SCRIPT), scText);
+            File target = new File(modsRoot, mf.id);
+            if (target.exists() && !deleteTree(target)) {
+                res.error = "cannot replace existing mod";
+                deleteTree(tmp);
+                return res;
+            }
+            if (!tmp.renameTo(target)) {
+                res.error = "cannot install mod";
+                deleteTree(tmp);
+                return res;
+            }
+        } catch (IOException e) {
+            deleteTree(tmp);
+            res.error = "write failed: " + e.getMessage();
+            return res;
+        }
+        res.ok = true;
+        res.modId = mf.id;
+        res.name = mf.displayName(0);
+        return res;
+    }
+
+    private static boolean deleteTree(File f) {
+        if (f == null || !f.exists()) return true;
+        if (f.isDirectory()) {
+            File[] cs = f.listFiles();
+            if (cs != null) {
+                for (File c : cs) {
+                    if (!deleteTree(c)) return false;
+                }
+            }
+        }
+        return f.delete();
+    }
+
     // ------------------------------------------------------------------ 工具
 
     public static String readText(File f) throws IOException {
@@ -792,8 +967,8 @@ public final class ModRuntime {
             + "name_en = \"Aurora Arena\"\n"
             + "version = 1.0\n"
             + "author = \"Rime Team\"\n"
-            + "description = \"用极光点亮场地：自定义天空底色、动态环境光与漂浮光环。所有数值都能在模组设置中调整。\"\n"
-            + "description_en = \"Light up the arena with an aurora sky, dynamic glow and floating light rings. All values are tunable in the mod settings.\"\n"
+            + "description = \"用极光点亮场地：自定义天空底色、动态环境光与随机生成的极光粒子。所有数值都能在模组设置中调整。\"\n"
+            + "description_en = \"Light up the arena with an aurora sky, dynamic glow and floating aurora motes that appear at random positions. All values are tunable in the mod settings.\"\n"
             + "priority = 10\n"
             + "declare {\n"
             + "  settings.toggle#aurora_on {\n"
@@ -810,8 +985,8 @@ public final class ModRuntime {
             + "    default = 1.0\n"
             + "  }\n"
             + "  settings.slider#aurora_rings {\n"
-            + "    label = 光环数量\n"
-            + "    label_en = \"Ring Count\"\n"
+            + "    label = 粒子数量\n"
+            + "    label_en = \"Mote Count\"\n"
             + "    min = 0\n"
             + "    max = 8\n"
             + "    step = 1\n"
@@ -827,7 +1002,11 @@ public final class ModRuntime {
             + "}\n";
 
     static final String AURORA_SCRIPT = ""
-            + "# 极光竞技场：极光天空 + 动态光环 + 环境光强度\n"
+            + "# 极光竞技场：极光天空 + 随机位置出现并淡入淡出的极光粒子\n"
+            + "fn aurora_rnd(seed) {\n"
+            + "    v = sin(seed * 12.9898) * 43758.5453;\n"
+            + "    return v - floor(v);\n"
+            + "}\n"
             + "on scene() {\n"
             + "    if (!setting(\"aurora_on\", 1)) { return; }\n"
             + "    t = tick * 0.6;\n"
@@ -843,12 +1022,24 @@ public final class ModRuntime {
             + "    n = round(setting(\"aurora_rings\", 3));\n"
             + "    i = 0;\n"
             + "    while (i < n) {\n"
-            + "        a = t + i * 6.283185 / max(n, 1);\n"
-            + "        r = 4.0 + sin(t * 0.7 + i) * 0.4;\n"
-            + "        x = cos(a) * r;\n"
-            + "        z = -5.2 + sin(a) * r * 0.6;\n"
-            + "        y = 2.4 + sin(t + i * 1.7) * 0.6;\n"
-            + "        scene.addSurface(1, x, y, z, 0.14, 0.14, 0.14, 0.2, 0.9, 0.8, 1.6, 0.2, 0.0, 1.0, 0.0);\n"
+            + "        lt = 1.5 + aurora_rnd(i * 9.7 + 3.1) * 1.4;\n"
+            + "        u = tick / lt + aurora_rnd(i * 4.3 + 1.7) * 8.0;\n"
+            + "        k = floor(u);\n"
+            + "        f = u - k;\n"
+            + "        seed = i * 19.37 + k * 7.13;\n"
+            + "        x = (aurora_rnd(seed) * 2.0 - 1.0) * 3.55;\n"
+            + "        y = 1.45 + aurora_rnd(seed + 1.31) * 2.7;\n"
+            + "        z = -8.5 + aurora_rnd(seed + 2.77) * 6.7;\n"
+            + "        tint = aurora_rnd(seed + 4.19);\n"
+            + "        size = 0.10 + aurora_rnd(seed + 5.53) * 0.10;\n"
+            + "        fade = 0.17;\n"
+            + "        a = min(f / fade, 1.0) * min((1.0 - f) / fade, 1.0);\n"
+            + "        if (setting(\"aurora_palette\", \"\") == \"暮光紫\") {\n"
+            + "            cr = 0.62 + tint * 0.28; cg = 0.32 + tint * 0.22; cb = 1.0;\n"
+            + "        } else {\n"
+            + "            cr = 0.16 + tint * 0.12; cg = 0.76 + tint * 0.22; cb = 0.62 + tint * 0.30;\n"
+            + "        }\n"
+            + "        scene.addSurface(1, x, y, z, size, size, size, cr, cg, cb, 1.7, 0.25, 0.0, a, 0.0);\n"
             + "        i += 1;\n"
             + "    }\n"
             + "}\n";

@@ -34,6 +34,18 @@ public final class GameSession {
         public float b;
     }
 
+    /** 供界面层渲染的积分跳字快照（不可变拷贝，避免跨线程读到中间状态）。 */
+    public static final class PopupView {
+        public int id;
+        public float x;
+        public float y;
+        public float z;
+        public int amount;
+        public boolean crit;
+        public float age;
+        public float life;
+    }
+
     public final GameCore core = new GameCore();
     public final List<Particle> particles = new ArrayList<>();
     private final HudSink sink;
@@ -181,6 +193,33 @@ public final class GameSession {
                 p.vy = -p.vy * 0.35f;
                 p.vx *= 0.72f;
                 p.vz *= 0.72f;
+            }
+        }
+        synchronized (core.scorePopups) {
+            Iterator<GameCore.ScorePopup> pit = core.scorePopups.iterator();
+            while (pit.hasNext()) {
+                GameCore.ScorePopup sp = pit.next();
+                sp.age += dt;
+                if (sp.age >= sp.life) pit.remove();
+            }
+        }
+    }
+
+    /** 复制当前积分跳字列表，供 UI 线程每帧读取。 */
+    public void snapshotPopups(List<PopupView> out) {
+        out.clear();
+        synchronized (core.scorePopups) {
+            for (GameCore.ScorePopup sp : core.scorePopups) {
+                PopupView v = new PopupView();
+                v.id = sp.id;
+                v.x = sp.x;
+                v.y = sp.y;
+                v.z = sp.z;
+                v.amount = sp.amount;
+                v.crit = sp.crit;
+                v.age = sp.age;
+                v.life = sp.life;
+                out.add(v);
             }
         }
     }

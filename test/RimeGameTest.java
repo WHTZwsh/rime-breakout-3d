@@ -6,7 +6,9 @@ import com.rimebreakout.mod.ModRuntime;
 
 import java.io.File;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 public final class RimeGameTest {
@@ -312,12 +314,42 @@ public final class RimeGameTest {
         if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP + 2] - 0.12f) > 1e-4f) throw new AssertionError("aurora twilight top B");
         if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_VIGNETTE] - 0.75f) > 1e-4f) throw new AssertionError("aurora vignette");
         if (scene[com.rimebreakout.mod.Scene.TAIL_POS + com.rimebreakout.mod.Scene.TAIL_GLOW] != 1.0f) throw new AssertionError("aurora glow");
-        // 场景表面数据合理性
+        // 场景表面数据合理性：极光粒子随机出现在场地上空，带淡入淡出透明度
         int so = com.rimebreakout.mod.Scene.SURFACES_OFF;
         for (int i = 0; i < 5; i++) {
             int o = so + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
-            if (scene[o + 3] != 1f || Float.isNaN(scene[o]) || scene[o + 13] != 1f) throw new AssertionError("surface " + i + " bad");
+            float px = scene[o], py = scene[o + 1], pz = scene[o + 2];
+            float psize = scene[o + 4], palpha = scene[o + 13];
+            if (scene[o + 3] != 1f || Float.isNaN(px) || Float.isNaN(py) || Float.isNaN(pz)) throw new AssertionError("surface " + i + " bad");
+            if (psize < 0.08f || psize > 0.25f) throw new AssertionError("aurora size " + psize);
+            if (palpha < 0f || palpha > 1f) throw new AssertionError("aurora alpha " + palpha);
+            if (Math.abs(px) > 3.8f || py < 1.1f || py > 4.4f || pz < -8.8f || pz > -1.6f) {
+                throw new AssertionError("aurora mote out of arena: " + px + "," + py + "," + pz);
+            }
         }
+        // 粒子在随机位置重新生成：连续采样后至少一个粒子的位置改变且仍在安全范围内
+        float[] before = new float[5 * 3];
+        for (int i = 0; i < 5; i++) {
+            int o = so + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
+            before[i * 3] = scene[o];
+            before[i * 3 + 1] = scene[o + 1];
+            before[i * 3 + 2] = scene[o + 2];
+        }
+        boolean moved = false;
+        for (int f = 0; f < 240; f++) {
+            s.packScene(scene);
+            for (int i = 0; i < 5; i++) {
+                int o = so + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
+                float px = scene[o], py = scene[o + 1], pz = scene[o + 2];
+                if (Float.isNaN(px) || Math.abs(px) > 3.8f || py < 1.1f || py > 4.4f || pz < -8.8f || pz > -1.6f) {
+                    throw new AssertionError("aurora mote out of arena after respawn: " + px + "," + py + "," + pz);
+                }
+                float a = scene[o + 13];
+                if (a < 0f || a > 1f) throw new AssertionError("aurora alpha out of range " + a);
+                if (Math.abs(px - before[i * 3]) > 0.05f || Math.abs(pz - before[i * 3 + 2]) > 0.05f) moved = true;
+            }
+        }
+        if (!moved) throw new AssertionError("aurora motes never respawn at random positions");
         rt.setSetting("aurora_arena", "aurora_on", false);
         s.packScene(scene);
         if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("aurora toggle off");
@@ -413,12 +445,161 @@ public final class RimeGameTest {
         System.out.println("mods OK: manifest, builtin aurora=" + rt.settingsFor("aurora_arena").size() + " combo=" + rt.settingsFor("neon_combo").size() + ", external mods OK");
     }
 
-    public static void main(String[] args) throws java.io.IOException {
+    private static void hitBrickReflect(GameCore core, GameCore.Brick br, int mult) throws Exception {
+        java.lang.reflect.Method m = GameCore.class.getDeclaredMethod("hitBrick", GameCore.Brick.class, int.class);
+        m.setAccessible(true);
+        m.invoke(core, br, mult);
+    }
+
+    private static void testScorePopups() throws Exception {
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        GameCore core = s.core;
+        List<GameSession.PopupView> snaps = new ArrayList<>();
+        GameCore.Brick br = core.bricks.get(0);
+        br.hp = 3;
+        br.maxHp = 3;
+        int score0 = core.score;
+        hitBrickReflect(core, br, 2);
+        if (br.hp != 2) throw new AssertionError("popup hit hp " + br.hp);
+        if (core.score - score0 != 20) throw new AssertionError("popup hit score " + (core.score - score0));
+        s.snapshotPopups(snaps);
+        if (snaps.size() != 1) throw new AssertionError("popup count " + snaps.size());
+        GameSession.PopupView v = snaps.get(0);
+        if (v.amount != 20 || v.crit || v.age != 0f) throw new AssertionError("popup fields amount=" + v.amount + " crit=" + v.crit);
+        if (Math.abs(v.x - br.x) > 0.12f || Math.abs(v.y - (br.y + 0.55f)) > 1e-4f || Math.abs(v.z - br.z) > 1e-4f) {
+            throw new AssertionError("popup position " + v.x + "," + v.y + "," + v.z);
+        }
+        if (v.life <= 0.5f || v.life > 1.5f) throw new AssertionError("popup life " + v.life);
+        // 击碎：本次增量 = 10 + 40 * maxHp
+        br.hp = 1;
+        int before = core.score;
+        hitBrickReflect(core, br, 1);
+        int expected = 10 + 40 * 3;
+        if (core.score - before != expected) throw new AssertionError("popup break score " + (core.score - before));
+        if (core.bricks.contains(br)) throw new AssertionError("broken brick still listed");
+        s.snapshotPopups(snaps);
+        if (snaps.size() != 2) throw new AssertionError("popup count after break " + snaps.size());
+        boolean crit = false;
+        for (GameSession.PopupView p : snaps) {
+            if (p.crit && p.amount == expected) crit = true;
+        }
+        if (!crit) throw new AssertionError("no crit popup with break bonus");
+        // 生命周期结束自动移除
+        for (int i = 0; i < 90; i++) s.tick(1f / 60f);
+        s.snapshotPopups(snaps);
+        if (!snaps.isEmpty()) throw new AssertionError("popups not expired: " + snaps.size());
+        // 重开关卡清空跳字
+        hitBrickReflect(core, core.bricks.get(0), 1);
+        s.snapshotPopups(snaps);
+        if (snaps.isEmpty()) throw new AssertionError("popup missing before level reload");
+        core.loadLevel(1);
+        s.snapshotPopups(snaps);
+        if (!snaps.isEmpty()) throw new AssertionError("popups leaked across level load");
+        System.out.println("score popups OK: hit +20, break +130, lifetime, level reset");
+    }
+
+    private static byte[] zipOf(String[]... entries) throws java.io.IOException {
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(bo);
+        for (String[] e : entries) {
+            zo.putNextEntry(new java.util.zip.ZipEntry(e[0]));
+            zo.write(e[1].getBytes("UTF-8"));
+            zo.closeEntry();
+        }
+        zo.close();
+        return bo.toByteArray();
+    }
+
+    private static void testImportZip() throws Exception {
+        File base = new File("/tmp/rime-test-import-" + System.nanoTime());
+        ModRuntime rt = new ModRuntime(base);
+        rt.loadAll();
+        String mf = "id = zip_mod\nname = \"Zip Mod\"\nname_en = \"Zip Mod EN\"\nversion = 1.0\npriority = 5\n"
+                + "declare {\n  settings.toggle#on { label = On default = true }\n  settings.text#tag { label = Tag default = \"hi\" }\n}\n";
+        String js = "on hud() { if (!setting(\"on\", 1)) { return; } act.text = \"ZIP \" + setting(\"tag\", \"hi\"); }\n";
+        byte[] pack = zipOf(
+                new String[]{"zip_mod/mod.txt", mf},
+                new String[]{"zip_mod/mod.js", js},
+                new String[]{"zip_mod/junk.bin", "ignored"},
+                new String[]{"../evil.txt", "evil"},
+                new String[]{"__MACOSX/zip_mod/._mod.txt", "junk"});
+        ModRuntime.ImportResult r = rt.importZip(pack);
+        if (!r.ok || !"zip_mod".equals(r.modId)) throw new AssertionError("import failed: " + r.error);
+        if (!"Zip Mod".equals(r.name)) throw new AssertionError("import name " + r.name);
+        File dir = new File(new File(base, "mods"), "zip_mod");
+        if (!new File(dir, "mod.txt").isFile() || !new File(dir, "mod.js").isFile()) throw new AssertionError("import files missing");
+        if (new File(dir, "junk.bin").exists()) throw new AssertionError("junk file copied");
+        if (new File(base, "evil.txt").exists() || new File(base, "mods/evil.txt").exists() || new File(base.getParentFile(), "evil.txt").exists()) {
+            throw new AssertionError("zip slip wrote outside target");
+        }
+        if (!mf.equals(ModRuntime.readText(new File(dir, "mod.txt")))) throw new AssertionError("manifest content mismatch");
+        rt.loadAll();
+        ModRuntime.Mod m = rt.byId("zip_mod");
+        if (m == null || m.failed) throw new AssertionError("zip mod load: " + (m == null ? "null" : m.error));
+        rt.setEnabled("aurora_arena", false);
+        rt.setEnabled("neon_combo", false);
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        rt.bind(s);
+        s.attachMods(rt);
+        s.core.update(1f / 60f, 0f, false);
+        if (!"ZIP hi".equals(s.core.hudText())) throw new AssertionError("zip hud: " + s.core.hudText());
+        rt.setSetting("zip_mod", "tag", "hey");
+        s.core.update(1f / 60f, 0f, false);
+        if (!"ZIP hey".equals(s.core.hudText())) throw new AssertionError("zip hud after setting: " + s.core.hudText());
+        // 根目录布局 + 覆盖更新
+        byte[] pack2 = zipOf(
+                new String[]{"mod.txt", "id = zip_mod\nname = \"Zip Mod 2\"\nversion = 2.0\n"},
+                new String[]{"mod.js", "on hud() { act.text = \"ZIP2\"; }\n"});
+        r = rt.importZip(pack2);
+        if (!r.ok) throw new AssertionError("re-import failed: " + r.error);
+        rt.loadAll();
+        m = rt.byId("zip_mod");
+        if (m == null || m.failed || !"2.0".equals(m.manifest.version)) throw new AssertionError("zip mod update failed");
+        rt.setEnabled("aurora_arena", false);
+        rt.setEnabled("neon_combo", false);
+        s.attachMods(rt);
+        s.core.update(1f / 60f, 0f, false);
+        if (!"ZIP2".equals(s.core.hudText())) throw new AssertionError("zip hud after update: " + s.core.hudText());
+        // 校验失败用例
+        ModRuntime.ImportResult bad = rt.importZip(zipOf(new String[]{"readme.txt", "x"}));
+        if (bad.ok || !bad.error.contains("mod.txt")) throw new AssertionError("missing manifest accepted: " + bad.error);
+        ModRuntime.ImportResult builtin = rt.importZip(zipOf(new String[]{"mod.txt", "id = aurora_arena\nname = x\n"}));
+        if (builtin.ok || !builtin.error.contains("built-in")) throw new AssertionError("builtin overwrite accepted: " + builtin.error);
+        ModRuntime.ImportResult syntax = rt.importZip(zipOf(
+                new String[]{"mod.txt", "id = syn_mod\nname = syn\n"},
+                new String[]{"mod.js", "on hud() { this is bad"}));
+        if (syntax.ok || !syntax.error.contains("mod.js")) throw new AssertionError("bad script accepted: " + syntax.error);
+        ModRuntime.ImportResult dup = rt.importZip(zipOf(
+                new String[]{"a/mod.txt", "id = a\nname = a\n"},
+                new String[]{"b/mod.txt", "id = b\nname = b\n"}));
+        if (dup.ok || !dup.error.contains("multiple")) throw new AssertionError("multiple manifests accepted: " + dup.error);
+        ModRuntime.ImportResult empty = rt.importZip(new byte[0]);
+        if (empty.ok) throw new AssertionError("empty package accepted");
+        ModRuntime.ImportResult badid = rt.importZip(zipOf(new String[]{"mod.txt", "id = Bad-Id\nname = x\n"}));
+        if (badid.ok) throw new AssertionError("invalid id accepted");
+        // 失败导入不应破坏已安装模组
+        rt.loadAll();
+        m = rt.byId("zip_mod");
+        if (m == null || m.failed) throw new AssertionError("existing mod damaged by failed import");
+        System.out.println("import OK: zip package, overwrite, validation, zip safety");
+    }
+
+    public static void main(String[] args) throws Exception {
         testSettings();
         testParticleCap();
         testSession();
         testSessionExtras();
         testMods();
+        testScorePopups();
+        testImportZip();
         testBrickLayout();
         testUpdateChecker();
         System.out.println("rime version " + com.rime.physics.RimeWorld.version());
