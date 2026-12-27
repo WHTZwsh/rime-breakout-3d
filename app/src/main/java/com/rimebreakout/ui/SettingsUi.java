@@ -146,33 +146,29 @@ public final class SettingsUi {
 
     public void show() {
         if (dialog != null && dialog.isShowing()) return;
-        final Dialog d = new Dialog(ctx);
+        final Dialog d = new Dialog(ctx, Md3.dialogTheme(ctx));
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout shell = new LinearLayout(ctx);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_LOW, 28, Md3.OUTLINE, 1));
+        shell.setClipToOutline(true);
 
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(20), dp(12), dp(10), dp(12));
+        topBar.setPadding(dp(20), dp(10), dp(12), dp(10));
         dlgTitle = Md3.label(ctx, "", 20f, Md3.ON_SURFACE, true);
         topBar.addView(dlgTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        TextView closeIcon = Md3.label(ctx, "✕", 22f, Md3.ON_SURFACE_VARIANT, false);
-        closeIcon.setGravity(Gravity.CENTER);
-        closeIcon.setPadding(dp(10), dp(6), dp(10), dp(6));
-        closeIcon.setClickable(true);
-        closeIcon.setFocusable(true);
+        View closeIcon = new Md3.CloseIconView(ctx);
         closeIcon.setContentDescription(t("关闭", "Close"));
-        Md3.applyRipple(closeIcon);
         closeIcon.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 d.dismiss();
             }
         });
-        topBar.addView(closeIcon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        topBar.addView(closeIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
         shell.addView(topBar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -198,7 +194,7 @@ public final class SettingsUi {
                 host.applyRenderer(1);
             }
         });
-        displayCard.addView(Md3.row(ctx, dlgRendererLabel, chipPair(84, dlgBtnGl, dlgBtnVk), 0.46f));
+        displayCard.addView(Md3.row(ctx, dlgRendererLabel, chipPair(76, dlgBtnGl, dlgBtnVk)), Md3.cardLp(ctx, 10));
 
         dlgLightLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgLightSwitch = new Md3.Switch(ctx, host.lighting());
@@ -208,7 +204,7 @@ public final class SettingsUi {
                 host.applyLighting(isChecked);
             }
         });
-        displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch, 0.62f));
+        displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 10));
         content.addView(displayCard, Md3.cardLp(ctx, 4));
 
         // 操控
@@ -276,7 +272,7 @@ public final class SettingsUi {
                 host.applyLanguage(1);
             }
         });
-        generalCard.addView(Md3.row(ctx, dlgLangLabel, chipPair(78, dlgBtnZh, dlgBtnEn), 0.46f));
+        generalCard.addView(Md3.row(ctx, dlgLangLabel, chipPair(72, dlgBtnZh, dlgBtnEn)), Md3.cardLp(ctx, 10));
         content.addView(generalCard, Md3.cardLp(ctx, 12));
 
         // 积分跳字
@@ -287,8 +283,10 @@ public final class SettingsUi {
         previewBox.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 16, Md3.OUTLINE, 1));
         previewBox.addView(popupPreview, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        popupCard.addView(previewBox, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(64)));
+        LinearLayout.LayoutParams pvlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
+        pvlp.topMargin = dp(10);
+        popupCard.addView(previewBox, pvlp);
         refreshPreview();
         hud.bindPreview(popupPreview);
 
@@ -299,6 +297,8 @@ public final class SettingsUi {
         for (int i = 0; i < 3; i++) {
             final int idx = i;
             TextView pill = Md3.chip(ctx, fontName(i), host.popupFont() == idx, 12f);
+            pill.setMinWidth(dp(56));
+            pill.setPadding(dp(10), dp(8), dp(10), dp(8));
             pill.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -309,11 +309,12 @@ public final class SettingsUi {
                 }
             });
             dlgPopupFontPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(4);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(6);
             fontRow.addView(pill, lp);
         }
-        popupCard.addView(Md3.row(ctx, dlgPopupFontLabel, fontRow, 0.36f));
+        popupCard.addView(Md3.row(ctx, dlgPopupFontLabel, fontRow), Md3.cardLp(ctx, 10));
 
         LinearLayout strokeHead = new LinearLayout(ctx);
         strokeHead.setOrientation(LinearLayout.HORIZONTAL);
@@ -352,6 +353,8 @@ public final class SettingsUi {
         for (int i = 0; i < STROKE_COLORS.length; i++) {
             final int idx = i;
             TextView pill = Md3.chip(ctx, colorName(i), host.popupStrokeColor() == STROKE_COLORS[idx], 11f);
+            pill.setMinWidth(dp(42));
+            pill.setPadding(dp(8), dp(8), dp(8), dp(8));
             pill.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -362,11 +365,12 @@ public final class SettingsUi {
                 }
             });
             dlgPopupColorPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(3);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(4);
             colorRow.addView(pill, lp);
         }
-        popupCard.addView(Md3.row(ctx, dlgPopupColorLabel, colorRow, 0.30f));
+        popupCard.addView(Md3.row(ctx, dlgPopupColorLabel, colorRow), Md3.cardLp(ctx, 10));
         content.addView(popupCard, Md3.cardLp(ctx, 12));
 
         // 模组
@@ -386,22 +390,17 @@ public final class SettingsUi {
         rebuildModsUi();
         content.addView(modsCard, Md3.cardLp(ctx, 12));
 
-        int screenW = ctx.getResources().getDisplayMetrics().widthPixels;
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
-        int targetW = Math.min(dp(640), (int) (screenW * 0.92f));
-        int maxH = (int) (screenH * 0.88f);
-        int contentW = targetW - dp(32) - dp(32);
-        content.measure(View.MeasureSpec.makeMeasureSpec(contentW, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        int reserved = dp(112);
-        int scrollH = Math.min(content.getMeasuredHeight(), Math.max(dp(120), maxH - reserved));
-        ScrollView scroll = new ScrollView(ctx);
+        // 预留顶部栏（约 60dp）+ 底部操作栏（约 68dp）+ 安全余量（20dp），保证弹窗总高度不超过屏幕 86%
+        int maxScrollH = Math.max(dp(100), (int) (screenH * 0.86f) - dp(148));
+        Md3.MaxHeightScrollView scroll = new Md3.MaxHeightScrollView(ctx);
+        scroll.setMaxHeightPx(maxScrollH);
         scroll.setVerticalScrollBarEnabled(true);
         scroll.setFillViewport(false);
         scroll.addView(content, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         shell.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, scrollH));
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout actionRow = new LinearLayout(ctx);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -431,33 +430,25 @@ public final class SettingsUi {
 
         updateLanguage();
         dialog = d;
-        d.setContentView(shell);
-        d.setCanceledOnTouchOutside(true);
         host.onDialogOpened(d);
-        d.show();
-        Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            WindowManager.LayoutParams lp = w.getAttributes();
-            lp.dimAmount = 0.6f;
-            lp.gravity = Gravity.CENTER;
-            w.setAttributes(lp);
-            w.setLayout(targetW, WindowManager.LayoutParams.WRAP_CONTENT);
-        }
+        Md3.finishDialog(ctx, d, shell, 620, 0.88f);
     }
 
     public void refreshPreview() {
         hud.refreshPopupPreview(popupPreview);
     }
 
-    private LinearLayout chipPair(int widthDp, TextView a, TextView b) {
+    private LinearLayout chipPair(int minWidthDp, TextView a, TextView b) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(dp(widthDp), LinearLayout.LayoutParams.WRAP_CONTENT);
+        a.setMinWidth(dp(minWidthDp));
+        b.setMinWidth(dp(minWidthDp));
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         p1.rightMargin = dp(8);
         row.addView(a, p1);
-        row.addView(b, new LinearLayout.LayoutParams(dp(widthDp), LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(b, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         return row;
     }
 
@@ -585,7 +576,8 @@ public final class SettingsUi {
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         tlp.leftMargin = dp(8);
         head.addView(toggle, tlp);
-        block.addView(head);
+        block.addView(head, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         String sub = m.manifest.version
                 + (m.manifest.author.isEmpty() ? "" : " · " + m.manifest.author)
@@ -658,7 +650,7 @@ public final class SettingsUi {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = Md3.label(ctx, label, 13.5f, Md3.ON_SURFACE, false);
-        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.44f));
+        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         if ("toggle".equals(it.type)) {
             final Md3.Switch sw = new Md3.Switch(ctx, ModRuntime.boolOf(cur));
@@ -687,6 +679,7 @@ public final class SettingsUi {
                 String txt = k < labels.size() ? labels.get(k) : values.get(k);
                 boolean sel = ModRuntime.str(cur, "").equals(values.get(k));
                 pills[k] = Md3.chip(ctx, txt, sel, 11.5f);
+                pills[k].setPadding(dp(10), dp(7), dp(10), dp(7));
                 pills[k].setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -699,7 +692,10 @@ public final class SettingsUi {
                 if (k > 0) lp.leftMargin = dp(4);
                 opts.addView(pills[k], lp);
             }
-            row.addView(opts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f));
+            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            olp.leftMargin = dp(8);
+            row.addView(opts, olp);
             return row;
         }
         if ("text".equals(it.type)) {
@@ -707,8 +703,9 @@ public final class SettingsUi {
             ed.setText(ModRuntime.str(cur, ""));
             ed.setTextSize(13f);
             ed.setTextColor(Md3.ON_SURFACE);
+            ed.setHintTextColor(Md3.ON_SURFACE_VARIANT);
             ed.setSingleLine(true);
-            ed.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER, 12, Md3.OUTLINE, 1));
+            ed.setBackground(Md3.editTextBg(ctx));
             ed.setPadding(dp(12), dp(8), dp(12), dp(8));
             ed.setOnEditorActionListener(new TextView.OnEditorActionListener() {
                 @Override
@@ -717,8 +714,7 @@ public final class SettingsUi {
                     return true;
                 }
             });
-            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f);
+            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(180), LinearLayout.LayoutParams.WRAP_CONTENT);
             elp.leftMargin = dp(8);
             row.addView(ed, elp);
             return row;
@@ -731,6 +727,7 @@ public final class SettingsUi {
         SeekBar bar = Md3.slider(ctx, steps,
                 range <= 0.0 ? 0 : (int) Math.round((val - minV) / range * steps));
         final TextView valView = Md3.label(ctx, formatSlider(it, val), 12.5f, Md3.PRIMARY, true);
+        valView.setGravity(Gravity.END);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
@@ -753,8 +750,7 @@ public final class SettingsUi {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(valView);
         box.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.56f);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(180), LinearLayout.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = dp(8);
         row.addView(box, blp);
         return row;

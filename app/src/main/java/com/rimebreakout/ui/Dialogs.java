@@ -4,12 +4,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -50,27 +47,43 @@ public final class Dialogs {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_LOW, 28, Md3.OUTLINE, 1));
-        box.setPadding(dp(24), dp(20), dp(24), dp(20));
+        box.setClipToOutline(true);
         return box;
     }
 
+    private Md3.MaxHeightScrollView boundedScroll(View child) {
+        Md3.MaxHeightScrollView scroll = new Md3.MaxHeightScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(true);
+        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+        scroll.setMaxHeightPx(Math.max(dp(110), (int) (screenH * 0.86f) - dp(176)));
+        scroll.addView(child, new android.widget.ScrollView.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
     public Dialog showAbout() {
-        final Dialog dialog = new Dialog(ctx);
+        final Dialog dialog = new Dialog(ctx, Md3.dialogTheme(ctx));
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = shell();
-        box.addView(Md3.label(ctx, t("关于", "About"), 20f, Md3.ON_SURFACE, true));
+
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(20), dp(24), dp(4));
+
+        content.addView(Md3.label(ctx, t("关于", "About"), 20f, Md3.ON_SURFACE, true));
         TextView msg = Md3.label(ctx, host.aboutText(), 14.5f, Md3.ON_SURFACE_VARIANT, false);
         msg.setLineSpacing(dp(5), 1.0f);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         mlp.topMargin = dp(14);
-        box.addView(msg, mlp);
+        content.addView(msg, mlp);
 
         TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_TONAL, 14f);
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ulp.topMargin = dp(16);
-        box.addView(checkBtn, ulp);
+        ulp.bottomMargin = dp(8);
+        content.addView(checkBtn, ulp);
         checkBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -78,13 +91,15 @@ public final class Dialogs {
             }
         });
 
+        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        Md3.MaxHeightScrollView scroll = boundedScroll(content);
+        box.addView(scroll, scrollLp);
+
         LinearLayout bottom = new LinearLayout(ctx);
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
-        TextView close = Md3.button(ctx, t("关闭", "Close"), Md3.BUTTON_FILLED, 14f);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        clp.rightMargin = dp(10);
-        bottom.addView(close, clp);
+        bottom.setPadding(dp(24), dp(12), dp(24), dp(20));
 
         Bitmap ghBitmap = null;
         try {
@@ -95,9 +110,9 @@ public final class Dialogs {
             ghBitmap = null;
         }
         ImageView ghBtn = new ImageView(ctx);
-        ghBtn.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 20, Md3.OUTLINE, 1));
-        ghBtn.setPadding(dp(11), dp(11), dp(11), dp(11));
+        ghBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
         ghBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Md3.applyRoundedRipple(ghBtn, Md3.SURFACE_CONTAINER_HIGH, Md3.OUTLINE, 1, 20);
         if (ghBitmap != null) {
             ghBtn.setImageBitmap(ghBitmap);
             ghBtn.setColorFilter(Md3.ON_SURFACE);
@@ -107,38 +122,43 @@ public final class Dialogs {
         }
         ghBtn.setClickable(true);
         ghBtn.setFocusable(true);
-        Md3.applyRipple(ghBtn);
+        ghBtn.setContentDescription("GitHub");
         ghBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.openUrl(host.githubUrl());
             }
         });
-        bottom.addView(ghBtn, new LinearLayout.LayoutParams(dp(46), dp(46)));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(12);
-        box.addView(bottom, blp);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        glp.rightMargin = dp(12);
+        bottom.addView(ghBtn, glp);
 
+        TextView close = Md3.button(ctx, t("关闭", "Close"), Md3.BUTTON_FILLED, 14f);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        bottom.addView(close, clp);
         close.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 dialog.dismiss();
             }
         });
-        dialog.setContentView(box);
-        dialog.setCanceledOnTouchOutside(true);
+        box.addView(bottom, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         host.onDialogOpened(dialog);
-        dialog.show();
-        applyDialogWindow(dialog, 500, 0.78f);
+        Md3.finishDialog(ctx, dialog, box, 500, 0.86f);
         return dialog;
     }
 
     public Dialog showUpdate(final UpdateChecker.Result result) {
         final boolean hasUpdate = result.ok && result.hasUpdate;
-        final Dialog dialog = new Dialog(ctx);
+        final Dialog dialog = new Dialog(ctx, Md3.dialogTheme(ctx));
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = shell();
+
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(24), dp(20), dp(24), dp(8));
 
         String titleText;
         String msgText;
@@ -154,16 +174,21 @@ public final class Dialogs {
             msgText = t("当前版本 v" + result.currentVersion + " 已是最新版本，没有新版本。",
                     "Version v" + result.currentVersion + " is up to date. No new version is available.");
         }
-        box.addView(Md3.label(ctx, titleText, 20f, Md3.ON_SURFACE, true));
+        content.addView(Md3.label(ctx, titleText, 20f, Md3.ON_SURFACE, true));
         TextView msg = Md3.label(ctx, msgText, 14.5f, Md3.ON_SURFACE_VARIANT, false);
         msg.setLineSpacing(dp(4), 1.0f);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         mlp.topMargin = dp(14);
-        box.addView(msg, mlp);
+        content.addView(msg, mlp);
+
+        Md3.MaxHeightScrollView scroll = boundedScroll(content);
+        box.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(dp(24), dp(12), dp(24), dp(20));
         if (hasUpdate) {
             TextView later = Md3.button(ctx, t("稍后", "Later"), Md3.BUTTON_OUTLINED, 14f);
             TextView update = Md3.button(ctx, t("前往更新", "Update"), Md3.BUTTON_FILLED, 14f);
@@ -190,8 +215,7 @@ public final class Dialogs {
             });
         } else {
             TextView ok = Md3.button(ctx, t("确定", "OK"), Md3.BUTTON_FILLED, 14f);
-            row.addView(ok, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            row.addView(ok, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             ok.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -199,28 +223,11 @@ public final class Dialogs {
                 }
             });
         }
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rlp.topMargin = dp(20);
-        box.addView(row, rlp);
-        dialog.setContentView(box);
-        dialog.setCanceledOnTouchOutside(true);
-        host.onDialogOpened(dialog);
-        dialog.show();
-        applyDialogWindow(dialog, 480, 0.74f);
-        return dialog;
-    }
+        box.addView(row, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-    private void applyDialogWindow(Dialog dialog, int maxDp, float fraction) {
-        Window w = dialog.getWindow();
-        if (w == null) return;
-        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        WindowManager.LayoutParams lp = w.getAttributes();
-        lp.dimAmount = 0.6f;
-        lp.gravity = Gravity.CENTER;
-        w.setAttributes(lp);
-        int screen = ctx.getResources().getDisplayMetrics().widthPixels;
-        w.setLayout(Math.min(dp(maxDp), (int) (screen * fraction)), WindowManager.LayoutParams.WRAP_CONTENT);
+        host.onDialogOpened(dialog);
+        Md3.finishDialog(ctx, dialog, box, 480, 0.86f);
+        return dialog;
     }
 }

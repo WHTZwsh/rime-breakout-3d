@@ -8,7 +8,7 @@ import android.view.View;
 
 import com.rimebreakout.ui.Md3;
 
-/** MD3 圆形图标按钮：容器层级 + 原生波纹 + 自绘齿轮。 */
+/** MD3 圆形图标按钮：圆角/圆形波纹背景（background）+ 自绘齿轮（onDraw 位于波纹之上，绝不被遮盖）。 */
 public final class GearView extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -20,7 +20,7 @@ public final class GearView extends View {
         setFocusable(true);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
-        Md3.applyRipple(this);
+        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, Md3.OUTLINE, Md3.dp(context, 1));
     }
 
     @Override
@@ -32,13 +32,9 @@ public final class GearView extends View {
         float cy = h * 0.5f;
         float r = Math.min(w, h) * 0.5f;
         fill.setStyle(Paint.Style.FILL);
-        fill.setColor(isPressed() ? Md3.PRIMARY_CONTAINER : Md3.SURFACE_CONTAINER_HIGH);
-        canvas.drawCircle(cx, cy, r - r * 0.05f, fill);
-        stroke.setStrokeWidth(Math.max(1f, r * 0.045f));
-        stroke.setColor(isPressed() ? Md3.PRIMARY : Md3.OUTLINE);
-        canvas.drawCircle(cx, cy, r - r * 0.075f, stroke);
 
-        fill.setColor(isPressed() ? Md3.ON_PRIMARY_CONTAINER : Md3.ON_SURFACE);
+        int iconColor = isPressed() ? Md3.PRIMARY : Md3.ON_SURFACE;
+        fill.setColor(iconColor);
         float body = r * 0.37f;
         float toothLen = r * 0.21f;
         float toothW = r * 0.15f;
@@ -49,7 +45,7 @@ public final class GearView extends View {
             canvas.drawRoundRect(rect, toothW * 0.35f, toothW * 0.35f, fill);
             canvas.restore();
         }
-        stroke.setColor(isPressed() ? Md3.ON_PRIMARY_CONTAINER : Md3.ON_SURFACE);
+        stroke.setColor(iconColor);
         stroke.setStrokeWidth(r * 0.155f);
         canvas.drawCircle(cx, cy, body * 0.84f, stroke);
         stroke.setStrokeWidth(r * 0.085f);

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="rime_bg">#FF0F1117</color>
+    <color name="rime_primary">#FF6FE7FF</color>
+    <color name="rime_on_surface">#FFE6EAF2</color>
+    <color name="rime_on_surface_variant">#FFA6B2C4</color>
+    <color name="rime_ripple">#336FE7FF</color>
+</resources>

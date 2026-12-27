@@ -68,6 +68,8 @@ public final class HudLayer {
         popupLayer.setFocusable(false);
 
         hudView = new TextView(ctx);
+        hudView.setClickable(false);
+        hudView.setFocusable(false);
         hudView.setTypeface(Md3.medium(ctx));
         hudView.setTextSize(17f);
         hudView.setTextColor(Md3.ON_SURFACE);
@@ -77,6 +79,8 @@ public final class HudLayer {
         hudView.setPadding(Md3.dp(ctx, 16), Md3.dp(ctx, 8), Md3.dp(ctx, 16), Md3.dp(ctx, 8));
 
         sideHudView = new TextView(ctx);
+        sideHudView.setClickable(false);
+        sideHudView.setFocusable(false);
         sideHudView.setTypeface(Md3.medium(ctx));
         sideHudView.setTextSize(18f);
         sideHudView.setTextColor(Md3.ON_PRIMARY_CONTAINER);
@@ -88,6 +92,8 @@ public final class HudLayer {
         sideHudView.setVisibility(View.GONE);
 
         statusView = new TextView(ctx);
+        statusView.setClickable(false);
+        statusView.setFocusable(false);
         statusView.setTypeface(Md3.medium(ctx));
         statusView.setTextSize(19f);
         statusView.setTextColor(Md3.ON_PRIMARY_CONTAINER);

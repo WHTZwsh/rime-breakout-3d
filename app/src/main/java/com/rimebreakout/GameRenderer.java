@@ -270,7 +270,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private Mesh sphere;
     private Mesh plane;
     private Mesh disc;
-    private FloatBuffer bgQuad;
+    private int bgVbo = 0;
+    private int bgVao = 0;
     private final float[] sceneBuf = new float[GameSession.SCENE_FLOATS];
 
     private final float[] proj = new float[16];
@@ -305,8 +306,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
 
     public GameRenderer(GameSession session) {
         this.session = session;
-        float[] quad = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
-        bgQuad = Mesh.floatBuffer(quad);
     }
 
     private static int compileShader(int type, String src) {
@@ -390,8 +389,32 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         sphere = Mesh.sphere(18, 28);
         plane = Mesh.plane();
         disc = Mesh.disc(28);
+        cube.initGl();
+        sphere.initGl();
+        plane.initGl();
+        disc.initGl();
+        initBgQuad();
         initInstancing();
         lastNano = 0L;
+    }
+
+    private void initBgQuad() {
+        float[] quad = {-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f};
+        int[] ids = new int[1];
+        GLES20.glGenBuffers(1, ids, 0);
+        bgVbo = ids[0];
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bgVbo);
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, quad.length * 4, Mesh.floatBuffer(quad), GLES20.GL_STATIC_DRAW);
+        int[] vaos = new int[1];
+        GLES30.glGenVertexArrays(1, vaos, 0);
+        bgVao = vaos[0];
+        GLES30.glBindVertexArray(bgVao);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, bgVbo);
+        GLES20.glEnableVertexAttribArray(0);
+        GLES20.glVertexAttribPointer(0, 2, GLES20.GL_FLOAT, false, 8, 0);
+        GLES20.glDisableVertexAttribArray(1);
+        GLES30.glBindVertexArray(0);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
     }
 
     private void initInstancing() {
@@ -409,14 +432,41 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
             GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, instArr.length * 4, null, GLES30.GL_DYNAMIC_DRAW);
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0);
-            for (int i = 2; i <= 5; i++) {
-                GLES30.glEnableVertexAttribArray(i);
-                GLES30.glVertexAttribDivisor(i, 1);
-            }
             instReady = true;
-        } catch (Exception e) {
+        } catch (Throwable e) {
             instReady = false;
         }
+    }
+
+    private void drawBackground(float sceneGlow) {
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+        GLES20.glDepthMask(false);
+        GLES20.glDisable(GLES20.GL_BLEND);
+        GLES20.glUseProgram(progBg);
+        int tail = Scene.TAIL_POS;
+        GLES20.glUniform1f(uBgAspect, aspect);
+        GLES20.glUniform3f(uBgTop, sceneBuf[tail + Scene.TAIL_BG_TOP], sceneBuf[tail + Scene.TAIL_BG_TOP + 1], sceneBuf[tail + Scene.TAIL_BG_TOP + 2]);
+        GLES20.glUniform3f(uBgBottom, sceneBuf[tail + Scene.TAIL_BG_BOTTOM], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 1], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 2]);
+        GLES20.glUniform3f(uGlowTint, sceneBuf[tail + Scene.TAIL_GLOW_TINT], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 1], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 2]);
+        GLES20.glUniform1f(uBgGlow, sceneGlow);
+        GLES20.glUniform1f(uBgVignette, sceneBuf[tail + Scene.TAIL_VIGNETTE]);
+        GLES30.glBindVertexArray(bgVao);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        GLES30.glBindVertexArray(0);
+    }
+
+    private void drawFloor() {
+        GLES20.glUseProgram(progFloor);
+        GLES20.glUniformMatrix4fv(uFloorViewProj, 1, false, viewProj, 0);
+        GLES20.glUniform3f(uFloorCamera, EYE[0], EYE[1], EYE[2]);
+        GLES20.glUniform3f(uFloorPos, 0f, 0f, -4.8f);
+        GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
+        GLES20.glUniform3f(uFloorScale, 10.8f, 1f, 13.2f);
+        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow);
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        plane.draw();
+        GLES20.glDisable(GLES20.GL_BLEND);
     }
 
     @Override
@@ -573,7 +623,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         int n = instCount[group];
         if (n <= 0) return;
         Mesh mesh = group == 0 ? cube : group == 1 ? sphere : group == 2 ? plane : disc;
-        mesh.drawInstanced(n, instStart[group] * INST_FLOATS * 4);
+        mesh.drawInstanced(instVbo[0], instStart[group] * INST_FLOATS * 4, n);
     }
 
     private void drawInstancedPath() {
@@ -584,34 +634,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
         if (lightGlow > 0f) lightGlow = Math.max(0f, Math.min(3f, lightGlow * sceneGlow));
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
-
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-        GLES20.glDepthMask(false);
-        GLES20.glDisable(GLES20.GL_BLEND);
-        GLES20.glUseProgram(progBg);
-        GLES20.glUniform1f(uBgAspect, aspect);
-        GLES20.glUniform3f(uBgTop, sceneBuf[tail + Scene.TAIL_BG_TOP], sceneBuf[tail + Scene.TAIL_BG_TOP + 1], sceneBuf[tail + Scene.TAIL_BG_TOP + 2]);
-        GLES20.glUniform3f(uBgBottom, sceneBuf[tail + Scene.TAIL_BG_BOTTOM], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 1], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 2]);
-        GLES20.glUniform3f(uGlowTint, sceneBuf[tail + Scene.TAIL_GLOW_TINT], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 1], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 2]);
-        GLES20.glUniform1f(uBgGlow, sceneGlow);
-        GLES20.glUniform1f(uBgVignette, sceneBuf[tail + Scene.TAIL_VIGNETTE]);
-        GLES20.glDisableVertexAttribArray(Mesh.ATTR_NORMAL);
-        GLES20.glEnableVertexAttribArray(Mesh.ATTR_POS);
-        bgQuad.position(0);
-        GLES20.glVertexAttribPointer(Mesh.ATTR_POS, 2, GLES20.GL_FLOAT, false, 0, bgQuad);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-
-        GLES20.glUseProgram(progFloor);
-        GLES20.glUniformMatrix4fv(uFloorViewProj, 1, false, viewProj, 0);
-        GLES20.glUniform3f(uFloorCamera, EYE[0], EYE[1], EYE[2]);
-        GLES20.glUniform3f(uFloorPos, 0f, 0f, -4.8f);
-        GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
-        GLES20.glUniform3f(uFloorScale, 10.8f, 1f, 13.2f);
-        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow);
-        GLES20.glEnable(GLES20.GL_BLEND);
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        plane.draw();
-        GLES20.glDisable(GLES20.GL_BLEND);
+        drawBackground(sceneGlow);
+        drawFloor();
 
         instCursor = 0;
         for (int g = 0; g < GROUPS; g++) instCount[g] = 0;
@@ -655,16 +679,13 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_BLEND);
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
         if (instCursor > 0) {
             instUpload.clear();
             instUpload.put(instArr, 0, instCursor * INST_FLOATS);
             instUpload.flip();
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
             GLES30.glBufferSubData(GLES30.GL_ARRAY_BUFFER, 0, instCursor * INST_FLOATS * 4, instUpload);
-        }
-        for (int i = 2; i <= 5; i++) {
-            GLES30.glEnableVertexAttribArray(i);
-            GLES30.glVertexAttribDivisor(i, 1);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0);
         }
         GLES20.glUseProgram(progInst);
         GLES20.glUniformMatrix4fv(uInstViewProj, 1, false, viewProj, 0);
@@ -672,8 +693,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         uploadLights(uInstLightPos, uInstLightCol, uInstLightRad, uInstGlow);
         for (int g = 0; g < GROUPS; g++) drawInstGroup(g);
 
-        GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0);
-        for (int i = 2; i <= 5; i++) GLES20.glDisableVertexAttribArray(i);
         GLES20.glUseProgram(progObj);
         GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
         GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
@@ -711,12 +730,6 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void drawFallback() {
-        if (!instReady) {
-            for (int i = 2; i <= 5; i++) {
-                GLES30.glVertexAttribDivisor(i, 0);
-                GLES20.glDisableVertexAttribArray(i);
-            }
-        }
         GameCore core = session.core;
         updateLights(core);
         session.packScene(sceneBuf);
@@ -724,34 +737,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
         if (lightGlow > 0f) lightGlow = Math.max(0f, Math.min(3f, lightGlow * sceneGlow));
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
-
-        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
-        GLES20.glDepthMask(false);
-        GLES20.glDisable(GLES20.GL_BLEND);
-        GLES20.glUseProgram(progBg);
-        GLES20.glUniform1f(uBgAspect, aspect);
-        GLES20.glUniform3f(uBgTop, sceneBuf[tail + Scene.TAIL_BG_TOP], sceneBuf[tail + Scene.TAIL_BG_TOP + 1], sceneBuf[tail + Scene.TAIL_BG_TOP + 2]);
-        GLES20.glUniform3f(uBgBottom, sceneBuf[tail + Scene.TAIL_BG_BOTTOM], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 1], sceneBuf[tail + Scene.TAIL_BG_BOTTOM + 2]);
-        GLES20.glUniform3f(uGlowTint, sceneBuf[tail + Scene.TAIL_GLOW_TINT], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 1], sceneBuf[tail + Scene.TAIL_GLOW_TINT + 2]);
-        GLES20.glUniform1f(uBgGlow, sceneGlow);
-        GLES20.glUniform1f(uBgVignette, sceneBuf[tail + Scene.TAIL_VIGNETTE]);
-        GLES20.glDisableVertexAttribArray(Mesh.ATTR_NORMAL);
-        GLES20.glEnableVertexAttribArray(Mesh.ATTR_POS);
-        bgQuad.position(0);
-        GLES20.glVertexAttribPointer(Mesh.ATTR_POS, 2, GLES20.GL_FLOAT, false, 0, bgQuad);
-        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-
-        GLES20.glUseProgram(progFloor);
-        GLES20.glUniformMatrix4fv(uFloorViewProj, 1, false, viewProj, 0);
-        GLES20.glUniform3f(uFloorCamera, EYE[0], EYE[1], EYE[2]);
-        GLES20.glUniform3f(uFloorPos, 0f, 0f, -4.8f);
-        GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
-        GLES20.glUniform3f(uFloorScale, 10.8f, 1f, 13.2f);
-        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow);
-        GLES20.glEnable(GLES20.GL_BLEND);
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-        plane.draw();
-        GLES20.glDisable(GLES20.GL_BLEND);
+        drawBackground(sceneGlow);
+        drawFloor();
 
         GLES20.glUseProgram(progObj);
         GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
