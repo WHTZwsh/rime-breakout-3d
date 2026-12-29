@@ -63,6 +63,18 @@ public final class RimeWorld implements AutoCloseable {
         RimeNative.setSleepEnabled(p(), enabled);
     }
 
+    public boolean isSleepEnabled() {
+        return RimeNative.isSleepEnabled(p());
+    }
+
+    public void setWarmStartEnabled(boolean enabled) {
+        RimeNative.setWarmStartEnabled(p(), enabled);
+    }
+
+    public boolean isWarmStartEnabled() {
+        return RimeNative.isWarmStartEnabled(p());
+    }
+
     public void step(float dt) {
         RimeNative.step(p(), dt);
     }

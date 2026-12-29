@@ -22,6 +22,12 @@ final class RimeNative {
 
     static native void setSleepEnabled(long world, boolean enabled);
 
+    static native boolean isSleepEnabled(long world);
+
+    static native void setWarmStartEnabled(long world, boolean enabled);
+
+    static native boolean isWarmStartEnabled(long world);
+
     static native void step(long world, float dt);
 
     static native int addSphere(long world, float radius, float density, float x, float y, float z, int kind);
