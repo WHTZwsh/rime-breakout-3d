@@ -25,6 +25,7 @@ import com.rimebreakout.ui.Dialogs;
 import com.rimebreakout.ui.HudLayer;
 import com.rimebreakout.ui.Md3;
 import com.rimebreakout.ui.SettingsUi;
+import com.rimebreakout.ui.Theme;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -43,6 +44,7 @@ public final class MainActivity extends Activity
 
     private GameSession session;
     private FrameLayout gameContainer;
+    private FrameLayout themeRoot;
     private View currentGameView;
     private GearView settingsButton;
     private SharedPreferences prefs;
@@ -61,6 +63,7 @@ public final class MainActivity extends Activity
     private int popupFont = 0;
     private int popupStrokeColor = 0xFF0B1424;
     private float popupStrokeWidth = 4f;
+    private boolean updateCheckOnStart = true;
     private int openDialogs = 0;
     private boolean updateChecking = false;
     private boolean updateManual = false;
@@ -209,6 +212,8 @@ public final class MainActivity extends Activity
         popupFont = prefs.getInt("popup_font", 0);
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
+        updateCheckOnStart = prefs.getBoolean("update_check_on_start", true);
+        Theme.load(this);
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN, WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -235,6 +240,7 @@ public final class MainActivity extends Activity
         session.attachMods(mods);
 
         FrameLayout root = new FrameLayout(this);
+        themeRoot = root;
         root.setBackgroundColor(Md3.SURFACE);
         gameContainer = new FrameLayout(this);
         root.addView(gameContainer, new FrameLayout.LayoutParams(
@@ -392,6 +398,50 @@ public final class MainActivity extends Activity
         prefs.edit().putInt("popup_stroke_color", popupStrokeColor).apply();
     }
 
+    @Override
+    public int uiStyle() {
+        return Theme.style();
+    }
+
+    @Override
+    public int uiAccent() {
+        return Theme.accentIndex();
+    }
+
+    @Override
+    public boolean updateCheckOnStart() {
+        return updateCheckOnStart;
+    }
+
+    @Override
+    public void applyUiStyle(int style) {
+        Theme.setStyle(this, style);
+        onThemeChanged();
+    }
+
+    @Override
+    public void applyAccent(int accent) {
+        Theme.setAccent(this, accent);
+        onThemeChanged();
+    }
+
+    @Override
+    public void applyUpdateCheckOnStart(boolean value) {
+        updateCheckOnStart = value;
+        prefs.edit().putBoolean("update_check_on_start", updateCheckOnStart).apply();
+    }
+
+    /** 主题切换后刷新所有已挂载界面的令牌并重建设置面板。 */
+    private void onThemeChanged() {
+        if (themeRoot != null) themeRoot.setBackgroundColor(Md3.SURFACE);
+        if (hud != null) hud.restyle();
+        if (settingsButton != null) settingsButton.restyle();
+        if (settingsUi != null && settingsUi.dialog() != null && settingsUi.dialog().isShowing()) {
+            settingsUi.dialog().dismiss();
+            settingsUi.show();
+        }
+    }
+
     private void refreshUi() {
         settingsUi.updateLanguage();
     }
@@ -450,8 +500,12 @@ public final class MainActivity extends Activity
         startUpdateCheck(manual, false);
     }
 
-    /** 启动时或回到前台超时后的自动检测：initial 为 true 时给出可见的检测与结果反馈。 */
+    /** 启动时或回到前台超时后的自动检测：initial 为 true 时给出可见的检测与结果反馈；受设置开关控制。 */
     private void startAutoUpdateCheck(boolean initial) {
+        if (!updateCheckOnStart) {
+            lastAutoCheckMs = System.currentTimeMillis();
+            return;
+        }
         lastAutoCheckMs = System.currentTimeMillis();
         startUpdateCheck(false, initial);
     }

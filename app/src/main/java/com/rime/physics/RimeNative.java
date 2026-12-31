@@ -138,6 +138,23 @@ final class RimeNative {
 
     static native boolean getCcdEnabled(long world, int id);
 
+    static native void setSensor(long world, int id, boolean sensor);
+
+    static native boolean isSensor(long world, int id);
+
+    static native void setFilter(long world, int id, int group, int mask);
+
+    static native int getFilterGroup(long world, int id);
+
+    static native int getFilterMask(long world, int id);
+
+    static native void getAabb(long world, int id, float[] out6);
+
+    static native boolean raycast(long world, float ox, float oy, float oz,
+            float dx, float dy, float dz, float maxT, float[] out8);
+
+    static native boolean pointQuery(long world, float x, float y, float z, float[] out8);
+
     static native int addDistanceJoint(long world, int a, int b,
             float lax, float lay, float laz, float lbx, float lby, float lbz,
             float length, float compliance, float damping);

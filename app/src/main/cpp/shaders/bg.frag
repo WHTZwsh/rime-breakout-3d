@@ -20,5 +20,7 @@ void main() {
     vec2 vg = (uv - 0.5) * vec2(pc.aspect * 0.7, 1.0);
     float vig = smoothstep(1.25, 0.2, length(vg));
     col *= mix(1.0, 0.5 + 0.5 * vig, clamp(pc.vignette, 0.0, 1.0));
+    float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    col += dither / 160.0;
     fragColor = vec4(col, 1.0);
 }

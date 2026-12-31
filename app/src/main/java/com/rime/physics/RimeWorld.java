@@ -297,6 +297,52 @@ public final class RimeWorld implements AutoCloseable {
         return RimeNative.getCcdEnabled(p(), id);
     }
 
+    /** 0.6.0：传感器刚体——只产生接触事件，不产生碰撞响应。 */
+    public void setSensor(int id, boolean sensor) {
+        RimeNative.setSensor(p(), id, sensor);
+    }
+
+    public boolean isSensor(int id) {
+        return RimeNative.isSensor(p(), id);
+    }
+
+    /** 0.6.0：碰撞过滤——双向掩码均匹配才允许碰撞（group=1/mask=0xFFFF 默认全通过）。 */
+    public void setFilter(int id, int group, int mask) {
+        RimeNative.setFilter(p(), id, group & 0xFFFF, mask & 0xFFFF);
+    }
+
+    public int getFilterGroup(int id) {
+        return RimeNative.getFilterGroup(p(), id);
+    }
+
+    public int getFilterMask(int id) {
+        return RimeNative.getFilterMask(p(), id);
+    }
+
+    /** 0.6.0：读取刚体世界空间 AABB（out[0..2] = min，out[3..5] = max）。 */
+    public void getAabb(int id, float[] out6) {
+        if (out6 == null || out6.length < 6) {
+            throw new IllegalArgumentException("out6 must hold 6 floats");
+        }
+        RimeNative.getAabb(p(), id, out6);
+    }
+
+    /** 0.6.0：射线投射。out8 = {handle, t, px, py, pz, nx, ny, nz}；返回是否命中。 */
+    public boolean raycast(float ox, float oy, float oz, float dx, float dy, float dz, float maxT, float[] out8) {
+        if (out8 == null || out8.length < 8) {
+            throw new IllegalArgumentException("out8 must hold 8 floats");
+        }
+        return RimeNative.raycast(p(), ox, oy, oz, dx, dy, dz, maxT, out8);
+    }
+
+    /** 0.6.0：点查询。out8 = {handle, distance, px, py, pz, nx, ny, nz}；返回是否命中。 */
+    public boolean pointQuery(float x, float y, float z, float[] out8) {
+        if (out8 == null || out8.length < 8) {
+            throw new IllegalArgumentException("out8 must hold 8 floats");
+        }
+        return RimeNative.pointQuery(p(), x, y, z, out8);
+    }
+
     public int addDistanceJoint(int a, int b,
             float lax, float lay, float laz, float lbx, float lby, float lbz,
             float length, float compliance, float damping) {

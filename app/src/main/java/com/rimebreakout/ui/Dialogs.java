@@ -48,7 +48,7 @@ public final class Dialogs {
     private LinearLayout shell() {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 28));
+        box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, Md3.RADIUS_DIALOG));
         box.setClipToOutline(true);
         return box;
     }

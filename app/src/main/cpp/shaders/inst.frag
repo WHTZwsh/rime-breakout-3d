@@ -31,9 +31,12 @@ void main() {
     vec3 l = normalize(vec3(-0.35, 0.9, 0.35));
     float diff = max(dot(n, l), 0.0);
     vec3 h = normalize(l + v);
-    float spec = pow(max(dot(n, h), 0.0), 48.0) * vParams.x;
+    float nh = max(dot(n, h), 0.0);
+    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vParams.x;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * vParams.y;
-    vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * vColor.a;
+    float hemi = 0.30 + 0.12 * (n.y * 0.5 + 0.5);
+    float fill = max(dot(n, normalize(vec3(0.65, -0.15, -0.75))), 0.0) * 0.15;
+    vec3 col = base * hemi + base * (0.70 * diff + fill) + vec3(spec) + base * rim + base * vColor.a;
     float glow = cam.lInfo.x;
     int nL = int(cam.lInfo.y + 0.5);
     float acc = 0.0;

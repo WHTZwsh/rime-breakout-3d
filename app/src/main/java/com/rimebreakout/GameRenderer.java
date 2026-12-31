@@ -63,14 +63,17 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    vec3 l = normalize(vec3(-0.35, 0.9, 0.35));\n" +
             "    float diff = max(dot(n, l), 0.0);\n" +
             "    vec3 h = normalize(l + v);\n" +
-            "    float spec = pow(max(dot(n, h), 0.0), 48.0) * uSpec;\n" +
+            "    float nh = max(dot(n, h), 0.0);\n" +
+            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * uSpec;\n" +
             "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * uRim;\n" +
             "    vec3 base = uColor;\n" +
             "    if (uPattern > 0.5) {\n" +
             "        float cap = smoothstep(0.45, 0.62, abs(vObj.y));\n" +
             "        base = mix(uColor, vec3(0.06, 0.45, 1.0), cap * 0.85);\n" +
             "    }\n" +
-            "    vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * uEmissive;\n" +
+            "    float hemi = 0.30 + 0.12 * (n.y * 0.5 + 0.5);\n" +
+            "    float fill = max(dot(n, normalize(vec3(0.65, -0.15, -0.75))), 0.0) * 0.15;\n" +
+            "    vec3 col = base * hemi + base * (0.70 * diff + fill) + vec3(spec) + base * rim + base * uEmissive;\n" +
             "    for (int i = 0; i < 6; i++) {\n" +
             "        vec3 dl = uLightPos[i] - vWorld;\n" +
             "        float ll = length(dl);\n" +
@@ -113,6 +116,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    vec2 vg = (vUv - 0.5) * vec2(uAspect * 0.7, 1.0);\n" +
             "    float vig = smoothstep(1.25, 0.2, length(vg));\n" +
             "    col *= mix(1.0, 0.5 + 0.5 * vig, clamp(uVignette, 0.0, 1.0));\n" +
+            "    float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;\n" +
+            "    col += dither / 160.0;\n" +
             "    gl_FragColor = vec4(col, 1.0);\n" +
             "}\n";
 
@@ -202,14 +207,17 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    vec3 l = normalize(vec3(-0.35, 0.9, 0.35));\n" +
             "    float diff = max(dot(n, l), 0.0);\n" +
             "    vec3 h = normalize(l + v);\n" +
-            "    float spec = pow(max(dot(n, h), 0.0), 48.0) * vColor.a;\n" +
+            "    float nh = max(dot(n, h), 0.0);\n" +
+            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vColor.a;\n" +
             "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * vParams.y;\n" +
             "    vec3 base = vColor.rgb;\n" +
             "    if (vParams.w > 0.5) {\n" +
             "        float cap = smoothstep(0.45, 0.62, abs(vObj.y));\n" +
             "        base = mix(vColor.rgb, vec3(0.06, 0.45, 1.0), cap * 0.85);\n" +
             "    }\n" +
-            "    vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * vParams.x;\n" +
+            "    float hemi = 0.30 + 0.12 * (n.y * 0.5 + 0.5);\n" +
+            "    float fill = max(dot(n, normalize(vec3(0.65, -0.15, -0.75))), 0.0) * 0.15;\n" +
+            "    vec3 col = base * hemi + base * (0.70 * diff + fill) + vec3(spec) + base * rim + base * vParams.x;\n" +
             "    for (int i = 0; i < 6; i++) {\n" +
             "        vec3 dl = uLightPos[i] - vWorld;\n" +
             "        float ll = length(dl);\n" +

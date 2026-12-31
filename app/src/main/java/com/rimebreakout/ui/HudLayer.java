@@ -131,6 +131,17 @@ public final class HudLayer {
         sideHudView.setContentDescription(host.t("连击", "Combo"));
     }
 
+    /** 主题切换后按新令牌刷新 HUD 胶囊样式。 */
+    public void restyle() {
+        hudView.setTextColor(Md3.ON_SURFACE);
+        hudView.setBackground(Md3.rounded(ctx, Md3.HUD_LABEL_BG, Md3.RADIUS_CARD));
+        sideHudView.setTextColor(Md3.ON_SECONDARY_CONTAINER);
+        sideHudView.setBackground(Md3.rounded(ctx, Md3.HUD_VALUE_BG, Md3.RADIUS_CARD));
+        statusView.setTextColor(Md3.ON_SURFACE);
+        statusView.setBackground(Md3.rounded(ctx, Md3.HUD_SCORE_BG, Md3.RADIUS_CARD));
+        popupStyleDirty = true;
+    }
+
     public void postHud(final String hud, final String status, final String side) {
         if (!hud.equals(hudText)) {
             hudText = hud;

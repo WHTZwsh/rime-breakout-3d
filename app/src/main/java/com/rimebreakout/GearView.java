@@ -20,7 +20,14 @@ public final class GearView extends View {
         setFocusable(true);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
-        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, 0, 0f);
+        restyle();
+    }
+
+    /** 主题切换后按新令牌刷新按钮背景。 */
+    public void restyle() {
+        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, Md3.CARD_STROKE_COLOR,
+                Md3.CARD_STROKE_DP > 0 ? Md3.dp(getContext(), Md3.CARD_STROKE_DP) : 0f);
+        invalidate();
     }
 
     @Override

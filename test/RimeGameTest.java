@@ -392,6 +392,26 @@ public final class RimeGameTest {
         return rt;
     }
 
+    /** v4.3 起无内置模组：把模组写到磁盘 mods/<id>/ 再重载，模拟外部模组安装。 */
+    private static ModRuntime reloadWithDiskMods(ModRuntime rt, String[] ids) throws java.io.IOException {
+        for (String id : ids) {
+            File d = new File(new File(rt.rootDir(), "mods"), id);
+            if (!d.isDirectory() && !d.mkdirs()) throw new java.io.IOException("mkdir failed: " + d);
+            if (id.equals("aurora_arena")) {
+                ModRuntime.writeText(new File(d, ModRuntime.MANIFEST), AURORA_MANIFEST);
+                ModRuntime.writeText(new File(d, ModRuntime.SCRIPT), AURORA_SCRIPT);
+            } else if (id.equals("neon_combo")) {
+                ModRuntime.writeText(new File(d, ModRuntime.MANIFEST), COMBO_MANIFEST);
+                ModRuntime.writeText(new File(d, ModRuntime.SCRIPT), COMBO_SCRIPT);
+            } else {
+                throw new AssertionError("unknown test mod " + id);
+            }
+        }
+        ModRuntime reloaded = new ModRuntime(rt.rootDir());
+        reloaded.loadAll();
+        return reloaded;
+    }
+
     private static void testMods() throws java.io.IOException {
         try {
             ModManifest mf = ModManifest.parse("id = demo_mod\nname = Demo\nversion = 1.2\npriority = 5\n"
@@ -409,10 +429,11 @@ public final class RimeGameTest {
             throw new AssertionError(e);
         }
         ModRuntime rt = freshMods("a");
-        if (rt.mods().size() != 2) throw new AssertionError("builtin mods " + rt.mods().size());
+        if (rt.mods().size() != 0) throw new AssertionError("no builtin mods expected, got " + rt.mods().size());
+        rt = reloadWithDiskMods(rt, new String[]{"aurora_arena", "neon_combo"});
         ModRuntime.Mod aurora = rt.byId("aurora_arena");
         ModRuntime.Mod combo = rt.byId("neon_combo");
-        if (aurora == null || combo == null || aurora.failed || combo.failed) throw new AssertionError("builtin load failed: " + (aurora == null ? "null" : aurora.error) + " / " + (combo == null ? "null" : combo.error));
+        if (aurora == null || combo == null || aurora.failed || combo.failed) throw new AssertionError("disk mod load failed: " + (aurora == null ? "null" : aurora.error) + " / " + (combo == null ? "null" : combo.error));
         if (rt.settingsFor("aurora_arena").size() != 4) throw new AssertionError("aurora settings");
         if (rt.settingsFor("neon_combo").size() != 5) throw new AssertionError("combo settings " + rt.settingsFor("neon_combo").size());
         if (!"极光青".equals(rt.getSetting("aurora_arena", "aurora_palette"))) throw new AssertionError("default palette");
@@ -590,8 +611,9 @@ public final class RimeGameTest {
         s2.core.hooks().dispatch("launch", 8, 1, -7.9);
         if (Math.abs(s2.core.hooks().num[0] - 12f) > 1e-3f) throw new AssertionError("launch return " + s2.core.hooks().num[0]);
         File pdir = new File("/tmp/rime-test-persist-" + System.nanoTime());
-        ModRuntime p1 = new ModRuntime(pdir);
-        p1.loadAll();
+        ModRuntime p0 = new ModRuntime(pdir);
+        p0.loadAll();
+        final ModRuntime p1 = reloadWithDiskMods(p0, new String[]{"aurora_arena", "neon_combo"});
         p1.setSetting("aurora_arena", "aurora_rings", 5.0);
         p1.setSetting("aurora_arena", "aurora_palette", "暮光紫");
         p1.setSetting("neon_combo", "combo_on", false);
@@ -604,7 +626,7 @@ public final class RimeGameTest {
         if (!Boolean.FALSE.equals(p2.getSetting("neon_combo", "combo_on"))) throw new AssertionError("persist toggle " + p2.getSetting("neon_combo", "combo_on"));
         if (!Double.valueOf(6.0).equals(p2.getSetting("neon_combo", "combo_cap"))) throw new AssertionError("persist combo cap " + p2.getSetting("neon_combo", "combo_cap"));
         if (p2.isEnabled("aurora_arena")) throw new AssertionError("persist mod off");
-        System.out.println("mods OK: manifest, builtin aurora=" + rt.settingsFor("aurora_arena").size() + " combo=" + rt.settingsFor("neon_combo").size() + ", external mods OK");
+        System.out.println("mods OK: manifest, disk mods aurora=" + rt.settingsFor("aurora_arena").size() + " combo=" + rt.settingsFor("neon_combo").size() + ", no builtins, external mods OK");
     }
 
     private static void hitBrickReflect(GameCore core, GameCore.Brick br, int mult) throws Exception {
@@ -672,6 +694,7 @@ public final class RimeGameTest {
             }
         });
         ModRuntime cm = freshMods("hudside");
+        cm = reloadWithDiskMods(cm, new String[]{"neon_combo"});
         cm.bind(s3);
         s3.attachMods(cm);
         s3.tick(1f / 60f);
@@ -720,8 +743,6 @@ public final class RimeGameTest {
         rt.loadAll();
         ModRuntime.Mod m = rt.byId("zip_mod");
         if (m == null || m.failed) throw new AssertionError("zip mod load: " + (m == null ? "null" : m.error));
-        rt.setEnabled("aurora_arena", false);
-        rt.setEnabled("neon_combo", false);
         GameSession s = new GameSession(new GameSession.HudSink() {
             @Override
             public void postHud(String hud, String status) {
@@ -743,16 +764,12 @@ public final class RimeGameTest {
         rt.loadAll();
         m = rt.byId("zip_mod");
         if (m == null || m.failed || !"2.0".equals(m.manifest.version)) throw new AssertionError("zip mod update failed");
-        rt.setEnabled("aurora_arena", false);
-        rt.setEnabled("neon_combo", false);
         s.attachMods(rt);
         s.core.update(1f / 60f, 0f, false);
         if (!"ZIP2".equals(s.core.hudText())) throw new AssertionError("zip hud after update: " + s.core.hudText());
         // 校验失败用例
         ModRuntime.ImportResult bad = rt.importZip(zipOf(new String[]{"readme.txt", "x"}));
         if (bad.ok || !bad.error.contains("mod.txt")) throw new AssertionError("missing manifest accepted: " + bad.error);
-        ModRuntime.ImportResult builtin = rt.importZip(zipOf(new String[]{"mod.txt", "id = aurora_arena\nname = x\n"}));
-        if (builtin.ok || !builtin.error.contains("built-in")) throw new AssertionError("builtin overwrite accepted: " + builtin.error);
         ModRuntime.ImportResult syntax = rt.importZip(zipOf(
                 new String[]{"mod.txt", "id = syn_mod\nname = syn\n"},
                 new String[]{"mod.js", "on hud() { this is bad"}));
@@ -800,4 +817,159 @@ public final class RimeGameTest {
         System.out.println("restart OK: state=" + loose.state + " lives=" + loose.lives + " level=" + loose.level + " bricks=" + loose.remaining);
         System.out.println("game core tests OK");
     }
+
+    // ------------------------------------------------------------------ 测试用外部模组源（v4.3 移除内置模组后，从磁盘加载验证模组系统）
+
+    static final String AURORA_MANIFEST = ""
+            + "id = aurora_arena\n"
+            + "name = 极光竞技场\n"
+            + "name_en = \"Aurora Arena\"\n"
+            + "version = 1.0\n"
+            + "author = \"Rime Team\"\n"
+            + "description = \"用极光点亮场地：自定义天空底色、动态环境光与随机生成的极光粒子。所有数值都能在模组设置中调整。\"\n"
+            + "description_en = \"Light up the arena with an aurora sky, dynamic glow and floating aurora motes that appear at random positions. All values are tunable in the mod settings.\"\n"
+            + "priority = 10\n"
+            + "declare {\n"
+            + "  settings.toggle#aurora_on {\n"
+            + "    label = 启用极光\n"
+            + "    label_en = \"Enable Aurora\"\n"
+            + "    default = true\n"
+            + "  }\n"
+            + "  settings.slider#aurora_gain {\n"
+            + "    label = 环境光强度\n"
+            + "    label_en = \"Glow Strength\"\n"
+            + "    min = 0.2\n"
+            + "    max = 2.0\n"
+            + "    step = 0.05\n"
+            + "    default = 1.0\n"
+            + "  }\n"
+            + "  settings.slider#aurora_rings {\n"
+            + "    label = 粒子数量\n"
+            + "    label_en = \"Mote Count\"\n"
+            + "    min = 0\n"
+            + "    max = 8\n"
+            + "    step = 1\n"
+            + "    default = 3\n"
+            + "  }\n"
+            + "  settings.choice#aurora_palette {\n"
+            + "    label = 配色\n"
+            + "    label_en = \"Palette\"\n"
+            + "    options = [\"极光青\", \"暮光紫\"]\n"
+            + "    options_en = [\"Aurora Teal\", \"Twilight Violet\"]\n"
+            + "    default = 0\n"
+            + "  }\n"
+            + "}\n";
+
+    static final String AURORA_SCRIPT = ""
+            + "# 极光竞技场：极光天空 + 随机位置出现并淡入淡出的极光粒子\n"
+            + "fn aurora_rnd(seed) {\n"
+            + "    v = sin(seed * 12.9898) * 43758.5453;\n"
+            + "    return v - floor(v);\n"
+            + "}\n"
+            + "on scene() {\n"
+            + "    if (!setting(\"aurora_on\", 1)) { return; }\n"
+            + "    t = tick * 0.6;\n"
+            + "    if (setting(\"aurora_palette\", \"\") == \"暮光紫\") {\n"
+            + "        scene.bgTopR = 0.05; scene.bgTopG = 0.01; scene.bgTopB = 0.12;\n"
+            + "        scene.bgBottomR = 0.16; scene.bgBottomG = 0.04; scene.bgBottomB = 0.24;\n"
+            + "    } else {\n"
+            + "        scene.bgTopR = 0.006 + sin(t * 0.3) * 0.002; scene.bgTopG = 0.04; scene.bgTopB = 0.08;\n"
+            + "        scene.bgBottomR = 0.02; scene.bgBottomG = 0.14 + sin(t * 0.5) * 0.02; scene.bgBottomB = 0.16;\n"
+            + "    }\n"
+            + "    scene.glow = setting(\"aurora_gain\", 1.0);\n"
+            + "    scene.vignette = 0.75;\n"
+            + "    n = round(setting(\"aurora_rings\", 3));\n"
+            + "    i = 0;\n"
+            + "    while (i < n) {\n"
+            + "        lt = 1.5 + aurora_rnd(i * 9.7 + 3.1) * 1.4;\n"
+            + "        u = tick / lt + aurora_rnd(i * 4.3 + 1.7) * 8.0;\n"
+            + "        k = floor(u);\n"
+            + "        f = u - k;\n"
+            + "        seed = i * 19.37 + k * 7.13;\n"
+            + "        x = (aurora_rnd(seed) * 2.0 - 1.0) * 3.55;\n"
+            + "        y = 1.45 + aurora_rnd(seed + 1.31) * 2.7;\n"
+            + "        z = -8.5 + aurora_rnd(seed + 2.77) * 6.7;\n"
+            + "        tint = aurora_rnd(seed + 4.19);\n"
+            + "        size = 0.10 + aurora_rnd(seed + 5.53) * 0.10;\n"
+            + "        fade = 0.17;\n"
+            + "        a = min(f / fade, 1.0) * min((1.0 - f) / fade, 1.0);\n"
+            + "        if (setting(\"aurora_palette\", \"\") == \"暮光紫\") {\n"
+            + "            cr = 0.62 + tint * 0.28; cg = 0.32 + tint * 0.22; cb = 1.0;\n"
+            + "        } else {\n"
+            + "            cr = 0.16 + tint * 0.12; cg = 0.76 + tint * 0.22; cb = 0.62 + tint * 0.30;\n"
+            + "        }\n"
+            + "        scene.addSurface(1, x, y, z, size, size, size, cr, cg, cb, 1.7, 0.25, 0.0, a, 0.0);\n"
+            + "        i += 1;\n"
+            + "    }\n"
+            + "}\n";
+
+    static final String COMBO_MANIFEST = ""
+            + "id = neon_combo\n"
+            + "name = 连击霓虹\n"
+            + "name_en = \"Neon Combo\"\n"
+            + "version = 2.0\n"
+            + "author = \"Rime Team\"\n"
+            + "description = \"连续击碎砖块累计连击，得分随倍率上升；5 秒内未击砖或掉球即中断，连击提示显示在屏幕左侧。可自定义每层倍率与上限。\"\n"
+            + "description_en = \"Chain brick breaks for a rising score multiplier. The chain drops after 5 seconds without a brick hit or when the ball is lost; combo text sits on the left edge. Tune step and cap.\"\n"
+            + "priority = 20\n"
+            + "declare {\n"
+            + "  settings.toggle#combo_on {\n"
+            + "    label = 启用连击\n"
+            + "    label_en = \"Enable Combo\"\n"
+            + "    default = true\n"
+            + "  }\n"
+            + "  settings.slider#combo_step {\n"
+            + "    label = 每层倍率\n"
+            + "    label_en = \"Multiplier per hit\"\n"
+            + "    min = 0.1\n"
+            + "    max = 1.0\n"
+            + "    step = 0.05\n"
+            + "    default = 0.5\n"
+            + "  }\n"
+            + "  settings.slider#combo_cap {\n"
+            + "    label = 倍率上限\n"
+            + "    label_en = \"Multiplier cap\"\n"
+            + "    min = 1\n"
+            + "    max = 8\n"
+            + "    step = 1\n"
+            + "    default = 4\n"
+            + "  }\n"
+            + "  settings.toggle#combo_text {\n"
+            + "    label = 显示连击提示\n"
+            + "    label_en = \"Show combo text\"\n"
+            + "    default = true\n"
+            + "  }\n"
+            + "  settings.slider#combo_window {\n"
+            + "    label = 连击时限(秒)\n"
+            + "    label_en = \"Combo time limit (s)\"\n"
+            + "    min = 2\n"
+            + "    max = 10\n"
+            + "    step = 0.5\n"
+            + "    default = 5\n"
+            + "  }\n"
+            + "}\n";
+
+    static final String COMBO_SCRIPT = ""
+            + "on level_ready(lv) { combo = 0; last_hit = 0; last_lost = 0; }\n"
+            + "on brick_hit(col, row) {\n"
+            + "    if (!setting(\"combo_on\", 1)) { return 1; }\n"
+            + "    now = game.time;\n"
+            + "    win = setting(\"combo_window\", 5);\n"
+            + "    if (game.ballLost != last_lost) { combo = 0; last_lost = game.ballLost; }\n"
+            + "    if (combo > 0 && now - last_hit > win) { combo = 0; }\n"
+            + "    combo = combo + 1;\n"
+            + "    last_hit = now;\n"
+            + "    m = 1 + min(max(combo - 1, 0) * setting(\"combo_step\", 0.5), setting(\"combo_cap\", 4) - 1);\n"
+            + "    return round(m);\n"
+            + "}\n"
+            + "on tick(dt) {\n"
+            + "    if (!setting(\"combo_on\", 1)) { combo = 0; return; }\n"
+            + "    if (game.ballLost != last_lost) { last_lost = game.ballLost; combo = 0; }\n"
+            + "    if (combo > 0 && game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; }\n"
+            + "}\n"
+            + "on hud() {\n"
+            + "    if (!setting(\"combo_text\", 1) || combo < 2) { return; }\n"
+            + "    if (game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; return; }\n"
+            + "    act.\"leftText\" = \"COMBO x\" + combo;\n"
+            + "}\n";
 }

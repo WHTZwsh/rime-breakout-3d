@@ -158,6 +158,11 @@ public final class ModRuntime {
     }
 
     private final File dataDir;
+
+    /** 模组数据根目录（files/rime），mods 子目录为已安装模组。 */
+    public File rootDir() {
+        return dataDir;
+    }
     private final List<Mod> mods = new ArrayList<>();
     private final Map<String, Mod> byId = new LinkedHashMap<>();
     private final List<SettingItem> settings = new ArrayList<>();
@@ -232,17 +237,6 @@ public final class ModRuntime {
                     Mod m = readDir(d);
                     if (m != null) register(m);
                 }
-            }
-        }
-        for (Builtin b : Builtin.all()) {
-            if (byId.containsKey(b.id)) continue;
-            try {
-                ModManifest mf = ModManifest.parse(b.manifest);
-                Mod m = new Mod(this, mf.id, "", true, mf);
-                compileMod(m, b.script);
-                register(m);
-            } catch (Exception e) {
-                addBroken(b.id, "builtin error: " + e);
             }
         }
         for (Mod m : mods) {
@@ -821,12 +815,6 @@ public final class ModRuntime {
             res.error = MANIFEST + ": " + e.getMessage();
             return res;
         }
-        for (Builtin b : Builtin.all()) {
-            if (b.id.equals(mf.id)) {
-                res.error = "mod id conflicts with built-in mod: " + mf.id;
-                return res;
-            }
-        }
         byte[] scBytes = files.get(prefix + SCRIPT);
         String scText = scBytes == null ? "" : new String(scBytes, StandardCharsets.UTF_8);
         if (!scText.trim().isEmpty()) {
@@ -962,176 +950,4 @@ public final class ModRuntime {
         return !(hook.startsWith("settings.") || hook.startsWith("hud") || hook.startsWith("status") || hook.startsWith("scene.") || hook.equals("mod"));
     }
 
-    // ------------------------------------------------------------------ 内置模组
-
-    static final class Builtin {
-        final String id;
-        final String manifest;
-        final String script;
-
-        Builtin(String id, String manifest, String script) {
-            this.id = id;
-            this.manifest = manifest;
-            this.script = script;
-        }
-
-        static List<Builtin> all() {
-            List<Builtin> l = new ArrayList<>();
-            l.add(new Builtin("aurora_arena", AURORA_MANIFEST, AURORA_SCRIPT));
-            l.add(new Builtin("neon_combo", COMBO_MANIFEST, COMBO_SCRIPT));
-            return l;
-        }
-    }
-
-    static final String AURORA_MANIFEST = ""
-            + "id = aurora_arena\n"
-            + "name = 极光竞技场\n"
-            + "name_en = \"Aurora Arena\"\n"
-            + "version = 1.0\n"
-            + "author = \"Rime Team\"\n"
-            + "description = \"用极光点亮场地：自定义天空底色、动态环境光与随机生成的极光粒子。所有数值都能在模组设置中调整。\"\n"
-            + "description_en = \"Light up the arena with an aurora sky, dynamic glow and floating aurora motes that appear at random positions. All values are tunable in the mod settings.\"\n"
-            + "priority = 10\n"
-            + "declare {\n"
-            + "  settings.toggle#aurora_on {\n"
-            + "    label = 启用极光\n"
-            + "    label_en = \"Enable Aurora\"\n"
-            + "    default = true\n"
-            + "  }\n"
-            + "  settings.slider#aurora_gain {\n"
-            + "    label = 环境光强度\n"
-            + "    label_en = \"Glow Strength\"\n"
-            + "    min = 0.2\n"
-            + "    max = 2.0\n"
-            + "    step = 0.05\n"
-            + "    default = 1.0\n"
-            + "  }\n"
-            + "  settings.slider#aurora_rings {\n"
-            + "    label = 粒子数量\n"
-            + "    label_en = \"Mote Count\"\n"
-            + "    min = 0\n"
-            + "    max = 8\n"
-            + "    step = 1\n"
-            + "    default = 3\n"
-            + "  }\n"
-            + "  settings.choice#aurora_palette {\n"
-            + "    label = 配色\n"
-            + "    label_en = \"Palette\"\n"
-            + "    options = [\"极光青\", \"暮光紫\"]\n"
-            + "    options_en = [\"Aurora Teal\", \"Twilight Violet\"]\n"
-            + "    default = 0\n"
-            + "  }\n"
-            + "}\n";
-
-    static final String AURORA_SCRIPT = ""
-            + "# 极光竞技场：极光天空 + 随机位置出现并淡入淡出的极光粒子\n"
-            + "fn aurora_rnd(seed) {\n"
-            + "    v = sin(seed * 12.9898) * 43758.5453;\n"
-            + "    return v - floor(v);\n"
-            + "}\n"
-            + "on scene() {\n"
-            + "    if (!setting(\"aurora_on\", 1)) { return; }\n"
-            + "    t = tick * 0.6;\n"
-            + "    if (setting(\"aurora_palette\", \"\") == \"暮光紫\") {\n"
-            + "        scene.bgTopR = 0.05; scene.bgTopG = 0.01; scene.bgTopB = 0.12;\n"
-            + "        scene.bgBottomR = 0.16; scene.bgBottomG = 0.04; scene.bgBottomB = 0.24;\n"
-            + "    } else {\n"
-            + "        scene.bgTopR = 0.006 + sin(t * 0.3) * 0.002; scene.bgTopG = 0.04; scene.bgTopB = 0.08;\n"
-            + "        scene.bgBottomR = 0.02; scene.bgBottomG = 0.14 + sin(t * 0.5) * 0.02; scene.bgBottomB = 0.16;\n"
-            + "    }\n"
-            + "    scene.glow = setting(\"aurora_gain\", 1.0);\n"
-            + "    scene.vignette = 0.75;\n"
-            + "    n = round(setting(\"aurora_rings\", 3));\n"
-            + "    i = 0;\n"
-            + "    while (i < n) {\n"
-            + "        lt = 1.5 + aurora_rnd(i * 9.7 + 3.1) * 1.4;\n"
-            + "        u = tick / lt + aurora_rnd(i * 4.3 + 1.7) * 8.0;\n"
-            + "        k = floor(u);\n"
-            + "        f = u - k;\n"
-            + "        seed = i * 19.37 + k * 7.13;\n"
-            + "        x = (aurora_rnd(seed) * 2.0 - 1.0) * 3.55;\n"
-            + "        y = 1.45 + aurora_rnd(seed + 1.31) * 2.7;\n"
-            + "        z = -8.5 + aurora_rnd(seed + 2.77) * 6.7;\n"
-            + "        tint = aurora_rnd(seed + 4.19);\n"
-            + "        size = 0.10 + aurora_rnd(seed + 5.53) * 0.10;\n"
-            + "        fade = 0.17;\n"
-            + "        a = min(f / fade, 1.0) * min((1.0 - f) / fade, 1.0);\n"
-            + "        if (setting(\"aurora_palette\", \"\") == \"暮光紫\") {\n"
-            + "            cr = 0.62 + tint * 0.28; cg = 0.32 + tint * 0.22; cb = 1.0;\n"
-            + "        } else {\n"
-            + "            cr = 0.16 + tint * 0.12; cg = 0.76 + tint * 0.22; cb = 0.62 + tint * 0.30;\n"
-            + "        }\n"
-            + "        scene.addSurface(1, x, y, z, size, size, size, cr, cg, cb, 1.7, 0.25, 0.0, a, 0.0);\n"
-            + "        i += 1;\n"
-            + "    }\n"
-            + "}\n";
-
-    static final String COMBO_MANIFEST = ""
-            + "id = neon_combo\n"
-            + "name = 连击霓虹\n"
-            + "name_en = \"Neon Combo\"\n"
-            + "version = 2.0\n"
-            + "author = \"Rime Team\"\n"
-            + "description = \"连续击碎砖块累计连击，得分随倍率上升；5 秒内未击砖或掉球即中断，连击提示显示在屏幕左侧。可自定义每层倍率与上限。\"\n"
-            + "description_en = \"Chain brick breaks for a rising score multiplier. The chain drops after 5 seconds without a brick hit or when the ball is lost; combo text sits on the left edge. Tune step and cap.\"\n"
-            + "priority = 20\n"
-            + "declare {\n"
-            + "  settings.toggle#combo_on {\n"
-            + "    label = 启用连击\n"
-            + "    label_en = \"Enable Combo\"\n"
-            + "    default = true\n"
-            + "  }\n"
-            + "  settings.slider#combo_step {\n"
-            + "    label = 每层倍率\n"
-            + "    label_en = \"Multiplier per hit\"\n"
-            + "    min = 0.1\n"
-            + "    max = 1.0\n"
-            + "    step = 0.05\n"
-            + "    default = 0.5\n"
-            + "  }\n"
-            + "  settings.slider#combo_cap {\n"
-            + "    label = 倍率上限\n"
-            + "    label_en = \"Multiplier cap\"\n"
-            + "    min = 1\n"
-            + "    max = 8\n"
-            + "    step = 1\n"
-            + "    default = 4\n"
-            + "  }\n"
-            + "  settings.toggle#combo_text {\n"
-            + "    label = 显示连击提示\n"
-            + "    label_en = \"Show combo text\"\n"
-            + "    default = true\n"
-            + "  }\n"
-            + "  settings.slider#combo_window {\n"
-            + "    label = 连击时限(秒)\n"
-            + "    label_en = \"Combo time limit (s)\"\n"
-            + "    min = 2\n"
-            + "    max = 10\n"
-            + "    step = 0.5\n"
-            + "    default = 5\n"
-            + "  }\n"
-            + "}\n";
-    static final String COMBO_SCRIPT = ""
-            + "on level_ready(lv) { combo = 0; last_hit = 0; last_lost = 0; }\n"
-            + "on brick_hit(col, row) {\n"
-            + "    if (!setting(\"combo_on\", 1)) { return 1; }\n"
-            + "    now = game.time;\n"
-            + "    win = setting(\"combo_window\", 5);\n"
-            + "    if (game.ballLost != last_lost) { combo = 0; last_lost = game.ballLost; }\n"
-            + "    if (combo > 0 && now - last_hit > win) { combo = 0; }\n"
-            + "    combo = combo + 1;\n"
-            + "    last_hit = now;\n"
-            + "    m = 1 + min(max(combo - 1, 0) * setting(\"combo_step\", 0.5), setting(\"combo_cap\", 4) - 1);\n"
-            + "    return round(m);\n"
-            + "}\n"
-            + "on tick(dt) {\n"
-            + "    if (!setting(\"combo_on\", 1)) { combo = 0; return; }\n"
-            + "    if (game.ballLost != last_lost) { last_lost = game.ballLost; combo = 0; }\n"
-            + "    if (combo > 0 && game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; }\n"
-            + "}\n"
-            + "on hud() {\n"
-            + "    if (!setting(\"combo_text\", 1) || combo < 2) { return; }\n"
-            + "    if (game.time - last_hit > setting(\"combo_window\", 5)) { combo = 0; return; }\n"
-            + "    act.\"leftText\" = \"COMBO x\" + combo;\n"
-            + "}\n";
 }
