@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -235,8 +236,6 @@ public final class Md3 {
         } else {
             card.setBackground(rounded(c, SURFACE_CONTAINER, RADIUS_CARD, CARD_STROKE_COLOR, CARD_STROKE_DP));
         }
-        String t = title.getText().toString();
-        if (TITLE_UPPERCASE && !t.isEmpty()) title.setText(t.toUpperCase(c.getResources().getConfiguration().locale));
         title.setTextSize(12.5f);
         title.setTextColor(ON_SURFACE_VARIANT);
         title.setTypeface(medium(c));
@@ -513,150 +512,235 @@ public final class Md3 {
         }
     }
 
-    /** 风格预览缩略图：按传入风格程序化绘制迷你界面示意。 */
+    /** 风格预览缩略图：按传入风格程序化绘制迷你设置面板示意（三套风格构图与配色明显不同）。 */
     public static final class StylePreviewView extends View {
         private final int style;
         private final int accent;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint ink = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path clip = new Path();
+        private final RectF rect = new RectF();
 
         public StylePreviewView(Context c, int style, int accent) {
             super(c);
             this.style = style;
             this.accent = accent;
             setFocusable(false);
-            ink.setStyle(Paint.Style.STROKE);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+            stroke.setStrokeCap(Paint.Cap.ROUND);
+            text.setStyle(Paint.Style.FILL);
         }
 
         private float d(float v) {
             return v * getResources().getDisplayMetrics().density;
         }
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
-            p.setStyle(Paint.Style.FILL);
-            ink.setStyle(Paint.Style.STROKE);
-            // 背景
-            p.setColor(previewBg(style));
-            float r = previewRadius(style) * getResources().getDisplayMetrics().density;
-            canvas.drawRoundRect(0, 0, w, h, r, r, p);
-            if (style == Theme.STYLE_COMIC) {
-                ink.setStrokeWidth(d(2));
-                ink.setColor(0xFFF2EDE4);
-                canvas.drawRoundRect(d(1), d(1), w - d(1), h - d(1), r, r, ink);
-                // 硬阴影
-                p.setColor(0x660F0C09);
-                canvas.drawRoundRect(d(2), d(2), w - d(2), h - d(2), r, r, ink);
-            }
-            float pad = d(6);
-            float boxL = pad;
-            float boxT = pad;
-            float boxR = w * 0.46f;
-            float boxB = h * 0.55f;
-            // 左侧"面板"块
-            drawPanel(canvas, boxL, boxT, boxR, boxB, r);
-            // 右侧"卡片"块（选中态：accent 描边 + 勾选角标）
-            float c2L = w * 0.52f;
-            float c2T = pad;
-            float c2R = w - pad;
-            float c2B = h * 0.55f;
-            drawPanel(canvas, c2L, c2T, c2R, c2B, r);
-            ink.setStyle(Paint.Style.STROKE);
-            ink.setStrokeWidth(d(1.5f));
-            ink.setColor(accent);
-            float cr = previewRadius(style) * getResources().getDisplayMetrics().density;
-            canvas.drawRoundRect(c2L, c2T, c2R, c2B, cr, cr, ink);
-            // 角标
-            p.setColor(accent);
-            float bx = c2R - d(2);
-            float by = c2T + d(2);
-            float br = d(5.5f);
-            canvas.drawCircle(bx, by, br, p);
-            ink.setStrokeWidth(d(1.4f));
-            ink.setColor(previewBg(style));
-            canvas.drawLine(bx - d(2.4f), by, bx - d(0.6f), by + d(1.8f), ink);
-            canvas.drawLine(bx - d(0.6f), by + d(1.8f), bx + d(2.4f), by - d(1.6f), ink);
-            // 底部文字条
-            p.setColor(onSurfaceOf(style));
-            float barY = h * 0.66f;
-            canvas.drawRoundRect(pad, barY, pad + w * 0.34f, barY + d(4), d(2), d(2), p);
-            p.setColor(onSurfaceVariantOf(style));
-            canvas.drawRoundRect(pad, barY + d(8), pad + w * 0.5f, barY + d(11), d(1.5f), d(1.5f), p);
-            canvas.drawRoundRect(pad, barY + d(14), pad + w * 0.42f, barY + d(17), d(1.5f), d(1.5f), p);
-            // 右下 accent 圆点
-            p.setColor(accent);
-            canvas.drawCircle(w - pad - d(4), h - pad - d(4), d(5), p);
-        }
-
-        private void drawPanel(Canvas canvas, float l, float t, float r, float b, float radius) {
-            float d = getResources().getDisplayMetrics().density;
-            if (style == Theme.STYLE_COMIC) {
-                p.setColor(previewCardOf(style));
-                canvas.drawRect(l + d, t + d, r - d, b - d, p);
-                ink.setStyle(Paint.Style.STROKE);
-                ink.setStrokeWidth(d(2.4f));
-                ink.setColor(0xFFF2EDE4);
-                canvas.drawRect(l + d, t + d, r - d, b - d, ink);
-                // 面内小色块 + 文字条（漫画版式）
-                p.setColor(0x66B3574D);
-                canvas.drawRect(l + d(3), t + d(3), l + d(10), t + d(10), p);
-                p.setColor(0x99F2EDE4);
-                canvas.drawRect(l + d(12), t + d(4), r - d(3), t + d(6), p);
-                canvas.drawRect(l + d(3), b - d(7), r - d(3), b - d(5), p);
-                ink.setStyle(Paint.Style.STROKE);
-                return;
-            }
-            p.setColor(previewCardOf(style));
-            float cr = previewRadius(style) * d;
-            canvas.drawRoundRect(l, t, r, b, cr, cr, p);
-            if (style == Theme.STYLE_HYPER) {
-                ink.setStyle(Paint.Style.STROKE);
-                ink.setStrokeWidth(d);
-                ink.setColor(previewStrokeOf(style));
-                canvas.drawRoundRect(l, t, r, b, cr, cr, ink);
-            }
-            p.setColor(accent);
-            canvas.drawRoundRect(l + d(3), t + d(3), l + d(10), t + d(10), d(2), d(2), p);
-            p.setColor(onSurfaceOf(style));
-            canvas.drawRoundRect(l + d(12), t + d(4), r - d(3), t + d(6.5f), d(1.5f), d(1.5f), p);
-            p.setColor(onSurfaceVariantOf(style));
-            canvas.drawRoundRect(l + d(3), b - d(8), r - d(3), b - d(6), d(1), d(1), p);
-            ink.setStyle(Paint.Style.STROKE);
-        }
-
-        private int previewBg(int style) {
+        private int bg() {
             if (style == Theme.STYLE_HYPER) return 0xFF111827;
-            if (style == Theme.STYLE_COMIC) return 0xFF2A241D;
+            if (style == Theme.STYLE_COMIC) return 0xFF241F19;
             return 0xFF2B2930;
         }
 
-        private int previewCardOf(int style) {
+        private int cardColor() {
             if (style == Theme.STYLE_HYPER) return 0xFF1D2536;
             if (style == Theme.STYLE_COMIC) return 0xFFEFE6D4;
             return 0xFF211F26;
         }
 
-        private int previewStrokeOf(int style) {
-            return style == Theme.STYLE_HYPER ? 0xFF334155 : 0;
-        }
-
-        private int onSurfaceOf(int style) {
+        private int textColor() {
+            if (style == Theme.STYLE_HYPER) return 0xFFF8FAFC;
             if (style == Theme.STYLE_COMIC) return 0xFF191512;
             return 0xFFE6E0E9;
         }
 
-        private int onSurfaceVariantOf(int style) {
-            if (style == Theme.STYLE_COMIC) return 0xFF8A8070;
+        private int subColor() {
+            if (style == Theme.STYLE_HYPER) return 0xFF94A3B8;
+            if (style == Theme.STYLE_COMIC) return 0xFF5C5142;
             return 0xFF9CA3AF;
         }
 
-        private int previewRadius(int style) {
-            if (style == Theme.STYLE_HYPER) return 6;
-            if (style == Theme.STYLE_COMIC) return 4;
-            return 12;
+        private int lineColor() {
+            if (style == Theme.STYLE_HYPER) return 0xFF334155;
+            if (style == Theme.STYLE_COMIC) return 0xFF191512;
+            return 0;
+        }
+
+        private float radius() {
+            if (style == Theme.STYLE_HYPER) return d(6);
+            if (style == Theme.STYLE_COMIC) return d(4);
+            return d(12);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            float pad = d(8);
+            float r = radius();
+            // 圆角裁剪背景
+            clip.reset();
+            clip.addRoundRect(new RectF(0, 0, w, h), r, r, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            fill.setColor(bg());
+            canvas.drawRect(0, 0, w, h, fill);
+
+            // 顶部标题行
+            float titleTop = d(8);
+            float titleH = d(4);
+            float titleW = w * 0.34f;
+            if (style == Theme.STYLE_COMIC) {
+                fill.setColor(textColor());
+                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, fill);
+                stroke.setColor(0xFFF2EDE4);
+                stroke.setStrokeWidth(d(1.4f));
+                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, stroke);
+            } else if (style == Theme.STYLE_HYPER) {
+                fill.setColor(textColor());
+                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, fill);
+                fill.setColor(subColor());
+                canvas.drawRect(pad, titleTop + d(6), pad + w * 0.22f, titleTop + d(7.4f), fill);
+            } else {
+                fill.setColor(subColor());
+                canvas.drawRoundRect(pad, titleTop, pad + titleW, titleTop + titleH, d(2), d(2), fill);
+            }
+
+            // 两张并排迷你卡片（右侧为选中态）
+            float cardTop = titleTop + d(12);
+            float cardH = d(24);
+            float gap = d(5);
+            float cardW = (w - pad * 2 - gap) * 0.5f;
+            drawCard(canvas, pad, cardTop, pad + cardW, cardTop + cardH, false);
+            float c2L = pad + cardW + gap;
+            float c2R = w - pad;
+            drawCard(canvas, c2L, cardTop, c2R, cardTop + cardH, true);
+            // 选中角标（右侧卡片右上角）
+            float bx = c2R - d(1);
+            float by = cardTop + d(1);
+            fill.setColor(accent);
+            canvas.drawCircle(bx, by, d(6.5f), fill);
+            stroke.setColor(Theme.luminance(accent) > 0.42f ? 0xFF16130E : 0xFFFFFFFF);
+            stroke.setStrokeWidth(d(1.6f));
+            canvas.drawLine(bx - d(3.2f), by + d(0.2f), bx - d(1.0f), by + d(2.4f), stroke);
+            canvas.drawLine(bx - d(1.0f), by + d(2.4f), bx + d(3.2f), by - d(2.2f), stroke);
+
+            // 底部：按钮 + 开关
+            float btnTop = cardTop + cardH + d(8);
+            float btnH = d(11);
+            float btnW = w * 0.40f;
+            if (style == Theme.STYLE_MD3) {
+                fill.setColor(accent);
+                canvas.drawRoundRect(pad, btnTop, pad + btnW, btnTop + btnH, btnH * 0.5f, btnH * 0.5f, fill);
+                fill.setColor(0xFF4A4458);
+                canvas.drawRoundRect(pad + btnW + d(5), btnTop, pad + btnW + d(5) + w * 0.16f, btnTop + btnH, btnH * 0.5f, btnH * 0.5f, fill);
+            } else if (style == Theme.STYLE_HYPER) {
+                fill.setColor(accent);
+                canvas.drawRoundRect(pad, btnTop, pad + btnW, btnTop + btnH, d(3), d(3), fill);
+                stroke.setColor(lineColor());
+                stroke.setStrokeWidth(d(1));
+                canvas.drawRoundRect(pad + btnW + d(5), btnTop, pad + btnW + d(5) + w * 0.16f, btnTop + btnH, d(3), d(3), stroke);
+            } else {
+                fill.setColor(0x990F0C09);
+                canvas.drawRect(pad + d(2), btnTop + d(2), pad + btnW + d(2), btnTop + btnH + d(2), fill);
+                fill.setColor(accent);
+                canvas.drawRect(pad, btnTop, pad + btnW, btnTop + btnH, fill);
+                stroke.setColor(0xFFF2EDE4);
+                stroke.setStrokeWidth(d(1.8f));
+                canvas.drawRect(pad, btnTop, pad + btnW, btnTop + btnH, stroke);
+            }
+            // 右侧迷你开关
+            float swW = d(20);
+            float swH = d(10);
+            float swL = w - pad - swW;
+            float swT = btnTop + (btnH - swH) * 0.5f;
+            if (style == Theme.STYLE_MD3) {
+                fill.setColor(accent);
+                canvas.drawRoundRect(swL, swT, swL + swW, swT + swH, swH * 0.5f, swH * 0.5f, fill);
+                fill.setColor(0xFF141218);
+                canvas.drawCircle(swL + swW - swH * 0.5f, swT + swH * 0.5f, swH * 0.5f - d(1.5f), fill);
+            } else if (style == Theme.STYLE_HYPER) {
+                fill.setColor(accent);
+                canvas.drawRoundRect(swL, swT, swL + swW, swT + swH, d(2), d(2), fill);
+                fill.setColor(0xFFF8FAFC);
+                canvas.drawRoundRect(swL + swW - swH + d(1.5f), swT + d(1.5f), swL + swW - d(1.5f), swT + swH - d(1.5f), d(1.5f), d(1.5f), fill);
+            } else {
+                fill.setColor(0xFFEFE6D4);
+                canvas.drawRect(swL, swT, swL + swW, swT + swH, fill);
+                stroke.setColor(0xFFF2EDE4);
+                stroke.setStrokeWidth(d(1.6f));
+                canvas.drawRect(swL, swT, swL + swW, swT + swH, stroke);
+                fill.setColor(accent);
+                canvas.drawCircle(swL + swW - swH * 0.5f, swT + swH * 0.5f, swH * 0.5f - d(1.2f), fill);
+            }
+
+            // Comic 专属：右上角斜线排线
+            if (style == Theme.STYLE_COMIC) {
+                stroke.setColor(0x55F2EDE4);
+                stroke.setStrokeWidth(d(1.2f));
+                for (int k = 0; k < 3; k++) {
+                    float x0 = w - d(26) + k * d(4);
+                    canvas.drawLine(x0, d(4), x0 + d(6), d(10), stroke);
+                }
+            }
+            canvas.restore();
+
+            // 外框（M3 无描边，Hyper 1dp，Comic 2dp 米白）
+            if (style == Theme.STYLE_HYPER) {
+                stroke.setColor(lineColor());
+                stroke.setStrokeWidth(d(1));
+                canvas.drawRoundRect(d(0.5f), d(0.5f), w - d(0.5f), h - d(0.5f), r, r, stroke);
+            } else if (style == Theme.STYLE_COMIC) {
+                stroke.setColor(0xFFF2EDE4);
+                stroke.setStrokeWidth(d(2));
+                canvas.drawRoundRect(d(1), d(1), w - d(1), h - d(1), r, r, stroke);
+            }
+        }
+
+        private void drawCard(Canvas canvas, float l, float t, float r, float b, boolean selected) {
+            float rad = radius();
+            if (style == Theme.STYLE_COMIC) {
+                // 硬阴影 + 纸面 + 粗墨描边 + 内部色块
+                fill.setColor(0x990F0C09);
+                rect.set(l + d(2), t + d(2), r + d(2), b + d(2));
+                canvas.drawRect(rect, fill);
+                fill.setColor(cardColor());
+                rect.set(l, t, r, b);
+                canvas.drawRect(rect, fill);
+                stroke.setColor(0xFFF2EDE4);
+                stroke.setStrokeWidth(d(2));
+                canvas.drawRect(rect, stroke);
+                fill.setColor(accent);
+                canvas.drawRect(l + d(3), t + d(3), l + d(9), t + d(9), fill);
+                fill.setColor(0xFF191512);
+                canvas.drawRect(l + d(11), t + d(4), r - d(3), t + d(6), fill);
+                canvas.drawRect(l + d(3), b - d(6), r - d(3), b - d(4.5f), fill);
+                return;
+            }
+            fill.setColor(cardColor());
+            rect.set(l, t, r, b);
+            if (style == Theme.STYLE_HYPER) {
+                canvas.drawRoundRect(rect, d(4), d(4), fill);
+                stroke.setColor(lineColor());
+                stroke.setStrokeWidth(d(1));
+                canvas.drawRoundRect(rect, d(4), d(4), stroke);
+            } else {
+                canvas.drawRoundRect(rect, d(8), d(8), fill);
+            }
+            // 内部：accent 小方块 + 文字条 + 副文字条
+            fill.setColor(accent);
+            canvas.drawRoundRect(l + d(4), t + d(4), l + d(10), t + d(10), d(2), d(2), fill);
+            fill.setColor(textColor());
+            canvas.drawRoundRect(l + d(12), t + d(5), r - d(4), t + d(7), d(1), d(1), fill);
+            fill.setColor(subColor());
+            canvas.drawRoundRect(l + d(4), b - d(6.5f), r - d(4), b - d(5), d(1), d(1), fill);
+            if (selected) {
+                stroke.setColor(accent);
+                stroke.setStrokeWidth(d(1.8f));
+                canvas.drawRoundRect(rect, style == Theme.STYLE_HYPER ? d(4) : d(8), style == Theme.STYLE_HYPER ? d(4) : d(8), stroke);
+            }
         }
     }
 
@@ -701,7 +785,7 @@ public final class Md3 {
             stroke.setColor(selected ? ON_SURFACE : SURFACE_CONTAINER_HIGHEST);
             canvas.drawCircle(cx, cy, r - d(1), stroke);
             if (selected) {
-                check.setColor(Theme.luminance(color) > 0.62f ? 0xFF16130E : 0xFFF2EDE4);
+                check.setColor(Theme.luminance(color) > 0.42f ? 0xFF16130E : 0xFFF2EDE4);
                 canvas.drawLine(cx - d(4.5f), cy, cx - d(1.2f), cy + d(3.2f), check);
                 canvas.drawLine(cx - d(1.2f), cy + d(3.2f), cx + d(4.5f), cy - d(3.2f), check);
             }

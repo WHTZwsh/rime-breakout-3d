@@ -436,10 +436,7 @@ public final class MainActivity extends Activity
         if (themeRoot != null) themeRoot.setBackgroundColor(Md3.SURFACE);
         if (hud != null) hud.restyle();
         if (settingsButton != null) settingsButton.restyle();
-        if (settingsUi != null && settingsUi.dialog() != null && settingsUi.dialog().isShowing()) {
-            settingsUi.dialog().dismiss();
-            settingsUi.show();
-        }
+        if (settingsUi != null) settingsUi.reopen();
     }
 
     private void refreshUi() {

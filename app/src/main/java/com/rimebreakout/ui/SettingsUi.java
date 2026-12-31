@@ -170,6 +170,19 @@ public final class SettingsUi {
         hud.clearPreview();
     }
 
+    /**
+     * 主题切换后重建设置面板：先解除字段引用并关闭旧对话框，再同步重建。
+     * 不依赖 dismiss() 的异步回调时序，避免旧面板关闭后新面板无法显示（UI 打不开）。
+     */
+    public void reopen() {
+        Dialog old = dialog;
+        if (old == null) return;
+        dialog = null;
+        old.dismiss();
+        closeDialogRefs();
+        show();
+    }
+
     public void show() {
         if (dialog != null && dialog.isShowing()) return;
         final Dialog d = new Dialog(ctx, Md3.dialogTheme(ctx));

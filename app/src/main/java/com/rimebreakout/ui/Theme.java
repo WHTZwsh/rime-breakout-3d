@@ -229,9 +229,9 @@ public final class Theme {
     // ------------------------------------------------------------------ 颜色工具
 
     private static int onFor(int accent) {
-        // 高亮 accent 配深色文字，中低亮度配白色文字。
+        // 亮 accent（橄榄金 / 青绿 / 墨等）配深色文字，深 accent（酒红 / 靛蓝）配白色文字。
         float lum = luminance(accent);
-        return lum > 0.62f ? 0xFF16130E : 0xFF12100C;
+        return lum > 0.42f ? 0xFF16130E : 0xFFFFFFFF;
     }
 
     public static float luminance(int color) {
