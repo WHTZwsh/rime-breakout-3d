@@ -20,7 +20,7 @@ public final class GearView extends View {
         setFocusable(true);
         stroke.setStyle(Paint.Style.STROKE);
         stroke.setStrokeCap(Paint.Cap.ROUND);
-        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, Md3.OUTLINE, Md3.dp(context, 1));
+        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, 0, 0f);
     }
 
     @Override
@@ -33,7 +33,7 @@ public final class GearView extends View {
         float r = Math.min(w, h) * 0.5f;
         fill.setStyle(Paint.Style.FILL);
 
-        int iconColor = isPressed() ? Md3.PRIMARY : Md3.ON_SURFACE;
+        int iconColor = isPressed() ? Md3.PRIMARY : Md3.ON_SURFACE_VARIANT;
         fill.setColor(iconColor);
         float body = r * 0.37f;
         float toothLen = r * 0.21f;

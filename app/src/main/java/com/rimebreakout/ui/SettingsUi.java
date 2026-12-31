@@ -157,14 +157,14 @@ public final class SettingsUi {
 
         LinearLayout shell = new LinearLayout(ctx);
         shell.setOrientation(LinearLayout.VERTICAL);
-        shell.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_LOW, 28, Md3.OUTLINE, 1));
+        shell.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 28));
         shell.setClipToOutline(true);
 
         LinearLayout topBar = new LinearLayout(ctx);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(20), dp(10), dp(12), dp(10));
-        dlgTitle = Md3.label(ctx, "", 20f, Md3.ON_SURFACE, true);
+        topBar.setPadding(dp(24), dp(12), dp(12), dp(12));
+        dlgTitle = Md3.label(ctx, "", 22f, Md3.ON_SURFACE, true);
         topBar.addView(dlgTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         View closeIcon = new Md3.CloseIconView(ctx);
         closeIcon.setContentDescription(t("关闭", "Close"));
@@ -174,13 +174,13 @@ public final class SettingsUi {
                 d.dismiss();
             }
         });
-        topBar.addView(closeIcon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        topBar.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         shell.addView(topBar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(4), dp(16), dp(8));
+        content.setPadding(dp(16), dp(4), dp(16), dp(12));
 
         // 画面
         dlgSecDisplay = Md3.sectionTitle(ctx);
@@ -297,7 +297,7 @@ public final class SettingsUi {
         LinearLayout popupCard = Md3.card(ctx, dlgSecPopup);
         popupPreview = new ScorePopupView(ctx);
         FrameLayout previewBox = new FrameLayout(ctx);
-        previewBox.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 16, Md3.OUTLINE, 1));
+        previewBox.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, 12));
         previewBox.addView(popupPreview, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         LinearLayout.LayoutParams pvlp = new LinearLayout.LayoutParams(
@@ -421,13 +421,16 @@ public final class SettingsUi {
 
         LinearLayout actionRow = new LinearLayout(ctx);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
-        actionRow.setPadding(dp(16), dp(10), dp(16), dp(14));
-        dlgAboutBtn = Md3.button(ctx, "", Md3.BUTTON_OUTLINED, 14f);
+        actionRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        actionRow.setPadding(dp(24), dp(8), dp(24), dp(16));
+        dlgAboutBtn = Md3.button(ctx, "", Md3.BUTTON_TEXT, 14f);
         dlgCloseBtn = Md3.button(ctx, "", Md3.BUTTON_FILLED, 14f);
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        View actionSpacer = new View(ctx);
+        actionRow.addView(actionSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         abp.rightMargin = dp(8);
         actionRow.addView(dlgAboutBtn, abp);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = dp(8);
         actionRow.addView(dlgCloseBtn, clp);
         dlgAboutBtn.setOnClickListener(new View.OnClickListener() {
@@ -493,9 +496,9 @@ public final class SettingsUi {
 
     public void updateLanguage() {
         if (dlgTitle != null) dlgTitle.setText(t("设置", "Settings"));
-        if (dlgSecDisplay != null) dlgSecDisplay.setText(t("画面", "DISPLAY"));
-        if (dlgSecControls != null) dlgSecControls.setText(t("操控", "CONTROLS"));
-        if (dlgSecGeneral != null) dlgSecGeneral.setText(t("通用", "GENERAL"));
+        if (dlgSecDisplay != null) dlgSecDisplay.setText(t("画面", "Display"));
+        if (dlgSecControls != null) dlgSecControls.setText(t("操控", "Controls"));
+        if (dlgSecGeneral != null) dlgSecGeneral.setText(t("通用", "General"));
         if (dlgLightLabel != null) dlgLightLabel.setText(t("动态光影", "Dynamic lighting"));
         if (dlgLightSwitch != null) dlgLightSwitch.setCheckedSilently(host.lighting());
         if (dlgTrailLabel != null) dlgTrailLabel.setText(t("挡板滑动残影", "Paddle afterimage"));
@@ -503,7 +506,7 @@ public final class SettingsUi {
             dlgTrailSwitch.setCheckedSilently(host.paddleTrail());
             dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
         }
-        if (dlgSecPopup != null) dlgSecPopup.setText(t("积分跳字", "SCORE POPUPS"));
+        if (dlgSecPopup != null) dlgSecPopup.setText(t("积分跳字", "Score popups"));
         if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
         if (dlgPopupStrokeLabel != null) dlgPopupStrokeLabel.setText(t("描边粗细", "Stroke width"));
         if (dlgPopupColorLabel != null) dlgPopupColorLabel.setText(t("描边颜色", "Stroke color"));
@@ -520,7 +523,7 @@ public final class SettingsUi {
                 Md3.styleChip(dlgPopupColorPills[i], host.popupStrokeColor() == STROKE_COLORS[i], 11f);
             }
         }
-        if (dlgSecMods != null) dlgSecMods.setText(t("模组", "MODS"));
+        if (dlgSecMods != null) dlgSecMods.setText(t("模组", "Mods"));
         if (dlgImportMods != null) dlgImportMods.setText(t("导入模组 (.zip)", "Import mod (.zip)"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
@@ -573,8 +576,8 @@ public final class SettingsUi {
         final ModRuntime rt = host.mods();
         LinearLayout block = new LinearLayout(ctx);
         block.setOrientation(LinearLayout.VERTICAL);
-        block.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 12, Md3.OUTLINE, 1));
-        block.setPadding(dp(12), dp(12), dp(12), dp(12));
+        block.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 12));
+        block.setPadding(dp(16), dp(14), dp(16), dp(16));
 
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
@@ -633,7 +636,7 @@ public final class SettingsUi {
 
         List<ModRuntime.SettingItem> items = rt.settingsFor(m.id);
         if (items.isEmpty()) return block;
-        TextView sec = Md3.label(ctx, t("模组设置", "MOD SETTINGS"), 11f, Md3.PRIMARY, true);
+        TextView sec = Md3.label(ctx, t("模组设置", "Mod settings"), 11.5f, Md3.ON_SURFACE_VARIANT, true);
         sec.setPadding(0, dp(10), 0, 0);
         block.addView(sec);
         for (ModRuntime.SettingItem it : items) {

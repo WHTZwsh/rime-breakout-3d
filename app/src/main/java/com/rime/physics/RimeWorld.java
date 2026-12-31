@@ -75,6 +75,52 @@ public final class RimeWorld implements AutoCloseable {
         return RimeNative.isWarmStartEnabled(p());
     }
 
+    public void setNewtonianGravityEnabled(boolean enabled) {
+        RimeNative.setNewtonianGravityEnabled(p(), enabled);
+    }
+
+    public boolean isNewtonianGravityEnabled() {
+        return RimeNative.isNewtonianGravityEnabled(p());
+    }
+
+    public void setElectromagneticEnabled(boolean enabled) {
+        RimeNative.setElectromagneticEnabled(p(), enabled);
+    }
+
+    public boolean isElectromagneticEnabled() {
+        return RimeNative.isElectromagneticEnabled(p());
+    }
+
+    public void setMagneticField(float x, float y, float z) {
+        RimeNative.setMagneticField(p(), x, y, z);
+    }
+
+    public float[] getMagneticField() {
+        float[] out = new float[3];
+        RimeNative.getMagneticField(p(), out);
+        return out;
+    }
+
+    public void setFluid(float density, float level) {
+        RimeNative.setFluid(p(), density, level);
+    }
+
+    public float getFluidDensity() {
+        return RimeNative.getFluidDensity(p());
+    }
+
+    public float getFluidLevel() {
+        return RimeNative.getFluidLevel(p());
+    }
+
+    public void setAirDensity(float density) {
+        RimeNative.setAirDensity(p(), density);
+    }
+
+    public float getAirDensity() {
+        return RimeNative.getAirDensity(p());
+    }
+
     public void step(float dt) {
         RimeNative.step(p(), dt);
     }
@@ -177,6 +223,26 @@ public final class RimeWorld implements AutoCloseable {
 
     public void setGravityScale(int id, float value) {
         RimeNative.setGravityScale(p(), id, value);
+    }
+
+    public void setCharge(int id, float charge) {
+        RimeNative.setCharge(p(), id, charge);
+    }
+
+    public float getCharge(int id) {
+        return RimeNative.getCharge(p(), id);
+    }
+
+    public void setDrag(int id, float coefficient, float area) {
+        RimeNative.setDrag(p(), id, coefficient, area);
+    }
+
+    public float getDragCoefficient(int id) {
+        return RimeNative.getDragCoefficient(p(), id);
+    }
+
+    public float getDragArea(int id) {
+        return RimeNative.getDragArea(p(), id);
     }
 
     public void applyImpulse(int id, float ix, float iy, float iz, float px, float py, float pz) {

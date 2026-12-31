@@ -28,6 +28,28 @@ final class RimeNative {
 
     static native boolean isWarmStartEnabled(long world);
 
+    static native void setNewtonianGravityEnabled(long world, boolean enabled);
+
+    static native boolean isNewtonianGravityEnabled(long world);
+
+    static native void setElectromagneticEnabled(long world, boolean enabled);
+
+    static native boolean isElectromagneticEnabled(long world);
+
+    static native void setMagneticField(long world, float x, float y, float z);
+
+    static native void getMagneticField(long world, float[] out);
+
+    static native void setFluid(long world, float density, float level);
+
+    static native float getFluidDensity(long world);
+
+    static native float getFluidLevel(long world);
+
+    static native void setAirDensity(long world, float density);
+
+    static native float getAirDensity(long world);
+
     static native void step(long world, float dt);
 
     static native int addSphere(long world, float radius, float density, float x, float y, float z, int kind);
@@ -79,6 +101,16 @@ final class RimeNative {
     static native void setAngularDamping(long world, int id, float value);
 
     static native void setGravityScale(long world, int id, float value);
+
+    static native void setCharge(long world, int id, float charge);
+
+    static native float getCharge(long world, int id);
+
+    static native void setDrag(long world, int id, float coefficient, float area);
+
+    static native float getDragCoefficient(long world, int id);
+
+    static native float getDragArea(long world, int id);
 
     static native void applyImpulse(long world, int id, float ix, float iy, float iz, float px, float py, float pz);
 

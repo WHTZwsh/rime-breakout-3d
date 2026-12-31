@@ -48,7 +48,7 @@ public final class Dialogs {
     private LinearLayout shell() {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_LOW, 28, Md3.OUTLINE, 1));
+        box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, 28));
         box.setClipToOutline(true);
         return box;
     }
@@ -77,13 +77,11 @@ public final class Dialogs {
         LinearLayout header = new LinearLayout(ctx);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(24), dp(20), dp(24), dp(6));
-        TextView title = Md3.label(ctx, t("关于", "About"), 20f, Md3.ON_SURFACE, true);
+        header.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView title = Md3.label(ctx, t("关于", "About"), 22f, Md3.ON_SURFACE, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         header.addView(title, tlp);
-        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_FILLED, 15f);
-        checkBtn.setMinHeight(dp(46));
-        checkBtn.setPadding(dp(20), dp(11), dp(20), dp(11));
+        TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_FILLED, 14f);
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ulp.leftMargin = dp(12);
@@ -98,7 +96,7 @@ public final class Dialogs {
             }
         });
 
-        aboutStatusView = Md3.label(ctx, host.updateStatusText(), 12.5f, Md3.PRIMARY, false);
+        aboutStatusView = Md3.label(ctx, host.updateStatusText(), 12.5f, Md3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         slp.leftMargin = dp(24);
@@ -114,7 +112,7 @@ public final class Dialogs {
 
         LinearLayout content = new LinearLayout(ctx);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(24), dp(8), dp(24), dp(4));
+        content.setPadding(dp(24), dp(8), dp(24), dp(8));
 
         TextView verView = Md3.label(ctx, t("当前版本：v", "Current version: v") + host.currentVersion(), 13.5f, Md3.PRIMARY, true);
         content.addView(verView);
@@ -146,7 +144,7 @@ public final class Dialogs {
         ImageView ghBtn = new ImageView(ctx);
         ghBtn.setPadding(dp(10), dp(10), dp(10), dp(10));
         ghBtn.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        Md3.applyRoundedRipple(ghBtn, Md3.SURFACE_CONTAINER_HIGH, Md3.OUTLINE, 1, 20);
+        Md3.applyRoundedRipple(ghBtn, Md3.SURFACE_CONTAINER_HIGHEST, 0, 0, 20);
         if (ghBitmap != null) {
             ghBtn.setImageBitmap(ghBitmap);
             ghBtn.setColorFilter(Md3.ON_SURFACE);
@@ -167,8 +165,10 @@ public final class Dialogs {
         glp.rightMargin = dp(12);
         bottom.addView(ghBtn, glp);
 
-        TextView close = Md3.button(ctx, t("关闭", "Close"), Md3.BUTTON_FILLED, 14f);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        TextView close = Md3.button(ctx, t("关闭", "Close"), Md3.BUTTON_TEXT, 14f);
+        View bottomSpacer = new View(ctx);
+        bottom.addView(bottomSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         bottom.addView(close, clp);
         close.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -208,7 +208,7 @@ public final class Dialogs {
             msgText = t("当前版本 v" + result.currentVersion + " 已是最新版本，没有新版本。",
                     "Version v" + result.currentVersion + " is up to date. No new version is available.");
         }
-        content.addView(Md3.label(ctx, titleText, 20f, Md3.ON_SURFACE, true));
+        content.addView(Md3.label(ctx, titleText, 22f, Md3.ON_SURFACE, true));
         TextView msg = Md3.label(ctx, msgText, 14.5f, Md3.ON_SURFACE_VARIANT, false);
         msg.setLineSpacing(dp(4), 1.0f);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
@@ -222,14 +222,17 @@ public final class Dialogs {
 
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         row.setPadding(dp(24), dp(12), dp(24), dp(20));
+        View rowSpacer = new View(ctx);
+        row.addView(rowSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
         if (hasUpdate) {
-            TextView later = Md3.button(ctx, t("稍后", "Later"), Md3.BUTTON_OUTLINED, 14f);
+            TextView later = Md3.button(ctx, t("稍后", "Later"), Md3.BUTTON_TEXT, 14f);
             TextView update = Md3.button(ctx, t("前往更新", "Update"), Md3.BUTTON_FILLED, 14f);
-            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp1 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp1.rightMargin = dp(8);
             row.addView(later, lp1);
-            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp2.leftMargin = dp(8);
             row.addView(update, lp2);
             later.setOnClickListener(new View.OnClickListener() {
@@ -248,8 +251,8 @@ public final class Dialogs {
                 }
             });
         } else {
-            TextView ok = Md3.button(ctx, t("确定", "OK"), Md3.BUTTON_FILLED, 14f);
-            row.addView(ok, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            TextView ok = Md3.button(ctx, t("确定", "OK"), Md3.BUTTON_TEXT, 14f);
+            row.addView(ok, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
             ok.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {

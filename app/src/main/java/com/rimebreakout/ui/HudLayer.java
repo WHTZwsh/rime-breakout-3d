@@ -71,23 +71,23 @@ public final class HudLayer {
         hudView.setClickable(false);
         hudView.setFocusable(false);
         hudView.setTypeface(Md3.medium(ctx));
-        hudView.setTextSize(17f);
+        hudView.setTextSize(16f);
         hudView.setTextColor(Md3.ON_SURFACE);
         hudView.setIncludeFontPadding(false);
-        hudView.setLetterSpacing(0.06f);
-        hudView.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER, 20, Md3.OUTLINE, 1));
+        hudView.setLetterSpacing(0.02f);
+        hudView.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER, 16));
         hudView.setPadding(Md3.dp(ctx, 16), Md3.dp(ctx, 8), Md3.dp(ctx, 16), Md3.dp(ctx, 8));
 
         sideHudView = new TextView(ctx);
         sideHudView.setClickable(false);
         sideHudView.setFocusable(false);
         sideHudView.setTypeface(Md3.medium(ctx));
-        sideHudView.setTextSize(18f);
-        sideHudView.setTextColor(Md3.ON_PRIMARY_CONTAINER);
+        sideHudView.setTextSize(16f);
+        sideHudView.setTextColor(Md3.ON_SECONDARY_CONTAINER);
         sideHudView.setIncludeFontPadding(false);
-        sideHudView.setLetterSpacing(0.06f);
+        sideHudView.setLetterSpacing(0.02f);
         sideHudView.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        sideHudView.setBackground(Md3.rounded(ctx, Md3.PRIMARY_CONTAINER, 20, Md3.PRIMARY, 1));
+        sideHudView.setBackground(Md3.rounded(ctx, Md3.SECONDARY_CONTAINER, 16));
         sideHudView.setPadding(Md3.dp(ctx, 14), Md3.dp(ctx, 8), Md3.dp(ctx, 14), Md3.dp(ctx, 8));
         sideHudView.setVisibility(View.GONE);
 
@@ -95,13 +95,13 @@ public final class HudLayer {
         statusView.setClickable(false);
         statusView.setFocusable(false);
         statusView.setTypeface(Md3.medium(ctx));
-        statusView.setTextSize(19f);
-        statusView.setTextColor(Md3.ON_PRIMARY_CONTAINER);
+        statusView.setTextSize(17f);
+        statusView.setTextColor(Md3.ON_SURFACE);
         statusView.setIncludeFontPadding(false);
-        statusView.setLetterSpacing(0.08f);
+        statusView.setLetterSpacing(0.02f);
         statusView.setGravity(Gravity.CENTER);
-        statusView.setBackground(Md3.rounded(ctx, Md3.PRIMARY_CONTAINER, 20, Md3.PRIMARY, 1));
-        statusView.setPadding(Md3.dp(ctx, 18), Md3.dp(ctx, 9), Md3.dp(ctx, 18), Md3.dp(ctx, 9));
+        statusView.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, 16));
+        statusView.setPadding(Md3.dp(ctx, 18), Md3.dp(ctx, 10), Md3.dp(ctx, 18), Md3.dp(ctx, 10));
         statusView.setVisibility(View.INVISIBLE);
     }
 

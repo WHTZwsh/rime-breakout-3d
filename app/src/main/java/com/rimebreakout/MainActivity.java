@@ -256,8 +256,8 @@ public final class MainActivity extends Activity
         });
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Md3.dp(this, 48), Md3.dp(this, 48),
                 Gravity.TOP | Gravity.END);
-        gl.topMargin = Md3.dp(this, 10);
-        gl.rightMargin = Md3.dp(this, 12);
+        gl.topMargin = Md3.dp(this, 12);
+        gl.rightMargin = Md3.dp(this, 16);
         root.addView(settingsButton, gl);
 
         setContentView(root);

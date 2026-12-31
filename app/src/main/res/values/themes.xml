@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 主界面主题：Material 基底 + MD3 深色容器令牌 + 青色强调色，彻底去除系统默认黄色高亮 -->
     <style name="RimeTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowFullscreen">true</item>
@@ -21,7 +20,6 @@
         <item name="android:windowEnableSplitTouch">false</item>
     </style>
 
-    <!-- 弹窗主题：无最小宽度撑大（windowMinWidthMajor/Minor=0）、透明背景、统一青色 accent -->
     <style name="RimeDialog" parent="@android:style/Theme.Material.Dialog.NoActionBar">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowIsFloating">true</item>
@@ -30,7 +28,7 @@
         <item name="android:windowMinWidthMajor">0%</item>
         <item name="android:windowMinWidthMinor">0%</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.6</item>
+        <item name="android:backgroundDimAmount">0.55</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
         <item name="android:windowSoftInputMode">adjustNothing</item>
         <item name="android:colorPrimary">@color/rime_primary</item>
