@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
@@ -26,6 +27,7 @@ import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
@@ -564,7 +566,14 @@ public final class Md3 {
             borderColor = selected ? PRIMARY : 0xFFB8B0A0;
             shadow = selected ? 4 : 2;
         }
-        return layeredBg(c, fill, RADIUS_CARD, bd, borderColor, shadow, CARD_SHADOW_COLOR);
+        return layeredBg(c, fill, optionCardRadiusDp(), bd, borderColor, shadow, CARD_SHADOW_COLOR);
+    }
+
+    /** 风格选项卡片圆角：按三套 UI 规范收敛，避免大圆角裁切内部预览缩略图。 */
+    public static int optionCardRadiusDp() {
+        if (STYLE == Theme.STYLE_COMIC) return 2;
+        if (STYLE == Theme.STYLE_HYPER) return 10;
+        return 16;
     }
 
     public static int optionCardShadowPadPx(Context c) {
@@ -1187,6 +1196,17 @@ public final class Md3 {
             setFocusable(false);
             stroke.setStyle(Paint.Style.STROKE);
             stroke.setStrokeJoin(Paint.Join.ROUND);
+            final float radiusPx = dp(c, STYLE == Theme.STYLE_COMIC ? 2
+                    : (STYLE == Theme.STYLE_HYPER ? 8 : 10));
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    int w = view.getWidth(), h = view.getHeight();
+                    if (w > 0 && h > 0) outline.setRoundRect(0, 0, w, h, radiusPx);
+                    else outline.setEmpty();
+                }
+            });
+            setClipToOutline(true);
         }
 
         private float d(float v) {

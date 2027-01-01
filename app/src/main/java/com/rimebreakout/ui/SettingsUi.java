@@ -488,7 +488,8 @@ public final class SettingsUi {
                 cell.setPadding(dp(3), dp(3), optSh + dp(3), optSh + dp(3));
             } else {
                 cell.setClipToOutline(true);
-                cell.setPadding(dp(3), dp(3), dp(3), dp(3));
+                // 与卡片圆角留出安全间距，避免预览缩略图左上角/左下角被卡片轮廓裁切
+                cell.setPadding(dp(6), dp(6), dp(6), dp(6));
             }
 
             FrameLayout previewWrap = new FrameLayout(ctx);
