@@ -19,6 +19,8 @@ public final class GameSession {
         default void postHud(String hud, String status, String side) {
             postHud(hud, status);
         }
+
+        default void postFps(int fps) { }
     }
 
     public static final int MAX_BRICKS = 64;
@@ -63,6 +65,8 @@ public final class GameSession {
     public volatile boolean paused = false;
     public volatile int language = 1;
     public volatile float sensitivity = GameCore.SENS_DEFAULT;
+    public volatile boolean showFps = false;
+    public volatile int fpsLimit = 60; // 0 = 不限制
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
 
@@ -85,6 +89,9 @@ public final class GameSession {
     private final float[] pBuf = new float[MAX_PARTICLES * 12];
     private final List<PopupView> popupPool = new ArrayList<>();
     private final String[] hudTmp = new String[3];
+    private long fpsLastNano = 0L;
+    private int fpsFrames = 0;
+    private long lastRenderNano = 0L;
 
     public GameSession(HudSink sink) {
         this.sink = sink;
@@ -186,6 +193,42 @@ public final class GameSession {
         }
     }
 
+    public void setShowFps(boolean value) {
+        showFps = value;
+        if (!value) {
+            fpsFrames = 0;
+            fpsLastNano = 0L;
+            sink.postFps(0);
+        }
+    }
+
+    public void setFpsLimit(int value) {
+        fpsLimit = value >= 0 ? value : 60;
+        lastRenderNano = 0L;
+    }
+
+    /** 帧率上限对应的最小帧间隔（纳秒）；0 表示不限制。 */
+    public static long frameIntervalNanos(int fpsLimit) {
+        return fpsLimit > 0 ? 1_000_000_000L / fpsLimit : 0L;
+    }
+
+    /** 渲染线程按帧率上限放行一帧；返回 false 时跳过绘制与物理推进。 */
+    public boolean takeFrameSlot() {
+        long now = System.nanoTime();
+        long interval = frameIntervalNanos(fpsLimit);
+        if (interval > 0 && lastRenderNano != 0L && now - lastRenderNano < interval) return false;
+        lastRenderNano = now;
+        return true;
+    }
+
+    /** 自驱动渲染线程在下一帧许可前需要等待的纳秒数，避免忙等耗电。 */
+    public long frameWaitNanos() {
+        long interval = frameIntervalNanos(fpsLimit);
+        if (interval <= 0 || lastRenderNano == 0L) return 0L;
+        long wait = lastRenderNano + interval - System.nanoTime();
+        return wait > 0 ? wait : 0L;
+    }
+
     public void tick(float dt) {
         if (destroyed || sessionPtr == 0L) return;
         flushPending();
@@ -195,6 +238,18 @@ public final class GameSession {
         if (nativeSessionConsumeHudDirty(sessionPtr)) {
             nativeSessionGetHud(sessionPtr, hudTmp);
             sink.postHud(hudTmp[0], hudTmp[1], hudTmp[2]);
+        }
+        if (showFps) {
+            fpsFrames++;
+            long now = System.nanoTime();
+            if (fpsLastNano == 0L) {
+                fpsLastNano = now;
+            } else if (now - fpsLastNano >= 500_000_000L) {
+                int fps = (int) Math.round(fpsFrames * 1e9 / (now - fpsLastNano));
+                fpsFrames = 0;
+                fpsLastNano = now;
+                sink.postFps(fps);
+            }
         }
     }
 
@@ -221,6 +276,7 @@ public final class GameSession {
 
     public void packScene(float[] out) {
         if (destroyed || sessionPtr == 0L) return;
+        flushPending();
         core.pushFieldsToNative();
         nativeSessionPackScene(sessionPtr, out);
         core.syncFromNative();

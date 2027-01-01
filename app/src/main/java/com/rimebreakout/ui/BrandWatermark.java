@@ -9,6 +9,8 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -28,12 +30,12 @@ import java.io.InputStream;
 public final class BrandWatermark extends View {
     private static final String ASSET = "rime_logo.png";
     private static final float ASPECT = 240f / 640f; // 原版 SVG 640x240
-    private static Bitmap cachedLogo;
+    private static Drawable cachedLogo;
 
     private final Paint logoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF logoRect = new RectF();
-    private final Bitmap logo;
+    private final Drawable logo;
     private final float logoW;
     private final float logoH;
 
@@ -63,13 +65,32 @@ public final class BrandWatermark extends View {
         setContentDescription("RIME PHYSICS ENGINE");
     }
 
-    private static Bitmap loadLogo(Context c) {
-        if (cachedLogo != null && !cachedLogo.isRecycled()) return cachedLogo;
+    /**
+     * 优先加载原版 SVG 的 VectorDrawable（含文字矢量轮廓），在目标尺寸直接光栅化，
+     * 彻底避免位图大幅缩小造成的「PHYSICS ENGINE」小字模糊；PNG 仅作兼容回退。
+     */
+    private static Drawable loadLogo(Context c) {
+        try {
+            int id = c.getResources().getIdentifier("rime_logo", "drawable", c.getPackageName());
+            if (id != 0) {
+                Drawable d = c.getResources().getDrawable(id);
+                if (d != null && d.getConstantState() != null) {
+                    cachedLogo = d.getConstantState().newDrawable();
+                    return cachedLogo;
+                }
+            }
+        } catch (Throwable ignored) {
+            // 矢量资源不可用时回退 PNG
+        }
         try {
             InputStream in = c.getAssets().open(ASSET);
             try {
                 Bitmap b = BitmapFactory.decodeStream(in);
-                if (b != null) cachedLogo = b;
+                if (b != null) {
+                    BitmapDrawable d = new BitmapDrawable(c.getResources(), b);
+                    d.setFilterBitmap(true);
+                    cachedLogo = d;
+                }
             } finally {
                 in.close();
             }
@@ -138,7 +159,8 @@ public final class BrandWatermark extends View {
         float d = getResources().getDisplayMetrics().density;
         logoRect.set(0f, 0f, getWidth(), getHeight());
         if (logo != null) {
-            canvas.drawBitmap(logo, null, logoRect, logoPaint);
+            logo.setBounds(0, 0, getWidth(), getHeight());
+            logo.draw(canvas);
         } else {
             drawFallbackMark(canvas, logoRect, d);
         }

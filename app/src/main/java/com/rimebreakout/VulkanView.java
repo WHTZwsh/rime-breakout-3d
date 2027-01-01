@@ -86,6 +86,16 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
         int fail = 0;
         int glowState = -1;
         while (running) {
+            long waitNs = session.frameWaitNanos();
+            if (waitNs > 0L) {
+                try {
+                    Thread.sleep(waitNs / 1_000_000L, (int) (waitNs % 1_000_000L));
+                } catch (InterruptedException e) {
+                    break;
+                }
+                continue;
+            }
+            if (!session.takeFrameSlot()) continue;
             long now = System.nanoTime();
             float dt = last == 0 ? 1f / 60f : (now - last) / 1e9f;
             last = now;

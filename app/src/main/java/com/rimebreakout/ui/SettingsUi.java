@@ -63,6 +63,12 @@ public final class SettingsUi {
         default String releasesUrl() { return ""; }
         default void checkForUpdates(boolean manual) { }
         default void openUrl(String url) { }
+        default boolean showFps() { return false; }
+        default void applyShowFps(boolean value) { }
+        default int fpsLimit() { return 60; }
+        default void applyFpsLimit(int value) { }
+        default int renderQuality() { return 2; }
+        default void applyRenderQuality(int value) { }
     }
 
     private static final int[] STROKE_COLORS = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
@@ -72,6 +78,11 @@ public final class SettingsUi {
     private static final String[] COLOR_NAMES_EN = {"Navy", "Black", "Cyan", "Pink", "Gold"};
     private static final String[] STYLE_TITLES = {"Hyper", "Classic", "Manga"};
     private static final String[] STYLE_SUBS = {"Hyper UI", "Clean Material 3", "Inked comic panels"};
+    private static final int[] FPS_LIMITS = {30, 45, 60, 0}; // 0 = 不限制
+    private static final String[] FPS_LABELS_ZH = {"30", "45", "60", "不限"};
+    private static final String[] FPS_LABELS_EN = {"30", "45", "60", "Max"};
+    private static final String[] QUALITY_LABELS_ZH = {"流畅", "均衡", "高清", "超清"};
+    private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
 
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
@@ -120,6 +131,12 @@ public final class SettingsUi {
     private Md3.Switch dlgLightSwitch;
     private TextView dlgTrailLabel;
     private Md3.Switch dlgTrailSwitch;
+    private TextView dlgShowFpsLabel;
+    private Md3.Switch dlgShowFpsSwitch;
+    private TextView dlgFpsLimitLabel;
+    private TextView[] dlgFpsLimitPills;
+    private TextView dlgQualityLabel;
+    private TextView[] dlgQualityPills;
     private TextView dlgUpdateLabel;
     private Md3.Switch dlgUpdateSwitch;
     private TextView dlgLivelyLabel;
@@ -192,6 +209,12 @@ public final class SettingsUi {
         dlgLightSwitch = null;
         dlgTrailLabel = null;
         dlgTrailSwitch = null;
+        dlgShowFpsLabel = null;
+        dlgShowFpsSwitch = null;
+        dlgFpsLimitLabel = null;
+        dlgFpsLimitPills = null;
+        dlgQualityLabel = null;
+        dlgQualityPills = null;
         dlgUpdateLabel = null;
         dlgUpdateSwitch = null;
         dlgLivelyLabel = null;
@@ -495,7 +518,11 @@ public final class SettingsUi {
         brand.setGravity(Gravity.CENTER_HORIZONTAL);
         brand.setPadding(dp(8), dp(10), dp(8), dp(14));
         ImageView logo = new ImageView(ctx);
-        int iconId = ctx.getResources().getIdentifier("ic_launcher", "mipmap", ctx.getPackageName());
+        // 使用 1024x1024 高清商标资源，避免按密度选到小尺寸 mipmap 后被放大而模糊
+        int iconId = ctx.getResources().getIdentifier("game_logo_hd", "drawable", ctx.getPackageName());
+        if (iconId == 0) {
+            iconId = ctx.getResources().getIdentifier("ic_launcher", "mipmap", ctx.getPackageName());
+        }
         if (iconId != 0) logo.setImageResource(iconId);
         logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         logo.setContentDescription(t("游戏商标", "Game logo"));
@@ -738,6 +765,55 @@ public final class SettingsUi {
             }
         });
         displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
+
+        dlgShowFpsLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgShowFpsSwitch = new Md3.Switch(ctx, host.showFps());
+        dlgShowFpsSwitch.setContentDescription(t("显示帧率", "Show FPS"));
+        dlgShowFpsSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyShowFps(isChecked);
+            }
+        });
+        displayCard.addView(Md3.row(ctx, dlgShowFpsLabel, dlgShowFpsSwitch), Md3.cardLp(ctx, 6));
+
+        dlgFpsLimitLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgFpsLimitPills = new TextView[FPS_LIMITS.length];
+        for (int i = 0; i < FPS_LIMITS.length; i++) {
+            final int limit = FPS_LIMITS[i];
+            dlgFpsLimitPills[i] = Md3.chip(ctx, fpsLimitLabel(i), false, 10.5f);
+            Md3.styleChip(dlgFpsLimitPills[i], host.fpsLimit() == limit, 10.5f);
+            dlgFpsLimitPills[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyFpsLimit(limit);
+                    for (int j = 0; j < dlgFpsLimitPills.length; j++) {
+                        Md3.styleChip(dlgFpsLimitPills[j], FPS_LIMITS[j] == limit, 10.5f);
+                    }
+                }
+            });
+        }
+        displayCard.addView(Md3.rowScrollable(ctx, dlgFpsLimitLabel, chipRow4(dlgFpsLimitPills)),
+                Md3.cardLp(ctx, 8));
+
+        dlgQualityLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgQualityPills = new TextView[QUALITY_LABELS_ZH.length];
+        for (int i = 0; i < dlgQualityPills.length; i++) {
+            final int q = i;
+            dlgQualityPills[i] = Md3.chip(ctx, qualityLabel(i), false, 10.5f);
+            Md3.styleChip(dlgQualityPills[i], host.renderQuality() == q, 10.5f);
+            dlgQualityPills[i].setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyRenderQuality(q);
+                    for (int j = 0; j < dlgQualityPills.length; j++) {
+                        Md3.styleChip(dlgQualityPills[j], j == q, 10.5f);
+                    }
+                }
+            });
+        }
+        displayCard.addView(Md3.rowScrollable(ctx, dlgQualityLabel, chipRow4(dlgQualityPills)),
+                Md3.cardLp(ctx, 8));
         return displayCard;
     }
 
@@ -981,6 +1057,30 @@ public final class SettingsUi {
         return row;
     }
 
+    /** 四等分紧凑 chip 行：覆盖 Md3.chip 默认大内边距，保证窄栏下四档均完整可见。 */
+    private LinearLayout chipRow4(TextView... chips) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < chips.length; i++) {
+            chips[i].setMinWidth(0);
+            chips[i].setPadding(dp(4), dp(6), dp(4), dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(4);
+            row.addView(chips[i], lp);
+        }
+        return row;
+    }
+
+    private String fpsLimitLabel(int i) {
+        return host.lang() == 1 ? FPS_LABELS_EN[i] : FPS_LABELS_ZH[i];
+    }
+
+    private String qualityLabel(int i) {
+        return host.lang() == 1 ? QUALITY_LABELS_EN[i] : QUALITY_LABELS_ZH[i];
+    }
+
     private String fontName(int i) {
         return host.lang() == 1 ? FONT_NAMES_EN[i] : FONT_NAMES[i];
     }
@@ -1032,6 +1132,25 @@ public final class SettingsUi {
         if (dlgTrailSwitch != null) {
             dlgTrailSwitch.setCheckedSilently(host.paddleTrail());
             dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
+        }
+        if (dlgShowFpsLabel != null) dlgShowFpsLabel.setText(t("显示帧率", "Show FPS"));
+        if (dlgShowFpsSwitch != null) {
+            dlgShowFpsSwitch.setCheckedSilently(host.showFps());
+            dlgShowFpsSwitch.setContentDescription(t("显示帧率", "Show FPS"));
+        }
+        if (dlgFpsLimitLabel != null) dlgFpsLimitLabel.setText(t("帧率上限", "Frame rate limit"));
+        if (dlgFpsLimitPills != null) {
+            for (int i = 0; i < dlgFpsLimitPills.length; i++) {
+                dlgFpsLimitPills[i].setText(fpsLimitLabel(i));
+                Md3.styleChip(dlgFpsLimitPills[i], host.fpsLimit() == FPS_LIMITS[i], 10.5f);
+            }
+        }
+        if (dlgQualityLabel != null) dlgQualityLabel.setText(t("渲染清晰度", "Render quality"));
+        if (dlgQualityPills != null) {
+            for (int i = 0; i < dlgQualityPills.length; i++) {
+                dlgQualityPills[i].setText(qualityLabel(i));
+                Md3.styleChip(dlgQualityPills[i], host.renderQuality() == i, 10.5f);
+            }
         }
         if (dlgUpdateLabel != null) dlgUpdateLabel.setText(t("进入游戏时检测更新", "Check for updates on launch"));
         if (dlgUpdateSwitch != null) {

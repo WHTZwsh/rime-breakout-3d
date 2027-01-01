@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -42,6 +43,7 @@ public final class MainActivity extends Activity
     private static final String RELEASES_URL = "https://github.com/WHTZwsh/rime-breakout-3d/releases/latest";
     private static final String ABOUT_TEXT = "制作者：WHTZwsh\n 本游戏基于rime physics engine 引擎制作，游戏本体已开源，如果喜欢请给我们的项目点个 star！";
     private static final int REQ_MOD_IMPORT = 4201;
+    private static final float[] QUALITY_SCALES = {0.65f, 0.80f, 1.00f, 1.25f};
 
     private GameSession session;
     private FrameLayout gameContainer;
@@ -65,6 +67,9 @@ public final class MainActivity extends Activity
 
     private boolean lighting = true;
     private boolean paddleTrail = true;
+    private boolean showFps = false;
+    private int fpsLimit = 60;
+    private int renderQuality = 2;
     private int lang = 1;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
@@ -217,6 +222,9 @@ public final class MainActivity extends Activity
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
         paddleTrail = prefs.getBoolean("paddle_trail", true);
+        showFps = prefs.getBoolean("show_fps", false);
+        fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
+        renderQuality = clampQuality(prefs.getInt("render_quality", 2));
         popupFont = prefs.getInt("popup_font", 0);
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
@@ -232,6 +240,8 @@ public final class MainActivity extends Activity
         session.setSensitivity(sens);
         session.setLighting(lighting);
         session.setPaddleTrail(paddleTrail);
+        session.setShowFps(showFps);
+        session.setFpsLimit(fpsLimit);
         mods = new ModRuntime(new File(getFilesDir(), "rime"));
         ModRuntime.setToastSink(new ModRuntime.ToastSink() {
             @Override
@@ -295,6 +305,38 @@ public final class MainActivity extends Activity
         return Math.max(0f, Math.min(12f, v));
     }
 
+    private static int clampFpsLimit(int v) {
+        return v == 0 || v == 30 || v == 45 || v == 60 || v == 90 ? v : 60;
+    }
+
+    private static int clampQuality(int v) {
+        return v >= 0 && v < QUALITY_SCALES.length ? v : 2;
+    }
+
+    /** 按渲染清晰度档位设置 Surface 固定渲染分辨率，由系统拉伸到全屏显示。 */
+    private void applyRenderScale() {
+        View v = currentGameView;
+        if (v == null) return;
+        int w = gameContainer.getWidth();
+        int h = gameContainer.getHeight();
+        if (w <= 0 || h <= 0) {
+            v.post(new Runnable() {
+                @Override
+                public void run() {
+                    applyRenderScale();
+                }
+            });
+            return;
+        }
+        float scale = QUALITY_SCALES[renderQuality];
+        int rw = Math.max(320, Math.round(w * scale / 2f) * 2);
+        int rh = Math.max(180, Math.round(h * scale / 2f) * 2);
+        try {
+            ((SurfaceView) v).getHolder().setFixedSize(rw, rh);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private int dp(int v) {
         return Md3.dp(this, v);
     }
@@ -341,6 +383,7 @@ public final class MainActivity extends Activity
         } else {
             ((VulkanView) currentGameView).onResume();
         }
+        applyRenderScale();
         refreshUi();
     }
 
@@ -378,6 +421,60 @@ public final class MainActivity extends Activity
         paddleTrail = value;
         prefs.edit().putBoolean("paddle_trail", paddleTrail).apply();
         session.setPaddleTrail(paddleTrail);
+        refreshUi();
+    }
+
+    @Override
+    public void postFps(int fps) {
+        final int value = fps;
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (hud != null) hud.postFps(value);
+            }
+        });
+    }
+
+    @Override
+    public boolean showFps() {
+        return showFps;
+    }
+
+    @Override
+    public void applyShowFps(boolean value) {
+        showFps = value;
+        prefs.edit().putBoolean("show_fps", showFps).apply();
+        session.setShowFps(showFps);
+        hud.setFpsVisible(showFps);
+        refreshUi();
+    }
+
+    @Override
+    public int fpsLimit() {
+        return fpsLimit;
+    }
+
+    @Override
+    public void applyFpsLimit(int value) {
+        fpsLimit = clampFpsLimit(value);
+        prefs.edit().putInt("fps_limit", fpsLimit).apply();
+        session.setFpsLimit(fpsLimit);
+        refreshUi();
+    }
+
+    @Override
+    public int renderQuality() {
+        return renderQuality;
+    }
+
+    @Override
+    public void applyRenderQuality(int value) {
+        int q = clampQuality(value);
+        if (q != renderQuality) {
+            renderQuality = q;
+            prefs.edit().putInt("render_quality", renderQuality).apply();
+        }
+        applyRenderScale();
         refreshUi();
     }
 

@@ -3,6 +3,8 @@ package com.rimebreakout.ui;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.opengl.Matrix;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -32,10 +34,14 @@ public final class HudLayer {
 
     private final Context ctx;
     private final Host host;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final FrameLayout popupLayer;
     private final TextView hudView;
     private final TextView statusView;
     private final TextView sideHudView;
+    private final TextView fpsView;
+    private boolean fpsVisible = false;
+    private String fpsText = "";
 
     private String hudText = "";
     private String statusText = "";
@@ -53,11 +59,18 @@ public final class HudLayer {
     private final float[] popupIn = new float[4];
     private final float[] popupOut = new float[4];
     private boolean popupLoop = false;
+    private int popupIdleFrames = 0;
     private final Runnable popupTicker = new Runnable() {
         @Override
         public void run() {
             if (!popupLoop) return;
-            updatePopups(host.session());
+            // 无跳字时每 3 帧检查一次，减少每帧跨线程集合快照与矩阵计算
+            if (popupIdleFrames <= 0 || !popupViews.isEmpty()) {
+                updatePopups(host.session());
+                popupIdleFrames = popupViews.isEmpty() ? 3 : 0;
+            } else {
+                popupIdleFrames--;
+            }
             popupLayer.postOnAnimation(this);
         }
     };
@@ -105,6 +118,15 @@ public final class HudLayer {
         statusView.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, 16));
         statusView.setPadding(Md3.dp(ctx, 18), Md3.dp(ctx, 10), Md3.dp(ctx, 18), Md3.dp(ctx, 10));
         statusView.setVisibility(View.INVISIBLE);
+
+        fpsView = new TextView(ctx);
+        fpsView.setClickable(false);
+        fpsView.setFocusable(false);
+        fpsView.setTypeface(Md3.medium(ctx));
+        fpsView.setTextSize(12f);
+        fpsView.setIncludeFontPadding(false);
+        fpsView.setGravity(Gravity.CENTER);
+        fpsView.setVisibility(View.GONE);
         restyle();
     }
 
@@ -126,12 +148,19 @@ public final class HudLayer {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sl.bottomMargin = Md3.dp(ctx, 12);
         root.addView(statusView, sl);
+        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        fl.topMargin = Md3.dp(ctx, 12);
+        fl.rightMargin = Md3.dp(ctx, 64);
+        root.addView(fpsView, fl);
     }
 
     public void setLanguageTexts() {
         hudView.setContentDescription(host.t("得分", "Score"));
         statusView.setContentDescription(host.t("状态", "Status"));
         sideHudView.setContentDescription(host.t("连击", "Combo"));
+        fpsView.setContentDescription(host.t("帧率", "Frame rate"));
     }
 
     /** 主题切换后按新令牌刷新 HUD 胶囊样式。 */
@@ -139,7 +168,11 @@ public final class HudLayer {
         Motion.settle(hudView);
         Motion.settle(statusView);
         Motion.settle(sideHudView);
+        Motion.settle(fpsView);
         int sh = Md3.hudShadowPadPx(ctx);
+        fpsView.setTextColor(Md3.HUD_LABEL_FG);
+        fpsView.setBackground(Md3.hudBg(ctx, Md3.HUD_LABEL_BG));
+        fpsView.setPadding(Md3.dp(ctx, 10), Md3.dp(ctx, 5), Md3.dp(ctx, 10) + sh, Md3.dp(ctx, 5) + sh);
         hudView.setTextColor(Md3.HUD_LABEL_FG);
         hudView.setBackground(Md3.hudBg(ctx, Md3.HUD_LABEL_BG));
         hudView.setPadding(Md3.dp(ctx, 16), Md3.dp(ctx, 8), Md3.dp(ctx, 16) + sh, Md3.dp(ctx, 8) + sh);
@@ -170,6 +203,26 @@ public final class HudLayer {
             sideHudView.setVisibility(side.isEmpty() ? View.GONE : View.VISIBLE);
             Motion.pulse(sideHudView, 1.08f);
         }
+    }
+
+    public void setFpsVisible(boolean visible) {
+        fpsVisible = visible;
+        fpsView.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    /** 渲染线程回报实时帧率，切到界面线程更新，避免高频重绘。 */
+    public void postFps(final int fps) {
+        uiHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                String s = fps > 0 ? fps + " FPS" : "-- FPS";
+                if (!s.equals(fpsText)) {
+                    fpsText = s;
+                    fpsView.setText(s);
+                }
+                fpsView.setVisibility(fpsVisible ? View.VISIBLE : View.GONE);
+            }
+        });
     }
 
     /** 灵动视效开启瞬间给可见 HUD 一次弹性反馈。 */
