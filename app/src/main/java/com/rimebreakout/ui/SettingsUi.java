@@ -248,8 +248,13 @@ public final class SettingsUi {
 
     private void buildContent(final Dialog d) {
         final List<View> entrances = new ArrayList<>();
-        LinearLayout shell = new LinearLayout(ctx);
+        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
+        // 顶栏 + 底部操作栏 + 窗口边距；左右两栏共用同一滚动上限，避免横屏时互相挤占导致内容裁剪
+        int maxScrollH = Math.max(dp(110),
+                (int) (screenH * 0.92f) - dp(68) - dp(62) - dp(24));
+        Md3.MaxHeightLinearLayout shell = new Md3.MaxHeightLinearLayout(ctx);
         shell.setOrientation(LinearLayout.VERTICAL);
+        shell.setMaxHeightPx((int) (screenH * 0.94f));
         shell.setBackground(Md3.shellBackground(ctx));
         shell.setClipToOutline(false);
         int shellShadow = Md3.dialogShadowPadPx(ctx);
@@ -283,10 +288,13 @@ public final class SettingsUi {
         split.setOrientation(LinearLayout.HORIZONTAL);
         split.setBaselineAligned(false);
 
-        // ---------------- 左侧：分类列表 ----------------
+        // ---------------- 左侧：可滚动分类列表 ----------------
+        Md3.MaxHeightScrollView navScroll = new Md3.MaxHeightScrollView(ctx);
+        navScroll.setMaxHeightPx(maxScrollH);
+        navScroll.setBackground(Md3.navPanelBg(ctx));
+        navScroll.setVerticalScrollBarEnabled(false);
         LinearLayout navPanel = new LinearLayout(ctx);
         navPanel.setOrientation(LinearLayout.VERTICAL);
-        navPanel.setBackground(Md3.navPanelBg(ctx));
         int navPad = Md3.STYLE == Theme.STYLE_COMIC ? dp(6) : dp(8);
         navPanel.setPadding(navPad, navPad, navPad, navPad);
         navLabels = new TextView[SECTION_COUNT];
@@ -330,8 +338,10 @@ public final class SettingsUi {
             if (i > 0) ilp.topMargin = dp(6);
             navPanel.addView(item, ilp);
         }
-        split.addView(navPanel, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.MATCH_PARENT, 0.36f));
+        navScroll.addView(navPanel, new ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
+        split.addView(navScroll, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0.36f));
 
         View divider = new View(ctx);
         divider.setBackgroundColor(Md3.navDividerColor());
@@ -341,21 +351,19 @@ public final class SettingsUi {
         // ---------------- 右侧：当前分区选项 ----------------
         LinearLayout detailPanel = new LinearLayout(ctx);
         detailPanel.setOrientation(LinearLayout.VERTICAL);
-        detailPanel.setPadding(dp(10), dp(4), dp(12), dp(8));
         detailScroll = new Md3.MaxHeightScrollView(ctx);
-        int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
-        int maxScrollH = Math.max(dp(100), (int) (screenH * 0.86f) - dp(148));
         detailScroll.setMaxHeightPx(maxScrollH);
         detailScroll.setVerticalScrollBarEnabled(true);
         detailScroll.setFillViewport(false);
         detailContent = new LinearLayout(ctx);
         detailContent.setOrientation(LinearLayout.VERTICAL);
+        detailContent.setPadding(dp(10), dp(4), dp(12), dp(8));
         detailScroll.addView(detailContent, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         detailPanel.addView(detailScroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         split.addView(detailPanel, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.MATCH_PARENT, 0.64f));
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0.64f));
         shell.addView(split, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 

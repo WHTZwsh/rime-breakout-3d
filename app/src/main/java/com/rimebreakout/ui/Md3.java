@@ -267,6 +267,18 @@ public final class Md3 {
         return dp(c, HUD_SHADOW_DP);
     }
 
+    /** 测量高度上限容器，同时尊重父级传入的 AT_MOST 约束，避免撑破对话框窗口。 */
+    private static int boundedHeightSpec(int heightMeasureSpec, int maxHeightPx) {
+        int mode = View.MeasureSpec.getMode(heightMeasureSpec);
+        int parentMax = (mode == View.MeasureSpec.AT_MOST || mode == View.MeasureSpec.EXACTLY)
+                ? View.MeasureSpec.getSize(heightMeasureSpec) : Integer.MAX_VALUE;
+        int limit = maxHeightPx > 0 ? Math.min(maxHeightPx, parentMax) : parentMax;
+        return limit < Integer.MAX_VALUE
+                ? View.MeasureSpec.makeMeasureSpec(limit, mode == View.MeasureSpec.EXACTLY
+                        ? View.MeasureSpec.EXACTLY : View.MeasureSpec.AT_MOST)
+                : heightMeasureSpec;
+    }
+
     public static final class MaxHeightScrollView extends ScrollView {
         private int maxHeightPx;
 
@@ -280,11 +292,24 @@ public final class Md3 {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int hSpec = heightMeasureSpec;
-            if (maxHeightPx > 0) {
-                hSpec = MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST);
-            }
-            super.onMeasure(widthMeasureSpec, hSpec);
+            super.onMeasure(widthMeasureSpec, boundedHeightSpec(heightMeasureSpec, maxHeightPx));
+        }
+    }
+
+    public static final class MaxHeightLinearLayout extends LinearLayout {
+        private int maxHeightPx;
+
+        public MaxHeightLinearLayout(Context c) {
+            super(c);
+        }
+
+        public void setMaxHeightPx(int px) {
+            maxHeightPx = px;
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, boundedHeightSpec(heightMeasureSpec, maxHeightPx));
         }
     }
 
