@@ -1,6 +1,6 @@
 # Rime Breakout 3D
 
-使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）；**v4.5 按三套设计规范重做界面并修复点击无响应：上网研究 Hyper UI（Tailwind 组件风格）、Clean Material 3（浅色 Material You）与 Inked comic panels（印刷漫画）的视觉规范，重写 Theme/Md3/SettingsUi 全部令牌与组件（M3 按 accent 生成粉调表面与胶囊控件；Comic 新闻纸网点 + 3px 墨线 + 硬阴影 + 红/黄/蓝油墨 + 方形 Segmented/Switch；Hyper 白卡片 1px 灰边 8px 圆角），风格卡片改为两列网格；主题切换改为同一 Dialog 内重建内容（不再 dismiss/show，post 到下一帧），并用 Robolectric 原生渲染逐项验证点击 / 触摸分发 / 重新打开；**v4.6 将设置入口改为右上角纯三横杠菜单（无背景形状），并新增「灵动视效」开关，开启后启用弹性按压、卡片交错入场、对话框弹出回弹、开关弹性过渡与 HUD 脉冲动效。**
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）；**v4.5 按三套设计规范重做界面并修复点击无响应：上网研究 Hyper UI（Tailwind 组件风格）、Clean Material 3（浅色 Material You）与 Inked comic panels（印刷漫画）的视觉规范，重写 Theme/Md3/SettingsUi 全部令牌与组件（M3 按 accent 生成粉调表面与胶囊控件；Comic 新闻纸网点 + 3px 墨线 + 硬阴影 + 红/黄/蓝油墨 + 方形 Segmented/Switch；Hyper 白卡片 1px 灰边 8px 圆角），风格卡片改为两列网格；主题切换改为同一 Dialog 内重建内容（不再 dismiss/show，post 到下一帧），并用 Robolectric 原生渲染逐项验证点击 / 触摸分发 / 重新打开；**v4.6 将设置入口改为右上角纯三横杠菜单（无背景形状），并新增「灵动视效」开关，开启后启用弹性按压、卡片交错入场、对话框弹出回弹、开关弹性过渡与 HUD 脉冲动效；**v4.7 修复 UI 与灵动视效的动画状态竞态、触摸监听覆盖、主题连点闪白、HUD 高频抖动与菜单按下对比度问题，重写动效生命周期管理并扩充 12 项自动化回归测试。**
 
 ![opengl preview](screenshot_preview.png)
 
@@ -8,8 +8,8 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v4.6](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.6/RimeBreakout3D.apk)（SHA-256：`69f8f1470efeb8aac69b8a3e8ed97753f57dffa3f6989fd0af8b8d1aaab673f3`）
-- **源码归档**：[RimeBreakout3D-v4.6-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.6/RimeBreakout3D-v4.6-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v4.7](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.7/RimeBreakout3D.apk)（SHA-256：`97a95918b3209e92554ff6099a9b50b7c912189fca43ec7792605d2570d13e3b`）
+- **源码归档**：[RimeBreakout3D-v4.7-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.7/RimeBreakout3D-v4.7-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角三横杠菜单与模组绘制的场景表面。
@@ -27,7 +27,7 @@
     - 风格 / Personality：**Hyper UI**（锐利高对比、小圆角扁平卡片、大写分组标题、描边 chip）、**Clean Material 3**（原生 M3 深色基线：无描边 tonal 卡片 16dp、28dp 对话框、M3 Switch / Slider、四类按钮）、**Inked comic panels**（纸底暖色、粗墨描边、右下硬阴影、手绘分镜式预览）三选一，卡片式选择器带程序化预览缩略图与选中角标。
     - 主题色 / Accent：酒红 / 靛蓝 / 橄榄金 / 青绿 / 墨 5 个色圆，选中带对勾；主色实时作用于按钮、chip、开关、滑块与涟漪。
     - 切换即时重建全部界面（设置面板、HUD 胶囊、三横杠菜单、对话框）并持久化。
-    - **灵动视效 / Lively motion（v4.6）**：开关（默认关，保存在 `rime_ui_theme` 的 `lively_motion`），开启后统一启用弹性按压反馈（chip / 按钮 / 开关 / 强调色点 / 关闭图标 / 三横杠菜单）、设置卡片与分区的交错淡入上浮、对话框弹性弹出、开关弹性过渡、HUD 数值与跳字弹性脉冲；关闭时立即取消全部动画并归位，点击与触摸分发不受影响。
+    - **灵动视效 / Lively motion（v4.6，v4.7 修复）**：开关（默认关，保存在 `rime_ui_theme` 的 `lively_motion`），开启后统一启用弹性按压反馈（chip / 按钮 / 开关 / 强调色点 / 关闭图标 / 三横杠菜单）、对话框弹性弹出、开关弹性过渡、HUD 数值与跳字弹性脉冲；切换主题 / 强调色时仅做无延迟轻量过渡（不重播整页交错入场，避免闪白与点击失灵）；关闭时立即取消全部动画并归位，点击与触摸分发不受影响。
   - **画面 / DISPLAY**：
     - 渲染器：OpenGL / Vulkan，持久化。
     - 动态光影：开 / 关（默认开），持久化；控制球、挡板与粒子点光源的漫反射与高光。
@@ -56,7 +56,7 @@
   - 粒子颜色取被击中 / 击碎砖块自身的随机颜色；`GameSession` 场景数据含结构区（2512 float）与模组扩展区（`SURFACES_COUNT/SURFACES_OFF` 96×16 表面缓冲 + 16 float tail），`SCENE_FLOATS = 4080`。
 - **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）；**动态光影**：球体（青白）、挡板（暖橙）与最多 4 个最大粒子组成最多 6 盏点光源，线性衰减后平方衰减并叠加高光，同时照亮地面与物体；**悬浮平台**：地面改为 10.8 × 13.2 m 的网格平台，边缘羽化透明并带青色描边光；**模组表面**：GLES 与 Vulkan 共用同一场景布局，支持盒子 / 球 / 平面 / 圆盘，带自发光、高光、边缘光与透明度，受场景辉光强度调制。
 
-## 界面主题系统与灵动视效（v4.6）
+## 界面主题系统与灵动视效（v4.7）
 
 设置 →「外观与显示」可在三种完整界面主题间切换，并各配 5 个强调色（酒红 / 靛蓝 / 橄榄金 / 青绿 / 墨）。三套风格按各自设计规范实现（v4.5 参考公开设计资料重写，原生 Android View，无第三方依赖）：
 
@@ -66,9 +66,9 @@
 
 每套风格均有独立强调色矩阵（Hyper: Tailwind-600；M3: 低饱和 tonal spot；Comic: 油墨红/蓝/琥珀/钢蓝/墨），`Theme.contrastOn` 按亮度自动选深/白前景。v4.5 起切换风格/强调色只在同一 Dialog 内重建内容（不关闭重开），并在下一帧执行，修复按钮点击无响应与界面打不开。
 
-**灵动视效（v4.6）**：「外观与显示」内的独立开关，关闭时全部界面保持零动画静态；开启后由 `ui/Motion.java` 统一驱动弹性动效——按钮 / chip / 开关 / 强调色点 / 关闭图标 / 三横杠菜单按压缩放回弹，设置分区与卡片交错淡入上浮（24ms 阶梯延迟），对话框从 0.93 缩放弹性弹出，Switch 切换由 160ms 减速改为 280ms 过冲曲线，HUD 数值变化与积分跳字出现带弹性脉冲，开启瞬间给菜单与 HUD 一次可见反馈。所有动画在结束或关闭开关时强制写回最终态（alpha=1、scale=1、translationY=0），不影响点击与触摸分发。
+**灵动视效（v4.6 引入，v4.7 重写动效引擎）**：「外观与显示」内的独立开关，关闭时全部界面保持零动画静态；开启后由 `ui/Motion.java` 统一驱动弹性动效——按钮 / chip / 开关 / 强调色点 / 关闭图标 / 三横杠菜单通过 `dispatchTouchEvent` 注入按压回弹（不占用 `setOnTouchListener`，不覆盖控件或业务触摸监听），对话框从 0.96 缩放温和弹出，Switch 240ms 过冲过渡且结束精确归位，HUD 数值变化与积分跳字带弹性脉冲（240ms 节流，避免高频得分持续抖动），开启瞬间给菜单与 HUD 一次可见反馈。对话框首次打开只播整体弹出；主题 / 强调色切换时先取消旧视图树动画，再以无延迟、起始 alpha 0.82 的轻量过渡重建内容，杜绝连点闪白与 `alpha=0` 点击失灵。所有动画属性限幅，结束、取消、视图 detach 或关闭开关时均强制写回最终态（alpha=1、scale=1、translationY=0），并合并连续的主题重建请求。
 
-**右上角设置入口（v4.6）**：`MenuView` 只绘制三条等宽圆头横线（取与 HUD 一致的浅色令牌并带极轻投影，保证深色 3D 场景上可读），不设置任何背景、圆底或边框；48dp 触摸热区，灵动视效开启时按下三横杠轻微收拢并弹性回弹。
+**右上角设置入口（v4.6 引入，v4.7 修复）**：`MenuView` 只绘制三条等宽圆头横线（取与 HUD 一致的高对比浅色令牌并带轻投影，保证深色 3D 场景上可读），不设置任何背景、圆底或边框；48dp 触摸热区，按下时略微提亮而非变暗（此前用主色导致深色场景上按下瞬间不可读），灵动视效开启时按下轻微收拢并弹性回弹，关闭或 detach 时立即归位。
 
 ## 操作
 
@@ -384,27 +384,28 @@ java -Djava.library.path="$PWD/core-rs/target/release:$PWD/../rime-physics-engin
 
 ---
 
-## APK 信息（v4.6）
+## APK 信息（v4.7）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 28 / 4.6 |
+| versionCode / versionName | 29 / 4.7 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
 | 文件大小 | 2,037,006 字节（约 1.94 MB） |
-| APK SHA-256 | `69f8f1470efeb8aac69b8a3e8ed97753f57dffa3f6989fd0af8b8d1aaab673f3` |
+| APK SHA-256 | `97a95918b3209e92554ff6099a9b50b7c912189fca43ec7792605d2570d13e3b` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
 | 原生库 | `librime_game.so`（v4.0 Rust 游戏核心，含物理内核）453,512 / 514,496 字节；`librime_jni.so` 1,176,712 / 1,221,328 字节；`libgame_vk.so` 354,632 / 345,792 字节（arm64 / x86_64） |
 | 原生库依赖 | `librime_game.so` 仅需 `libc.so`、`libm.so`、`libdl.so`；其余库需 `liblog.so`，Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v4.6 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v4.6) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v4.7 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v4.7) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
 已执行并通过：
 
+- **v4.7 UI 与灵动视效修复**：Robolectric 4.11.1（SDK 34 / 原生 Skia）共 **12 项 UI / 动效测试**全部通过（`UiThemeTest` 7 项 + 新增 `MotionRegressionTest` 5 项）——① 连续 24 次快速切换风格 / 强调色，断言无视图 alpha 淡出、活跃动画有界、Dialog 始终打开、结束后全部归位且 OpenGL / Vulkan chip 仍可点击、关闭后 `ACTIVE` 清空；② 外部 `OnTouchListener` 与弹性按压共存不被覆盖，按下态与回弹正确；③ 灵动开启下经 Dialog shell 分发真实 `MotionEvent` 到 Vulkan chip 与「Lively motion」开关，点击生效且无残留缩放；④ HUD 高频 `postHud` 40 次脉冲节流（活跃动画 ≤ 3）且关闭后归位；⑤ 灵动开启时设置面板渲染与 15 组对比度、三风格 HUD + 三横杠菜单目检通过；`RimeGameTest` 全部通过；`apksigner verify`（v2 / v3）与 `aapt dump badging`（versionCode 29 / versionName 4.7）通过。
 - **v4.6 三横杠菜单与灵动视效**：Robolectric 4.11.1（SDK 34 / 原生 Skia）扩展 `UiThemeTest` 7 项全部通过——① 三种风格下右上角 `MenuView` 渲染核对（纯三条横线、无背景、与 HUD 同色系、深色场景可读）；② 新增 `livelyMotionAndMenuTest`：灵动视效默认关、点击「Lively motion」开关后 `Theme.livelyMotion()` / `Md3.LIVELY` / `Motion.enabled()` 同步为开并持久化，动画结束后所有视图 alpha / scale / translationY 强制归位，开启状态下点击 Vulkan chip / 风格卡片 / 关闭灵动视效 / OpenGL chip 全部有效，且 `MenuView.getBackground() == null` 且点击正常；③ 原有三风格 × 5 强调色 15 组对比度、真实 MotionEvent 触摸分发、UI 流程与「关于 / 更新」对话框回归全部通过；`RimeGameTest` 全部通过；`apksigner verify`（v2 / v3）与 `aapt dump badging`（versionCode 28 / versionName 4.6）通过。
 - **v4.5 三套界面重做与点击修复**：用 Robolectric 4.11.1（SDK 34，原生 Skia 渲染）编写界面测试 `UiThemeTest`——① 渲染三套风格完整设置面板与「关于」对话框核对视觉（两列选项卡片、预览缩略图、勾选角标、胶囊/方框控件、纸张网点与硬阴影）；② 实际点击风格卡片 / accent 色块 / Vulkan chip / 中文 chip / 开关 / 关闭按钮，断言 host 回调被触发且对话框保持同一实例并显示中；关闭后重新 `show()` 可再次打开，风格卡片继续可点；③ 向 shell 分发真实 MotionEvent DOWN/UP（点在卡片标题与 chip 上），验证触摸命中与冒泡有效；④ 三种风格 × 5 个强调色共 15 组，断言 ON_PRIMARY/PRIMARY、正文/卡片、chip、HUD、secondary container 等对比度 ≥ 3.0–4.5；⑤ HUD 与齿轮按钮在深色场景上渲染检查；全部通过。
 - **v4.4 主题切换修复**：三套风格预览缩略图重写（Hyper UI 小圆角描边卡片 + 锐利实心按钮；Clean Material 3 大圆角无描边卡片 + 胶囊按钮 + 圆形开关；Inked comic panels 纸面粗描边 + 右下硬阴影 + 排线 + 粗描边按钮，选中卡片右上角 accent 圆底对勾）；修复 `Theme.onFor` 对比色两分支同为深色导致 accent 按钮文字发黑（改为亮度 > 0.42 深字、否则白字，勾选对勾同步）；`SettingsUi.reopen()` 先 `dialog = null` 断开引用、dismiss 旧面板、`closeDialogRefs()` 清理后再同步 `show()` 重建，`MainActivity.onThemeChanged` 改调 `reopen()`，不再依赖 `dismiss()` 的异步 OnDismiss 回调时序（修复切换后旧面板已关、新面板不显示/设置打不开）；`Md3.card()` 去掉会污染分区标题的大写化副作用；`RimeGameTest` 全部通过；APK `apksigner verify`（v2 / v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 26 / versionName 4.4、仅 INTERNET 权限）。
@@ -450,6 +451,7 @@ APK 不提交到 Git 仓库，已作为 [v4.6 Release](https://github.com/WHTZws
 
 ## 更新记录
 
+- **v4.7（versionCode 29）**：修复 UI 与灵动视效的 8 类缺陷——① 重写 `ui/Motion.java`：移除会抢占 `setOnTouchListener` 的 `attachPress`，改由 `Md3.PressTextView` / `Switch` / `CloseIconView` / `AccentDotView` / `MenuView` 在 `dispatchTouchEvent` 注入 `Motion.onTouch`，与控件和外部触摸监听共存；② 全部动画属性限幅，`onAnimationEnd` / `onAnimationCancel` / `settle` / `settleTree` / `cancelAll` 与 detach 监听强制归位，杜绝 `alpha=0`、缩放卡住和位移残留；③ 对话框首次打开只播整体弹性弹出，主题 / 强调色切换先取消旧视图树动画再做无延迟轻量过渡（起始 alpha 0.82），不再重播整页交错入场导致连点闪白 / 点击失灵；④ 合并 `MainActivity.onThemeChanged` 的连续重建请求，`applyLivelyMotion` 改为下一帧反馈并同步归位菜单与 HUD；⑤ `Md3.Switch` 动画结束精确写回目标态、从当前值连续过渡；⑥ `Motion.pulse` 加 240ms 节流，消除 HUD 高频得分抖动；⑦ `MenuView` 按下改为提亮而非变暗，收拢动画限幅且关闭 / detach 归位；⑧ `onDestroy` 统一清理动效。新增 `MotionRegressionTest` 5 项，与 `UiThemeTest` 合计 12 项全部通过；APK 2,037,006 字节，SHA-256 `97a95918b3209e92554ff6099a9b50b7c912189fca43ec7792605d2570d13e3b`。
 - **v4.6（versionCode 28）**：① 设置入口由圆形齿轮改为**右上角纯三横杠菜单**（`MenuView`，无任何背景 / 圆底 / 边框，三条浅色圆头横线与 HUD 同色系并带轻投影，48dp 触摸热区，灵动视效开启时按下弹性收拢）；② 「外观与显示」新增**灵动视效 / Lively motion** 开关（默认关，持久化到 `rime_ui_theme`）：开启后统一启用 `ui/Motion.java` 弹性按压、设置分区与卡片交错入场、对话框弹性弹出、Switch 过冲过渡、HUD 数值与积分跳字弹性脉冲，关闭时立即取消全部动画并强制归位；③ 灵动视效开关打开瞬间给菜单与 HUD 一次可见反馈；④ Robolectric 7 项 UI 测试与 `RimeGameTest` 全部通过；APK 2,037,006 字节，SHA-256 `69f8f1470efeb8aac69b8a3e8ed97753f57dffa3f6989fd0af8b8d1aaab673f3`。
 - **v4.5（versionCode 27）**：按公开设计规范重做三套界面主题并修复点击无响应——① 参考 Hyper UI（Tailwind 组件：灰底白卡 1px 灰边、8dp 圆角、实心 accent 按钮）、Clean Material 3（浅色 Material You：accent 种子生成粉调表面、20dp 圆角卡片、胶囊 chip/按钮、选项卡片 2dp accent 描边 + 圆形勾选角标）、Inked comic panels（印刷漫画：新闻纸 + 网点、3px 墨线、硬阴影、方形控件、红 // 分区头、方形墨线开关与 accent 色块、半黑墨色块、方格纸分镜缩略图）重写 Theme / Md3 / SettingsUi；② 风格卡片改为两列网格（此前三列导致缩略图与文字被截断）；③ 主题切换改为在同一 Dialog 内重建内容并 post 到下一帧（不再 dismiss + show），修复按钮点击无响应 / 界面打不开；④ 新增 Robolectric 渲染与点击/触摸分发/对比度测试全部通过；APK 2,032,910 字节，SHA-256 `dd408ad30b7b02394d3e525962176a83b7dbe78c228a4b3e965fe011131e99c7`。
 - **v4.4（versionCode 26）**：修复 v4.3 主题切换的 bug——① 重写 `Md3.StylePreviewView`：三套风格预览图按各自视觉语言正确绘制（此前阴影用描边画笔、卡片填充与描边顺序错乱导致贴图错误）；② 修复 `Theme.onFor` 对比色计算两分支同为深色（accent 按钮 / 开关滑块文字对比错误），改为亮度 > 0.42 用深字、否则白字；③ 主题切换不再在点击回调里直接 `dismiss()` + `show()`（依赖 dismiss 异步回调时序，旧面板异步清理可能覆盖新面板状态导致 UI 打不开），新增 `SettingsUi.reopen()`：先置空引用、dismiss 旧面板、清理引用、再同步重建；④ `Md3.card()` 去掉大写化标题的副作用。APK 2,028,814 字节，SHA-256 `9fc162a6f49fc6161a0e4fe8e97396157a031f0e59d23d1c42abdd09bbd27d4d`。
@@ -489,9 +491,10 @@ APK 不提交到 Git 仓库，已作为 [v4.6 Release](https://github.com/WHTZws
 - Vulkan 路径未真机验证；部分厂商驱动对 push constant / 布局要求更严格，若出现异常会在连续 3 次渲染失败后自动回退 OpenGL。
 - 仅横屏；仅响应主触摸点。
 - 无音效、震动、排行榜；分数仅本地显示。
-- 模组脚本为解释执行（单步上限 20000），复杂脚本可能影响帧率；模组拥有高权限，仅应安装可信模组；外部模组需手动放入应用内部 `files/rime/mods/` 目录，应用内暂未提供模组导入界面。
+- 模组脚本为解释执行（单步上限 20000），复杂脚本可能影响帧率；模组拥有高权限，仅应安装可信模组；可在设置「模组」分区点击「导入模组 (.zip)」选择安装包，也可手动放入应用内部 `files/rime/mods/` 目录。
 - 更新检测依赖 GitHub 公共 API（未认证请求每 IP 每小时 60 次），超时 6 秒；无网络或触发限流时启动检查静默跳过，手动检测提示失败。更新通过浏览器跳转 Release 页面，未实现应用内下载安装。
 - 自签名证书，安装时系统会提示「未知来源应用」。
+- 灵动视效未在真实 Android 设备上实测帧率与触摸手感，仅完成 Robolectric 原生 Skia 渲染、真实 MotionEvent 分发与 12 项自动化回归验证。
 
 ## 许可证
 

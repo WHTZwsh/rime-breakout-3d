@@ -136,6 +136,9 @@ public final class HudLayer {
 
     /** 主题切换后按新令牌刷新 HUD 胶囊样式。 */
     public void restyle() {
+        Motion.settle(hudView);
+        Motion.settle(statusView);
+        Motion.settle(sideHudView);
         int sh = Md3.hudShadowPadPx(ctx);
         hudView.setTextColor(Md3.HUD_LABEL_FG);
         hudView.setBackground(Md3.hudBg(ctx, Md3.HUD_LABEL_BG));

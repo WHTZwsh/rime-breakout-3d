@@ -179,8 +179,9 @@ public final class SettingsUi {
     }
 
     public void closeDialogRefs() {
-        dialog = null;
+        if (dialog != null) Motion.settleTree(Md3.dialogShell(dialog));
         Motion.cancelAll();
+        dialog = null;
         clearViewRefs();
     }
 
@@ -201,6 +202,7 @@ public final class SettingsUi {
     public void refreshTheme() {
         Dialog d = dialog;
         if (d == null) return;
+        Motion.settleTree(Md3.dialogShell(d));
         clearViewRefs();
         buildContent(d);
         if (d.isShowing()) Md3.updateDialogLayout(ctx, d, 620, 0.88f);
@@ -392,7 +394,7 @@ public final class SettingsUi {
             @Override
             public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
                 host.applyLivelyMotion(isChecked);
-                if (isChecked) Motion.celebrate(view);
+                if (isChecked) Motion.celebrate(dlgLivelyLabel);
             }
         });
         appearanceCard.addView(Md3.row(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
@@ -683,8 +685,10 @@ public final class SettingsUi {
 
         d.setContentView(shell);
         updateLanguage();
-        for (int i = 0; i < entrances.size(); i++) {
-            Motion.enter(entrances.get(i), i);
+        if (d.isShowing() && Motion.enabled()) {
+            for (int i = 0; i < entrances.size(); i++) {
+                Motion.enterSubtle(entrances.get(i));
+            }
         }
     }
 

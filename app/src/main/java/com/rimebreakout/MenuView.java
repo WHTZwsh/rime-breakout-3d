@@ -1,5 +1,7 @@
 package com.rimebreakout;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -7,7 +9,7 @@ import android.graphics.Paint;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.OvershootInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 
 import com.rimebreakout.ui.Md3;
@@ -16,8 +18,8 @@ import com.rimebreakout.ui.Theme;
 
 /**
  * 右上角设置入口：纯三横杠（汉堡菜单），无任何背景形状、无边框、无圆形底。
- * 三条横线使用与 HUD 一致的浅色令牌并带极轻投影，保证在深色 3D 场景上清晰可读；
- * 灵动视效开启时按下有弹性收拢与缩放回弹。
+ * 三条横线使用与 HUD 一致的高对比浅色令牌并带轻投影；按下时略微提亮而非变暗，
+ * 保证在深色 3D 场景上任何状态都清晰可读。灵动视效开启时带收拢与弹性按压。
  */
 public final class MenuView extends View {
     private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -29,7 +31,6 @@ public final class MenuView extends View {
         setClickable(true);
         setFocusable(true);
         bar.setStrokeCap(Paint.Cap.ROUND);
-        Motion.attachPress(this, 0.88f);
         restyle();
     }
 
@@ -39,12 +40,13 @@ public final class MenuView extends View {
         float density = getResources().getDisplayMetrics().density;
         float stroke = (Md3.STYLE == Theme.STYLE_COMIC ? 3.0f : 2.4f) * density;
         bar.setStrokeWidth(stroke);
-        bar.setShadowLayer(2f * density, 0f, 1f * density, 0x77000000);
+        bar.setShadowLayer(2f * density, 0f, 1f * density, 0x99000000);
+        if (!Motion.enabled()) resetFold();
         invalidate();
     }
 
     private int barColor() {
-        return isPressed() ? Md3.PRIMARY : Md3.HUD_LABEL_BG;
+        return isPressed() ? Theme.mix(Md3.HUD_LABEL_BG, 0xFFFFFFFF, 0.35f) : Md3.HUD_LABEL_BG;
     }
 
     @Override
@@ -59,37 +61,65 @@ public final class MenuView extends View {
         float gap = (Md3.STYLE == Theme.STYLE_COMIC ? 7.0f : 6.5f) * density;
         bar.setColor(barColor());
 
-        float f = Math.max(-0.35f, Math.min(1f, fold));
+        float f = Math.max(0f, Math.min(1f, fold));
         float topGap = gap * (1f - 0.22f * f);
-        float topHalf = baseHalf * (1f - 0.10f * f);
-        float bottomHalf = baseHalf * (1f - 0.10f * f);
-        canvas.drawLine(cx - topHalf, cy - topGap, cx + topHalf, cy - topGap, bar);
+        float half = baseHalf * (1f - 0.10f * f);
+        canvas.drawLine(cx - half, cy - topGap, cx + half, cy - topGap, bar);
         canvas.drawLine(cx - baseHalf, cy, cx + baseHalf, cy, bar);
-        canvas.drawLine(cx - bottomHalf, cy + topGap, cx + bottomHalf, cy + topGap, bar);
+        canvas.drawLine(cx - half, cy + topGap, cx + half, cy + topGap, bar);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        Motion.onTouch(this, event);
+        return super.dispatchTouchEvent(event);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         int a = event.getActionMasked();
         if (Motion.enabled()) {
-            if (a == MotionEvent.ACTION_DOWN) foldTo(1f, 180L);
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) foldTo(0f, 300L);
-        } else if (fold != 0f) {
-            fold = 0f;
-            invalidate();
+            if (a == MotionEvent.ACTION_DOWN) foldTo(1f, 160L);
+            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) foldTo(0f, 260L);
+        } else {
+            resetFold();
         }
         return super.onTouchEvent(event);
     }
 
+    private void resetFold() {
+        if (foldAnimator != null) {
+            foldAnimator.cancel();
+            foldAnimator = null;
+        }
+        if (fold != 0f) {
+            fold = 0f;
+            invalidate();
+        }
+    }
+
     private void foldTo(float target, long duration) {
         if (foldAnimator != null) foldAnimator.cancel();
-        ValueAnimator anim = ValueAnimator.ofFloat(fold, target);
+        ValueAnimator anim = ValueAnimator.ofFloat(Math.max(0f, Math.min(1f, fold)), target);
         anim.setDuration(duration);
-        anim.setInterpolator(new OvershootInterpolator(1.5f));
+        anim.setInterpolator(new DecelerateInterpolator());
         anim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
             @Override
             public void onAnimationUpdate(ValueAnimator a) {
-                fold = (Float) a.getAnimatedValue();
+                fold = Math.max(0f, Math.min(1f, (Float) a.getAnimatedValue()));
+                invalidate();
+            }
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator a) {
+                fold = target;
+                invalidate();
+            }
+
+            @Override
+            public void onAnimationCancel(Animator a) {
+                fold = 0f;
                 invalidate();
             }
         });
@@ -100,6 +130,13 @@ public final class MenuView extends View {
             fold = target;
             invalidate();
         }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        resetFold();
+        Motion.settle(this);
+        super.onDetachedFromWindow();
     }
 
     @Override

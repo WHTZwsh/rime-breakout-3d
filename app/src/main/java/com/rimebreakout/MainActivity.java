@@ -54,6 +54,12 @@ public final class MainActivity extends Activity
     private Dialogs dialogs;
     private Dialog aboutDialog;
     private Dialog updateDialog;
+    private final Runnable themeRefreshTask = new Runnable() {
+        @Override
+        public void run() {
+            if (settingsUi != null) settingsUi.refreshTheme();
+        }
+    };
 
     private boolean lighting = true;
     private boolean paddleTrail = true;
@@ -417,9 +423,21 @@ public final class MainActivity extends Activity
     @Override
     public void applyLivelyMotion(boolean value) {
         Theme.setLivelyMotion(this, value);
+        if (settingsButton != null) settingsButton.restyle();
+        if (hud != null) hud.restyle();
         if (value) {
-            com.rimebreakout.ui.Motion.celebrate(settingsButton);
-            if (hud != null) hud.pulse();
+            // post 到下一帧，避免在开关点击回调中启动动画与视图状态竞争
+            final View anchor = themeRoot;
+            final Runnable feedback = new Runnable() {
+                @Override
+                public void run() {
+                    if (!Theme.livelyMotion()) return;
+                    com.rimebreakout.ui.Motion.celebrate(settingsButton);
+                    if (hud != null) hud.pulse();
+                }
+            };
+            if (anchor != null) anchor.post(feedback);
+            else feedback.run();
         }
     }
 
@@ -447,15 +465,11 @@ public final class MainActivity extends Activity
         if (hud != null) hud.restyle();
         if (settingsButton != null) settingsButton.restyle();
         if (settingsUi != null) {
-            // post 到下一帧重建，避免在按钮点击事件分发过程中移除当前视图树
+            // post 到下一帧重建并合并连续请求，避免在点击事件分发过程中移除当前视图树
             final View anchor = themeRoot;
             if (anchor != null) {
-                anchor.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (settingsUi != null) settingsUi.refreshTheme();
-                    }
-                });
+                anchor.removeCallbacks(themeRefreshTask);
+                anchor.post(themeRefreshTask);
             } else {
                 settingsUi.refreshTheme();
             }
@@ -744,6 +758,7 @@ public final class MainActivity extends Activity
 
     @Override
     protected void onDestroy() {
+        com.rimebreakout.ui.Motion.cancelAll();
         if (hud != null) hud.stop();
         if (settingsUi != null && settingsUi.dialog() != null && settingsUi.dialog().isShowing()) settingsUi.dialog().dismiss();
         if (aboutDialog != null && aboutDialog.isShowing()) aboutDialog.dismiss();

@@ -1,5 +1,7 @@
 package com.rimebreakout.ui;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
@@ -22,6 +24,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.util.AttributeSet;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -306,7 +309,7 @@ public final class Md3 {
         d.setCanceledOnTouchOutside(true);
         d.show();
         updateDialogLayout(c, d, widthDp, widthFraction);
-        if (LIVELY) Motion.revealDialog(dialogShell(d));
+        if (Motion.enabled()) Motion.revealDialog(dialogShell(d));
     }
 
     /** 取得 Dialog 内容视图根节点，用于入场弹性动画。 */
@@ -439,6 +442,19 @@ public final class Md3 {
         return v;
     }
 
+    /** 可点击文本控件：在 dispatchTouchEvent 注入弹性按压，不占用 setOnTouchListener。 */
+    public static class PressTextView extends TextView {
+        public PressTextView(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            Motion.onTouch(this, ev);
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
     /** 风格选择卡片背景（选中：主色描边；Comic 带硬阴影）。 */
     public static Drawable optionCardBg(Context c, boolean selected) {
         int fill = SURFACE_CONTAINER_LOWEST;
@@ -459,7 +475,7 @@ public final class Md3 {
     }
 
     public static TextView chip(Context c, String text, boolean selected, float sp) {
-        TextView v = new TextView(c);
+        TextView v = new PressTextView(c);
         v.setGravity(Gravity.CENTER);
         v.setIncludeFontPadding(false);
         v.setClickable(true);
@@ -476,7 +492,6 @@ public final class Md3 {
             v.setPadding(dp(c, 18), dp(c, 9), dp(c, 18) + sh, dp(c, 9) + sh);
         }
         styleChip(v, selected, sp);
-        Motion.attachPress(v, 0.93f);
         return v;
     }
 
@@ -502,7 +517,7 @@ public final class Md3 {
     }
 
     public static TextView button(Context c, String text, int style, float sp) {
-        TextView v = new TextView(c);
+        TextView v = new PressTextView(c);
         v.setText(text);
         v.setGravity(Gravity.CENTER);
         v.setIncludeFontPadding(false);
@@ -520,7 +535,6 @@ public final class Md3 {
             v.setPadding(dp(c, 22), dp(c, 10), dp(c, 22) + sh, dp(c, 10) + sh);
         }
         styleButton(v, style, sp);
-        Motion.attachPress(v, 0.95f);
         return v;
     }
 
@@ -643,7 +657,12 @@ public final class Md3 {
                 applyCircleRipple(this, 0x00000000, 0, 0f);
             }
             setContentDescription("Close");
-            Motion.attachPress(this, 0.86f);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            Motion.onTouch(this, ev);
+            return super.dispatchTouchEvent(ev);
         }
 
         @Override
@@ -700,7 +719,12 @@ public final class Md3 {
                 }
             });
             noFocusHighlight(this);
-            Motion.attachPress(this, 0.94f);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            Motion.onTouch(this, ev);
+            return super.dispatchTouchEvent(ev);
         }
 
         public Switch(Context c, AttributeSet attrs) {
@@ -731,19 +755,34 @@ public final class Md3 {
         }
 
         private void animateTo(float target) {
+            float start = anim;
             if (animator != null) animator.cancel();
-            if (!isLaidOut()) {
+            anim = start;
+            if (!Motion.enabled() || !isLaidOut()) {
                 anim = target;
                 invalidate();
                 return;
             }
-            animator = ValueAnimator.ofFloat(anim, target);
-            animator.setDuration(LIVELY ? 280 : 160);
-            animator.setInterpolator(LIVELY ? new OvershootInterpolator(1.5f) : new DecelerateInterpolator());
+            animator = ValueAnimator.ofFloat(start, target);
+            animator.setDuration(240L);
+            animator.setInterpolator(new OvershootInterpolator(0.9f));
             animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
                     anim = (Float) a.getAnimatedValue();
+                    invalidate();
+                }
+            });
+            animator.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator a) {
+                    anim = target;
+                    invalidate();
+                }
+
+                @Override
+                public void onAnimationCancel(Animator a) {
+                    anim = target;
                     invalidate();
                 }
             });
@@ -945,7 +984,12 @@ public final class Md3 {
             mark.setStrokeCap(Paint.Cap.ROUND);
             mark.setStrokeWidth(d(2.2f));
             noFocusHighlight(this);
-            Motion.attachPress(this, 0.84f);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            Motion.onTouch(this, ev);
+            return super.dispatchTouchEvent(ev);
         }
 
         private float d(float v) {
