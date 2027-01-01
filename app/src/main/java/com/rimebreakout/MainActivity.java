@@ -48,6 +48,7 @@ public final class MainActivity extends Activity
     private FrameLayout themeRoot;
     private View currentGameView;
     private MenuView settingsButton;
+    private BrandWatermark watermark;
     private SharedPreferences prefs;
     private ModRuntime mods;
     private HudLayer hud;
@@ -269,16 +270,22 @@ public final class MainActivity extends Activity
         });
         root.addView(settingsButton, MenuView.topEndLayout(this));
 
-        // 右下角引擎标识：应用打开即常驻，无开关、无关闭按钮，不拦截触摸
-        FrameLayout.LayoutParams wml = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.END);
-        wml.rightMargin = Md3.dp(this, 10);
-        wml.bottomMargin = Md3.dp(this, 10);
-        root.addView(new BrandWatermark(this), wml);
-
         setContentView(root);
         installGameView();
+
+        // 右下角引擎标识：独立顶层面板，高于 Activity 与所有 Dialog，不可关闭、不可遮挡、不拦截触摸
+        watermark = BrandWatermark.attachTopmost(this);
+        if (watermark == null) {
+            BrandWatermark fallback = new BrandWatermark(this);
+            FrameLayout.LayoutParams wml = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.END);
+            wml.rightMargin = Md3.dp(this, 10);
+            wml.bottomMargin = Md3.dp(this, 10);
+            root.addView(fallback, wml);
+            watermark = fallback;
+        }
+
         startAutoUpdateCheck(true);
         hud.start();
     }
@@ -753,6 +760,15 @@ public final class MainActivity extends Activity
     protected void onResume() {
         super.onResume();
         hideSystemUi();
+        // onCreate 阶段 DecorView 尚未 attach，窗口 token 可能为空；attach 后升级为顶层面板，
+        // 确保设置/关于等 Dialog 及其变暗遮罩都不会覆盖右下角引擎标识。
+        if (watermark != null && watermark.windowParams() == null && themeRoot != null) {
+            BrandWatermark top = BrandWatermark.attachTopmost(this);
+            if (top != null) {
+                themeRoot.removeView(watermark);
+                watermark = top;
+            }
+        }
         if (hud != null) hud.start();
         if (currentGameView instanceof GLSurfaceView) {
             ((GLSurfaceView) currentGameView).onResume();
@@ -767,6 +783,7 @@ public final class MainActivity extends Activity
 
     @Override
     protected void onDestroy() {
+        if (watermark != null) watermark.detach();
         com.rimebreakout.ui.Motion.cancelAll();
         if (hud != null) hud.stop();
         if (settingsUi != null && settingsUi.dialog() != null && settingsUi.dialog().isShowing()) settingsUi.dialog().dismiss();
