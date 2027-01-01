@@ -10,6 +10,7 @@ import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -55,6 +56,13 @@ public final class SettingsUi {
         void dismissSettings();
         void onDialogOpened(Dialog dialog);
         void onModsChanged();
+        default String aboutText() { return ""; }
+        default String currentVersion() { return ""; }
+        default String updateStatusText() { return ""; }
+        default String githubUrl() { return ""; }
+        default String releasesUrl() { return ""; }
+        default void checkForUpdates(boolean manual) { }
+        default void openUrl(String url) { }
     }
 
     private static final int[] STROKE_COLORS = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
@@ -71,7 +79,8 @@ public final class SettingsUi {
     private static final int SECTION_GENERAL = 3;
     private static final int SECTION_POPUP = 4;
     private static final int SECTION_MODS = 5;
-    private static final int SECTION_COUNT = 6;
+    private static final int SECTION_ABOUT = 6;
+    private static final int SECTION_COUNT = 7;
 
     private final Context ctx;
     private final Host host;
@@ -100,7 +109,8 @@ public final class SettingsUi {
     private TextView dlgSensHint;
     private TextView dlgLow;
     private TextView dlgHigh;
-    private TextView dlgAboutBtn;
+    private TextView dlgAboutStatus;
+    private TextView dlgAboutCheckBtn;
     private TextView dlgCloseBtn;
     private TextView dlgBtnZh;
     private TextView dlgBtnEn;
@@ -155,6 +165,7 @@ public final class SettingsUi {
             case SECTION_GENERAL: return t("通用", "General");
             case SECTION_POPUP: return t("积分跳字", "Score popups");
             case SECTION_MODS: return t("模组", "Mods");
+            case SECTION_ABOUT: return t("关于", "About");
             default: return t("设置", "Settings");
         }
     }
@@ -192,10 +203,12 @@ public final class SettingsUi {
         dlgPopupFontPills = null;
         dlgPopupColorPills = null;
         dlgPopupStrokeBar = null;
+        dlgAboutStatus = null;
+        dlgAboutCheckBtn = null;
         popupPreview = null;
         dlgImportMods = null;
         modsHost = null;
-        hud.clearPreview();
+        if (hud != null) hud.clearPreview();
     }
 
     private void clearViewRefs() {
@@ -206,7 +219,6 @@ public final class SettingsUi {
         dlgDetailTitle = null;
         detailContent = null;
         detailScroll = null;
-        dlgAboutBtn = null;
         dlgCloseBtn = null;
         clearDetailRefs();
     }
@@ -227,6 +239,22 @@ public final class SettingsUi {
         buildContent(d);
         host.onDialogOpened(d);
         Md3.showDialog(ctx, d, 680, 0.94f);
+    }
+
+    /** 直接打开设置左侧列表中的「关于」分区。 */
+    public void showAboutSection() {
+        final boolean wasShowing = dialog != null && dialog.isShowing();
+        if (!wasShowing) show();
+        if (dialog == null) return;
+        if (selectedSection != SECTION_ABOUT) {
+            selectSection(SECTION_ABOUT, dialog);
+        }
+        refreshAboutStatus();
+    }
+
+    /** 更新检测更新状态文案（由 MainActivity 在异步检测结束时调用）。 */
+    public void refreshAboutStatus() {
+        if (dlgAboutStatus != null) dlgAboutStatus.setText(host.updateStatusText());
     }
 
     /**
@@ -313,6 +341,7 @@ public final class SettingsUi {
             item.setPadding(dp(10), dp(13), dp(8) + sh, dp(13) + sh);
             View bar = new View(ctx);
             bar.setBackgroundColor(sel ? Md3.PRIMARY : Color.TRANSPARENT);
+            bar.setVisibility(Md3.navShowSelectionBar() ? View.VISIBLE : View.GONE);
             item.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(18)));
             TextView lbl = Md3.label(ctx, "", 13f,
                     sel ? Md3.navSelectedTextColor() : Md3.ON_SURFACE_VARIANT, sel);
@@ -371,22 +400,11 @@ public final class SettingsUi {
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         actionRow.setPadding(dp(22), dp(6), dp(22), dp(16));
-        dlgAboutBtn = Md3.button(ctx, "", Md3.BUTTON_TEXT, 14f);
         dlgCloseBtn = Md3.button(ctx, "", Md3.BUTTON_FILLED, 14f);
         View actionSpacer = new View(ctx);
         actionRow.addView(actionSpacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        LinearLayout.LayoutParams abp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        abp.rightMargin = dp(8);
-        actionRow.addView(dlgAboutBtn, abp);
         actionRow.addView(dlgCloseBtn, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        dlgAboutBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.showAbout();
-            }
-        });
         dlgCloseBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -427,7 +445,10 @@ public final class SettingsUi {
         for (int i = 0; i < SECTION_COUNT; i++) {
             boolean sel = selectedSection == i;
             if (navItems[i] != null) navItems[i].setBackground(Md3.navItemBg(ctx, sel));
-            if (navBars[i] != null) navBars[i].setBackgroundColor(sel ? Md3.PRIMARY : Color.TRANSPARENT);
+            if (navBars[i] != null) {
+                navBars[i].setBackgroundColor(sel ? Md3.PRIMARY : Color.TRANSPARENT);
+                navBars[i].setVisibility(Md3.navShowSelectionBar() ? View.VISIBLE : View.GONE);
+            }
             if (navLabels[i] != null) {
                 navLabels[i].setTextColor(sel ? Md3.navSelectedTextColor() : Md3.ON_SURFACE_VARIANT);
                 navLabels[i].setTypeface(sel ? Md3.medium(ctx)
@@ -453,12 +474,99 @@ public final class SettingsUi {
             case SECTION_CONTROLS: card = buildControlsCard(); break;
             case SECTION_GENERAL: card = buildGeneralCard(); break;
             case SECTION_POPUP: card = buildPopupCard(); break;
+            case SECTION_ABOUT: card = buildAboutCard(); break;
             default: card = buildModsCard(); break;
         }
         detailContent.addView(card, Md3.cardLp(ctx, 8));
         entrances.add(card);
         if (detailScroll != null) detailScroll.scrollTo(0, 0);
         dlgDetailTitle.setText(Md3.headerText(sectionName(selectedSection)));
+    }
+
+    // ------------------------------------------------------------------ 关于
+
+    /** 关于页：上方官方游戏商标 + 字样，下方版本、说明、更新状态与检测更新/相关入口。 */
+    private LinearLayout buildAboutCard() {
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout brand = new LinearLayout(ctx);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setGravity(Gravity.CENTER_HORIZONTAL);
+        brand.setPadding(dp(8), dp(10), dp(8), dp(14));
+        ImageView logo = new ImageView(ctx);
+        int iconId = ctx.getResources().getIdentifier("ic_launcher", "mipmap", ctx.getPackageName());
+        if (iconId != 0) logo.setImageResource(iconId);
+        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        logo.setContentDescription(t("游戏商标", "Game logo"));
+        logo.setTag("game_logo");
+        brand.addView(logo, new LinearLayout.LayoutParams(dp(92), dp(92)));
+
+        TextView name = Md3.label(ctx, "RIME BREAKOUT 3D", 18f, Md3.ON_SURFACE, true);
+        if (Md3.STYLE == Theme.STYLE_COMIC) name.setTypeface(Md3.display(ctx));
+        name.setAllCaps(false);
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        nlp.topMargin = dp(8);
+        brand.addView(name, nlp);
+
+        TextView subtitle = Md3.label(ctx, t("霜砖 · 3D 打砖块", "Frost brick · 3D breakout"),
+                12.5f, Md3.ON_SURFACE_VARIANT, false);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        slp.topMargin = dp(2);
+        brand.addView(subtitle, slp);
+        root.addView(brand, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout body = Md3.card(ctx);
+        TextView ver = Md3.label(ctx, t("当前版本：v", "Current version: v") + host.currentVersion(),
+                14f, Md3.PRIMARY, true);
+        body.addView(ver);
+
+        TextView msg = Md3.label(ctx, host.aboutText(), 14f, Md3.ON_SURFACE_VARIANT, false);
+        msg.setLineSpacing(dp(5), 1.0f);
+        LinearLayout.LayoutParams mlp = Md3.cardLp(ctx, 12);
+        body.addView(msg, mlp);
+
+        dlgAboutStatus = Md3.label(ctx, host.updateStatusText(), 12.5f, Md3.ON_SURFACE_VARIANT, false);
+        dlgAboutStatus.setLineSpacing(dp(3), 1.0f);
+        body.addView(dlgAboutStatus, Md3.cardLp(ctx, 12));
+
+        dlgAboutCheckBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_FILLED, 14f);
+        body.addView(dlgAboutCheckBtn, Md3.cardLp(ctx, 12));
+        dlgAboutCheckBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.checkForUpdates(true);
+            }
+        });
+
+        LinearLayout links = new LinearLayout(ctx);
+        links.setOrientation(LinearLayout.HORIZONTAL);
+        links.setGravity(Gravity.CENTER_VERTICAL);
+        TextView releaseLink = Md3.button(ctx, t("游戏发布页", "Releases"), Md3.BUTTON_TEXT, 13f);
+        TextView engineLink = Md3.button(ctx, t("物理引擎", "Physics engine"), Md3.BUTTON_TEXT, 13f);
+        links.addView(releaseLink, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        links.addView(engineLink, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        releaseLink.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.openUrl(host.releasesUrl());
+            }
+        });
+        engineLink.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.openUrl(host.githubUrl());
+            }
+        });
+        body.addView(links, Md3.cardLp(ctx, 8));
+
+        root.addView(body, Md3.cardLp(ctx, 6));
+        return root;
     }
 
     // ------------------------------------------------------------------ 外观与显示
@@ -958,7 +1066,8 @@ public final class SettingsUi {
         if (dlgSensHint != null) dlgSensHint.setText(t("同时缩放触摸范围与挡板速度", "Scales touch range and paddle speed"));
         if (dlgLow != null) dlgLow.setText(t("低", "Low"));
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));
-        if (dlgAboutBtn != null) dlgAboutBtn.setText(t("关于", "About"));
+        if (dlgAboutStatus != null) dlgAboutStatus.setText(host.updateStatusText());
+        if (dlgAboutCheckBtn != null) dlgAboutCheckBtn.setText(t("检测新版本", "Check for updates"));
         if (dlgCloseBtn != null) dlgCloseBtn.setText(t("关闭", "Close"));
         if (dlgBtnZh != null) {
             dlgBtnZh.setText("中文");

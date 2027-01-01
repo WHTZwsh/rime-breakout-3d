@@ -183,7 +183,7 @@ pub unsafe extern "C" fn rg_core_get_state(p: *mut GameCore, f_out: *mut f32, i_
 pub unsafe extern "C" fn rg_core_get_bricks(p: *mut GameCore, out: *mut f32, cap_bricks: i32) -> i32 {
     if p.is_null() || out.is_null() { return 0; }
     let c = &*p;
-    let n = c.bricks.len().min(cap_bricks as usize);
+    let n = if cap_bricks <= 0 { 0 } else { c.bricks.len().min(cap_bricks as usize) };
     let dst = std::slice::from_raw_parts_mut(out, n * 11);
     for (i, b) in c.bricks.iter().take(n).enumerate() {
         let o = i * 11;
@@ -199,7 +199,7 @@ pub unsafe extern "C" fn rg_core_get_bricks(p: *mut GameCore, out: *mut f32, cap
 pub unsafe extern "C" fn rg_core_get_popups(p: *mut GameCore, out: *mut f32, cap_popups: i32) -> i32 {
     if p.is_null() || out.is_null() { return 0; }
     let c = &*p;
-    let n = c.score_popups.len().min(cap_popups as usize);
+    let n = if cap_popups <= 0 { 0 } else { c.score_popups.len().min(cap_popups as usize) };
     let dst = std::slice::from_raw_parts_mut(out, n * 8);
     for (i, s) in c.score_popups.iter().take(n).enumerate() {
         let o = i * 8;
@@ -336,23 +336,23 @@ pub unsafe extern "C" fn rg_session_get_hud(p: *mut Session, hud: *mut u16, c1: 
 
 #[no_mangle]
 pub unsafe extern "C" fn rg_session_pack_scene(p: *mut Session, out: *mut f32, len: i32) {
-    if p.is_null() || out.is_null() { return; }
+    if p.is_null() || out.is_null() || len < FLOATS as i32 { return; }
     let slice = std::slice::from_raw_parts_mut(out, len as usize);
-    if slice.len() >= FLOATS { (*p).pack_scene(slice); }
+    (*p).pack_scene(slice);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rg_session_append_trail(p: *mut Session, out: *mut f32, len: i32) {
-    if p.is_null() || out.is_null() { return; }
+    if p.is_null() || out.is_null() || len < FLOATS as i32 { return; }
     let slice = std::slice::from_raw_parts_mut(out, len as usize);
-    if slice.len() >= FLOATS { (*p).append_trail(slice); }
+    (*p).append_trail(slice);
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn rg_session_particles(p: *mut Session, out: *mut f32, cap: i32) -> i32 {
     if p.is_null() || out.is_null() { return 0; }
     let ps = &(*p).particles;
-    let n = ps.len().min(cap as usize);
+    let n = if cap <= 0 { 0 } else { ps.len().min(cap as usize) };
     let dst = std::slice::from_raw_parts_mut(out, n * 12);
     for (i, pt) in ps.iter().take(n).enumerate() {
         let o = i * 12;

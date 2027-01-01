@@ -493,9 +493,19 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         lastNano = now;
         if (dt < 0.001f) dt = 0.001f;
         if (dt > 0.05f) dt = 0.05f;
-        session.tick(dt);
-        draw();
+        try {
+            session.tick(dt);
+            draw();
+        } catch (Throwable t) {
+            // 单帧异常兜底：避免偶发 GL / 场景数据异常直接终止进程
+            if (errorCount < 8) {
+                errorCount++;
+                android.util.Log.e("RimeRenderer", "frame error #" + errorCount, t);
+            }
+        }
     }
+
+    private int errorCount = 0;
 
     private void quatToMat3(float[] q, float[] out) {
         float w = q[0];

@@ -263,6 +263,12 @@ public final class GameCore {
     }
 
     void syncBricks() {
+        synchronized (bricks) {
+            syncBricksLocked();
+        }
+    }
+
+    private void syncBricksLocked() {
         int n = nativeGetBricks(ptr, brickBuf, 64);
         // 保留仍存在 bodyId 的 Java Brick 原对象引用（保证 contains(br) 与模组引用语义一致），并移除已击碎对象
         java.util.IdentityHashMap<Brick, Boolean> keep = new java.util.IdentityHashMap<>();
@@ -307,21 +313,23 @@ public final class GameCore {
     }
 
     private void syncPopups() {
-        int n = nativeGetPopups(ptr, popupBuf, 256);
-        while (scorePopups.size() > n) scorePopups.remove(scorePopups.size() - 1);
-        for (int i = 0; i < n; i++) {
-            ScorePopup sp;
-            if (i < scorePopups.size()) {
-                sp = scorePopups.get(i);
-            } else {
-                sp = new ScorePopup();
-                scorePopups.add(sp);
+        synchronized (scorePopups) {
+            int n = nativeGetPopups(ptr, popupBuf, 256);
+            while (scorePopups.size() > n) scorePopups.remove(scorePopups.size() - 1);
+            for (int i = 0; i < n; i++) {
+                ScorePopup sp;
+                if (i < scorePopups.size()) {
+                    sp = scorePopups.get(i);
+                } else {
+                    sp = new ScorePopup();
+                    scorePopups.add(sp);
+                }
+                int o = i * 8;
+                sp.id = (int) popupBuf[o];
+                sp.x = popupBuf[o + 1]; sp.y = popupBuf[o + 2]; sp.z = popupBuf[o + 3];
+                sp.amount = (int) popupBuf[o + 4]; sp.crit = popupBuf[o + 5] > 0.5f;
+                sp.age = popupBuf[o + 6]; sp.life = popupBuf[o + 7];
             }
-            int o = i * 8;
-            sp.id = (int) popupBuf[o];
-            sp.x = popupBuf[o + 1]; sp.y = popupBuf[o + 2]; sp.z = popupBuf[o + 3];
-            sp.amount = (int) popupBuf[o + 4]; sp.crit = popupBuf[o + 5] > 0.5f;
-            sp.age = popupBuf[o + 6]; sp.life = popupBuf[o + 7];
         }
     }
 
@@ -351,13 +359,15 @@ public final class GameCore {
         scalars[6] = brickDirty ? 1.0 : 0.0;
         brickDirty = false;
         if (scalars[6] > 0.5) {
-            int n = Math.min(bricks.size(), 64);
-            for (int i = 0; i < n; i++) {
-                Brick bk = bricks.get(i);
-                brickOut[i * 4] = bk.x;
-                brickOut[i * 4 + 1] = bk.y;
-                brickOut[i * 4 + 2] = bk.z;
-                brickOut[i * 4 + 3] = bk.hp;
+            synchronized (bricks) {
+                int n = Math.min(bricks.size(), 64);
+                for (int i = 0; i < n; i++) {
+                    Brick bk = bricks.get(i);
+                    brickOut[i * 4] = bk.x;
+                    brickOut[i * 4 + 1] = bk.y;
+                    brickOut[i * 4 + 2] = bk.z;
+                    brickOut[i * 4 + 3] = bk.hp;
+                }
             }
         }
         float[] n = h.last3();

@@ -5,7 +5,8 @@ import java.util.List;
 
 /**
  * Java 薄门面：核心更新、挡板残影、粒子系统与场景基础打包均在 Rust（librime_game.so）中执行。
- * 模组场景合成（ModRuntime.renderScene）与 MD3 UI 回调保留 Java 接口，行为与原版一致。
+ * 所有 native Session 调用都收敛到渲染线程（tick / packScene），UI 线程仅更新 volatile 意图字段，
+ * 消除双线程无锁读写同一 Rust Session 造成的数据竞争与随机崩溃。
  */
 public final class GameSession {
     static {
@@ -60,8 +61,26 @@ public final class GameSession {
     public volatile boolean lighting = true;
     public volatile boolean paddleTrail = true;
     public volatile boolean paused = false;
+    public volatile int language = 1;
+    public volatile float sensitivity = GameCore.SENS_DEFAULT;
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
+
+    // UI 线程写入、渲染线程消费的控制意图
+    private volatile int touchSeq = 0;
+    private volatile float touchX = 0f;
+    private volatile int touchW = 0;
+    private volatile boolean touchDown = false;
+    private volatile boolean hudInvalidated = false;
+    private volatile boolean destroyed = false;
+
+    // 渲染线程已应用到 native 的状态
+    private boolean appliedLighting = true;
+    private boolean appliedPaddleTrail = true;
+    private boolean appliedPaused = false;
+    private int appliedLanguage = 1;
+    private float appliedSensitivity = GameCore.SENS_DEFAULT;
+    private int appliedTouchSeq = 0;
 
     private final float[] pBuf = new float[MAX_PARTICLES * 12];
     private final List<PopupView> popupPool = new ArrayList<>();
@@ -81,50 +100,95 @@ public final class GameSession {
         }
         this.mods = rt;
         core.attachMods(rt);
-        nativeSessionInvalidateHud(sessionPtr);
+        hudInvalidated = true;
         modGeneration++;
     }
 
     public void onModsChanged() {
         core.refreshHooks();
         modGeneration++;
-        nativeSessionInvalidateHud(sessionPtr);
+        hudInvalidated = true;
     }
 
     public void onTouch(float x, int width, boolean down) {
-        nativeSessionOnTouch(sessionPtr, x, width, down);
+        touchX = x;
+        touchW = width;
+        if (down) touchDown = true;
+        touchSeq++;
     }
 
     public void setPaused(boolean value) {
         paused = value;
-        nativeSessionSetPaused(sessionPtr, value);
     }
 
     public void setLanguage(int value) {
-        nativeSessionSetLanguage(sessionPtr, value);
-        core.syncFromNative();
+        language = value == 1 ? 1 : 0;
+        hudInvalidated = true;
     }
 
     public void setSensitivity(float value) {
-        nativeSessionSetSensitivity(sessionPtr, value);
-        core.setSensitivity(value);
+        float v = value < GameCore.SENS_MIN ? GameCore.SENS_MIN
+                : (value > GameCore.SENS_MAX ? GameCore.SENS_MAX : value);
+        sensitivity = Float.isNaN(v) ? GameCore.SENS_DEFAULT : v;
     }
 
     public void setLighting(boolean value) {
         lighting = value;
-        nativeSessionSetLighting(sessionPtr, value);
     }
 
     public void setPaddleTrail(boolean value) {
         paddleTrail = value;
-        nativeSessionSetPaddleTrail(sessionPtr, value);
     }
 
     public boolean isPaddleTrail() {
         return paddleTrail;
     }
 
+    /** 在渲染线程把 UI 线程的设置与触摸意图一次性应用到 native Session。 */
+    private void flushPending() {
+        if (destroyed || sessionPtr == 0L) return;
+        boolean l = lighting;
+        if (l != appliedLighting) {
+            appliedLighting = l;
+            nativeSessionSetLighting(sessionPtr, l);
+        }
+        boolean pt = paddleTrail;
+        if (pt != appliedPaddleTrail) {
+            appliedPaddleTrail = pt;
+            nativeSessionSetPaddleTrail(sessionPtr, pt);
+        }
+        boolean p = paused;
+        if (p != appliedPaused) {
+            appliedPaused = p;
+            nativeSessionSetPaused(sessionPtr, p);
+        }
+        int lang = language;
+        if (lang != appliedLanguage) {
+            appliedLanguage = lang;
+            nativeSessionSetLanguage(sessionPtr, lang);
+        }
+        float sens = sensitivity;
+        if (Float.compare(sens, appliedSensitivity) != 0) {
+            appliedSensitivity = sens;
+            nativeSessionSetSensitivity(sessionPtr, sens);
+            core.setSensitivity(sens);
+        }
+        if (hudInvalidated) {
+            hudInvalidated = false;
+            nativeSessionInvalidateHud(sessionPtr);
+        }
+        int seq = touchSeq;
+        if (seq != appliedTouchSeq) {
+            appliedTouchSeq = seq;
+            boolean down = touchDown;
+            touchDown = false;
+            nativeSessionOnTouch(sessionPtr, touchX, touchW, down);
+        }
+    }
+
     public void tick(float dt) {
+        if (destroyed || sessionPtr == 0L) return;
+        flushPending();
         nativeSessionTick(sessionPtr, dt, core);
         core.syncFromNative();
         syncParticles();
@@ -156,6 +220,7 @@ public final class GameSession {
     }
 
     public void packScene(float[] out) {
+        if (destroyed || sessionPtr == 0L) return;
         core.pushFieldsToNative();
         nativeSessionPackScene(sessionPtr, out);
         core.syncFromNative();
@@ -186,6 +251,13 @@ public final class GameSession {
         }
     }
 
+    /** 释放 native Session；幂等，避免 finalizer 与显式销毁重复释放。 */
+    public void dispose() {
+        if (destroyed) return;
+        destroyed = true;
+        if (sessionPtr != 0L) nativeSessionDestroy(sessionPtr);
+    }
+
     // ------------------------------------------------------------------ native 声明
 
     private static native long nativeSessionCreate();
@@ -209,7 +281,7 @@ public final class GameSession {
     @Override
     protected void finalize() throws Throwable {
         try {
-            nativeSessionDestroy(sessionPtr);
+            if (!destroyed && sessionPtr != 0L) nativeSessionDestroy(sessionPtr);
         } finally {
             super.finalize();
         }

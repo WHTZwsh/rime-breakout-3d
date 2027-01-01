@@ -535,8 +535,7 @@ public final class MainActivity extends Activity
 
     @Override
     public void showAbout() {
-        if (aboutDialog != null && aboutDialog.isShowing()) return;
-        aboutDialog = dialogs.showAbout();
+        settingsUi.showAboutSection();
     }
 
     private boolean anyDialogShowing() {
@@ -562,6 +561,7 @@ public final class MainActivity extends Activity
 
     private void setUpdateStatus(String s) {
         updateStatus = s;
+        if (settingsUi != null) settingsUi.refreshAboutStatus();
         if (dialogs != null) dialogs.refreshAboutStatus();
     }
 
@@ -786,9 +786,15 @@ public final class MainActivity extends Activity
         if (watermark != null) watermark.detach();
         com.rimebreakout.ui.Motion.cancelAll();
         if (hud != null) hud.stop();
+        if (currentGameView instanceof GLSurfaceView) {
+            ((GLSurfaceView) currentGameView).onPause();
+        } else if (currentGameView instanceof VulkanView) {
+            ((VulkanView) currentGameView).onPause();
+        }
         if (settingsUi != null && settingsUi.dialog() != null && settingsUi.dialog().isShowing()) settingsUi.dialog().dismiss();
         if (aboutDialog != null && aboutDialog.isShowing()) aboutDialog.dismiss();
         if (updateDialog != null && updateDialog.isShowing()) updateDialog.dismiss();
+        if (session != null) session.dispose();
         super.onDestroy();
     }
 }

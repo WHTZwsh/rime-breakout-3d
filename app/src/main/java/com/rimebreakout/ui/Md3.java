@@ -178,7 +178,11 @@ public final class Md3 {
         if (shadowDp <= 0) {
             return content;
         }
-        GradientDrawable shadow = rounded(c, shadowColor, radiusDp);
+        // Comic 墨色强调（#141414）时若阴影也用纯黑，按钮/卡片角部会与粗墨描边糊成黑块；
+        // 统一改为半透明墨色硬阴影，保留漫画阴影层次与干净的角部轮廓。
+        int shadowFill = (STYLE == Theme.STYLE_COMIC && shadowColor == CARD_SHADOW_COLOR)
+                ? 0x99141414 : shadowColor;
+        GradientDrawable shadow = rounded(c, shadowFill, radiusDp);
         int s = dp(c, shadowDp);
         LayerDrawable layers = new LayerDrawable(new Drawable[]{shadow, content});
         layers.setLayerInset(0, s, s, 0, 0);
@@ -513,11 +517,16 @@ public final class Md3 {
         }
     }
 
-    /** 双栏设置左侧导航区背景（按三套风格区分底色）。 */
+    /** 双栏设置左侧导航区背景：Comic 透明以共享外壳纸张网点，避免底纹断层与硬边。 */
     public static Drawable navPanelBg(Context c) {
+        if (STYLE == Theme.STYLE_COMIC) return new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT);
         if (STYLE == Theme.STYLE_HYPER) return rounded(c, SURFACE_CONTAINER_HIGHEST, 0);
-        if (STYLE == Theme.STYLE_COMIC) return rounded(c, SURFACE_CONTAINER_LOW, 0);
         return rounded(c, SURFACE_CONTAINER_LOW, 0);
+    }
+
+    /** Comic 风格左侧导航不额外显示竖条，选中态由漫画黄底 + 墨线描边表达。 */
+    public static boolean navShowSelectionBar() {
+        return STYLE != Theme.STYLE_COMIC;
     }
 
     /** 双栏设置中缝分隔线颜色与宽度（Comic 为粗墨线）。 */
@@ -550,7 +559,7 @@ public final class Md3 {
                     : rounded(c, Color.TRANSPARENT, radius);
         }
         int stroke = STYLE == Theme.STYLE_COMIC ? 2 : 0;
-        int shadow = STYLE == Theme.STYLE_COMIC ? 3 : 0;
+        int shadow = STYLE == Theme.STYLE_COMIC ? 2 : 0;
         return layeredBg(c, navSelectedBg(), radius, stroke, OUTLINE, shadow, CARD_SHADOW_COLOR);
     }
 
