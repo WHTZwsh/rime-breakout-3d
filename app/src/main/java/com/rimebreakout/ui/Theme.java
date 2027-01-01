@@ -29,9 +29,11 @@ public final class Theme {
     private static final String PREFS = "rime_ui_theme";
     private static final String KEY_STYLE = "ui_style";
     private static final String KEY_ACCENT = "ui_accent";
+    private static final String KEY_LIVELY = "lively_motion";
 
     private static int style = STYLE_MD3;
     private static int accent = 0;
+    private static boolean lively = false;
 
     private Theme() {
     }
@@ -42,6 +44,11 @@ public final class Theme {
 
     public static int accentIndex() {
         return accent;
+    }
+
+    /** 灵动视效开关：开启后启用弹性按压、交错入场、对话框弹出与 HUD 脉冲。 */
+    public static boolean livelyMotion() {
+        return lively;
     }
 
     public static int accentsCount() {
@@ -63,6 +70,7 @@ public final class Theme {
         style = clampStyle(p.getInt(KEY_STYLE, STYLE_MD3));
         int a = p.getInt(KEY_ACCENT, 0);
         accent = (a >= 0 && a < 5) ? a : 0;
+        lively = p.getBoolean(KEY_LIVELY, false);
         apply();
     }
 
@@ -78,12 +86,20 @@ public final class Theme {
         apply();
     }
 
+    public static void setLivelyMotion(Context c, boolean on) {
+        lively = on;
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LIVELY, lively).apply();
+        apply();
+    }
+
     private static int clampStyle(int s) {
         return (s >= STYLE_HYPER && s <= STYLE_COMIC) ? s : STYLE_MD3;
     }
 
-    /** 把当前风格 + 强调色的完整设计令牌写入 Md3。 */
+    /** 把当前风格 + 强调色 + 灵动视效状态的完整设计令牌写入 Md3 / Motion。 */
     public static void apply() {
+        Md3.LIVELY = lively;
+        Motion.setEnabled(lively);
         switch (style) {
             case STYLE_HYPER:
                 applyHyper();

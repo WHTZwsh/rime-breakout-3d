@@ -26,6 +26,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -40,6 +41,8 @@ import java.util.Locale;
  */
 public final class Md3 {
     public static int STYLE = Theme.STYLE_MD3;
+    /** 灵动视效开关（由 Theme.apply() 同步）。 */
+    public static boolean LIVELY = false;
 
     // ---- 色彩令牌（由 Theme.apply() 写入） ----
     public static int SURFACE = 0xFFFFFFFF;
@@ -303,6 +306,18 @@ public final class Md3 {
         d.setCanceledOnTouchOutside(true);
         d.show();
         updateDialogLayout(c, d, widthDp, widthFraction);
+        if (LIVELY) Motion.revealDialog(dialogShell(d));
+    }
+
+    /** 取得 Dialog 内容视图根节点，用于入场弹性动画。 */
+    public static View dialogShell(Dialog d) {
+        if (d == null || d.getWindow() == null) return null;
+        View decor = d.getWindow().getDecorView();
+        View content = decor.findViewById(android.R.id.content);
+        if (content instanceof android.view.ViewGroup && ((android.view.ViewGroup) content).getChildCount() > 0) {
+            return ((android.view.ViewGroup) content).getChildAt(0);
+        }
+        return decor;
     }
 
     public static void finishDialog(Context c, Dialog d, View shell, int widthDp, float widthFraction) {
@@ -461,6 +476,7 @@ public final class Md3 {
             v.setPadding(dp(c, 18), dp(c, 9), dp(c, 18) + sh, dp(c, 9) + sh);
         }
         styleChip(v, selected, sp);
+        Motion.attachPress(v, 0.93f);
         return v;
     }
 
@@ -504,6 +520,7 @@ public final class Md3 {
             v.setPadding(dp(c, 22), dp(c, 10), dp(c, 22) + sh, dp(c, 10) + sh);
         }
         styleButton(v, style, sp);
+        Motion.attachPress(v, 0.95f);
         return v;
     }
 
@@ -626,6 +643,7 @@ public final class Md3 {
                 applyCircleRipple(this, 0x00000000, 0, 0f);
             }
             setContentDescription("Close");
+            Motion.attachPress(this, 0.86f);
         }
 
         @Override
@@ -682,6 +700,7 @@ public final class Md3 {
                 }
             });
             noFocusHighlight(this);
+            Motion.attachPress(this, 0.94f);
         }
 
         public Switch(Context c, AttributeSet attrs) {
@@ -719,8 +738,8 @@ public final class Md3 {
                 return;
             }
             animator = ValueAnimator.ofFloat(anim, target);
-            animator.setDuration(160);
-            animator.setInterpolator(new DecelerateInterpolator());
+            animator.setDuration(LIVELY ? 280 : 160);
+            animator.setInterpolator(LIVELY ? new OvershootInterpolator(1.5f) : new DecelerateInterpolator());
             animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -926,6 +945,7 @@ public final class Md3 {
             mark.setStrokeCap(Paint.Cap.ROUND);
             mark.setStrokeWidth(d(2.2f));
             noFocusHighlight(this);
+            Motion.attachPress(this, 0.84f);
         }
 
         private float d(float v) {

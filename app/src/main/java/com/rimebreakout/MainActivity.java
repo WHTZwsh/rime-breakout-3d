@@ -46,7 +46,7 @@ public final class MainActivity extends Activity
     private FrameLayout gameContainer;
     private FrameLayout themeRoot;
     private View currentGameView;
-    private GearView settingsButton;
+    private MenuView settingsButton;
     private SharedPreferences prefs;
     private ModRuntime mods;
     private HudLayer hud;
@@ -175,7 +175,7 @@ public final class MainActivity extends Activity
     @Override
     public String updateStatusText() {
         if (!updateStatus.isEmpty()) return updateStatus;
-        return t("点右上角按钮手动检查，进游戏也会自动检测", "Use Check for updates; also checks on launch");
+        return t("点右上角三横杠菜单手动检查，进游戏也会自动检测", "Tap the top-right menu to check; also checks on launch");
     }
 
     @Override
@@ -252,7 +252,7 @@ public final class MainActivity extends Activity
         settingsUi = new SettingsUi(this, this, hud);
         dialogs = new Dialogs(this, this);
 
-        settingsButton = new GearView(this);
+        settingsButton = new MenuView(this);
         settingsButton.setContentDescription(t("设置", "Settings"));
         settingsButton.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -260,11 +260,7 @@ public final class MainActivity extends Activity
                 showSettings();
             }
         });
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Md3.dp(this, 48), Md3.dp(this, 48),
-                Gravity.TOP | Gravity.END);
-        gl.topMargin = Md3.dp(this, 12);
-        gl.rightMargin = Md3.dp(this, 16);
-        root.addView(settingsButton, gl);
+        root.addView(settingsButton, MenuView.topEndLayout(this));
 
         setContentView(root);
         installGameView();
@@ -411,6 +407,20 @@ public final class MainActivity extends Activity
     @Override
     public boolean updateCheckOnStart() {
         return updateCheckOnStart;
+    }
+
+    @Override
+    public boolean livelyMotion() {
+        return Theme.livelyMotion();
+    }
+
+    @Override
+    public void applyLivelyMotion(boolean value) {
+        Theme.setLivelyMotion(this, value);
+        if (value) {
+            com.rimebreakout.ui.Motion.celebrate(settingsButton);
+            if (hud != null) hud.pulse();
+        }
     }
 
     @Override

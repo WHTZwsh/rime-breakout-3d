@@ -26,7 +26,7 @@ javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -classpath "$PLATFORM"
   CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$NDK_TC/bin/x86_64-linux-android24-clang" cargo build --release --target x86_64-linux-android )
 
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml -R "$OUT/res.zip" --auto-add-overlay -A app/src/main/assets --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 27 --version-name 4.5
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$PLATFORM" --manifest app/src/main/AndroidManifest.xml -R "$OUT/res.zip" --auto-add-overlay -A app/src/main/assets --java "$OUT/gen" --min-sdk-version 24 --target-sdk-version 34 --version-code 28 --version-name 4.6
 
 VK_FLAGS="-O2 -fPIC -shared -std=c++17 -static-libstdc++ -Iapp/src/main/cpp app/src/main/cpp/vulkan_renderer.cpp -lvulkan -landroid -llog -lm -Wl,--exclude-libs,ALL -Wl,-s"
 "$TC/bin/aarch64-linux-android24-clang++" $VK_FLAGS -o "$OUT/native/arm64-v8a/libgame_vk.so"

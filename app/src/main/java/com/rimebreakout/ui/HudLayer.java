@@ -41,6 +41,8 @@ public final class HudLayer {
     private String statusText = "";
     private String sideText = "";
 
+    private static final android.view.animation.OvershootInterpolator POPUP_OVERSHOOT =
+            new android.view.animation.OvershootInterpolator(1.7f);
     private final List<GameSession.PopupView> popupSnap = new ArrayList<>();
     private final Set<Integer> popupSeen = new HashSet<>();
     private final Map<Integer, ScorePopupView> popupViews = new HashMap<>();
@@ -151,17 +153,27 @@ public final class HudLayer {
         if (!hud.equals(hudText)) {
             hudText = hud;
             hudView.setText(hud);
+            Motion.pulse(hudView, 1.055f);
         }
         if (!status.equals(statusText)) {
             statusText = status;
             statusView.setText(status);
             statusView.setVisibility(status.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+            Motion.pulse(statusView, 1.07f);
         }
         if (!side.equals(sideText)) {
             sideText = side;
             sideHudView.setText(side.toUpperCase(Locale.US));
             sideHudView.setVisibility(side.isEmpty() ? View.GONE : View.VISIBLE);
+            Motion.pulse(sideHudView, 1.08f);
         }
+    }
+
+    /** 灵动视效开启瞬间给可见 HUD 一次弹性反馈。 */
+    public void pulse() {
+        Motion.pulse(hudView, 1.08f);
+        Motion.pulse(statusView, 1.08f);
+        Motion.pulse(sideHudView, 1.08f);
     }
 
     public void start() {
@@ -247,7 +259,14 @@ public final class HudLayer {
             float fadeOut = Math.min(1f, (1f - t) / 0.32f);
             tv.setAlpha(Math.max(0f, Math.min(1f, Math.min(fadeIn, fadeOut))));
             float scale = p.crit ? 1.14f : 1.0f;
-            if (t < 0.16f) scale *= 0.80f + 0.34f * (t / 0.16f);
+            if (Motion.enabled()) {
+                if (t < 0.24f) {
+                    float u = t / 0.24f;
+                    scale *= 0.68f + 0.32f * POPUP_OVERSHOOT.getInterpolation(u);
+                }
+            } else if (t < 0.16f) {
+                scale *= 0.80f + 0.34f * (t / 0.16f);
+            }
             tv.setScaleX(scale);
             tv.setScaleY(scale);
         }

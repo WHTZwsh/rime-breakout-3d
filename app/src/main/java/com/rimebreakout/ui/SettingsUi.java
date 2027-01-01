@@ -19,6 +19,7 @@ import com.rimebreakout.GameCore;
 import com.rimebreakout.ScorePopupView;
 import com.rimebreakout.mod.ModRuntime;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -42,9 +43,11 @@ public final class SettingsUi {
         default int uiStyle() { return Theme.STYLE_MD3; }
         default int uiAccent() { return 0; }
         default boolean updateCheckOnStart() { return true; }
+        default boolean livelyMotion() { return false; }
         default void applyUiStyle(int style) { }
         default void applyAccent(int accent) { }
         default void applyUpdateCheckOnStart(boolean value) { }
+        default void applyLivelyMotion(boolean value) { }
         ModRuntime mods();
         void pickModPackage();
         void showAbout();
@@ -95,6 +98,8 @@ public final class SettingsUi {
     private Md3.Switch dlgTrailSwitch;
     private TextView dlgUpdateLabel;
     private Md3.Switch dlgUpdateSwitch;
+    private TextView dlgLivelyLabel;
+    private Md3.Switch dlgLivelySwitch;
     private TextView dlgSecPopup;
     private TextView dlgPopupFontLabel;
     private TextView dlgPopupStrokeLabel;
@@ -156,6 +161,8 @@ public final class SettingsUi {
         dlgTrailSwitch = null;
         dlgUpdateLabel = null;
         dlgUpdateSwitch = null;
+        dlgLivelyLabel = null;
+        dlgLivelySwitch = null;
         dlgSecPopup = null;
         dlgPopupFontLabel = null;
         dlgPopupStrokeLabel = null;
@@ -173,6 +180,7 @@ public final class SettingsUi {
 
     public void closeDialogRefs() {
         dialog = null;
+        Motion.cancelAll();
         clearViewRefs();
     }
 
@@ -203,7 +211,18 @@ public final class SettingsUi {
         refreshTheme();
     }
 
+    private void addSection(LinearLayout content, List<View> entrances, TextView title, int topDp) {
+        content.addView(Md3.sectionHeader(ctx, title), Md3.headerLp(ctx, topDp));
+        entrances.add(content.getChildAt(content.getChildCount() - 1));
+    }
+
+    private void addCard(LinearLayout content, List<View> entrances, LinearLayout card) {
+        content.addView(card, Md3.cardLp(ctx, 8));
+        entrances.add(card);
+    }
+
     private void buildContent(final Dialog d) {
+        final List<View> entrances = new ArrayList<>();
         LinearLayout shell = new LinearLayout(ctx);
         shell.setOrientation(LinearLayout.VERTICAL);
         shell.setBackground(Md3.shellBackground(ctx));
@@ -241,7 +260,7 @@ public final class SettingsUi {
 
         // ---------------- 外观与显示：界面风格 + 强调色（参考 M3 / Comic 主题选择器） ----------------
         dlgSecAppearance = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecAppearance), Md3.headerLp(ctx, 8));
+        addSection(content, entrances, dlgSecAppearance, 8);
         LinearLayout appearanceCard = Md3.card(ctx);
 
         dlgStyleLabel = Md3.fieldLabel(ctx);
@@ -365,11 +384,23 @@ public final class SettingsUi {
             accentRow.addView(dot, dlp);
         }
         appearanceCard.addView(accentRow, Md3.cardLp(ctx, 8));
-        content.addView(appearanceCard, Md3.cardLp(ctx, 8));
+
+        dlgLivelyLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgLivelySwitch = new Md3.Switch(ctx, host.livelyMotion());
+        dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
+        dlgLivelySwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyLivelyMotion(isChecked);
+                if (isChecked) Motion.celebrate(view);
+            }
+        });
+        appearanceCard.addView(Md3.row(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
+        addCard(content, entrances, appearanceCard);
 
         // ---------------- 画面 ----------------
         dlgSecDisplay = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecDisplay), Md3.headerLp(ctx, 16));
+        addSection(content, entrances, dlgSecDisplay, 16);
         LinearLayout displayCard = Md3.card(ctx);
         dlgRendererLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgBtnGl = Md3.chip(ctx, "OpenGL", host.rendererMode() == 0, 13f);
@@ -390,6 +421,7 @@ public final class SettingsUi {
 
         dlgLightLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgLightSwitch = new Md3.Switch(ctx, host.lighting());
+        dlgLightSwitch.setContentDescription(t("动态光影", "Dynamic lighting"));
         dlgLightSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
@@ -408,11 +440,11 @@ public final class SettingsUi {
             }
         });
         displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
-        content.addView(displayCard, Md3.cardLp(ctx, 8));
+        addCard(content, entrances, displayCard);
 
         // ---------------- 操控 ----------------
         dlgSecControls = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecControls), Md3.headerLp(ctx, 16));
+        addSection(content, entrances, dlgSecControls, 16);
         LinearLayout controlsCard = Md3.card(ctx);
         LinearLayout sensHead = new LinearLayout(ctx);
         sensHead.setOrientation(LinearLayout.HORIZONTAL);
@@ -456,11 +488,11 @@ public final class SettingsUi {
         controlsCard.addView(scaleRow, Md3.cardLp(ctx, 0));
         dlgSensHint = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
         controlsCard.addView(dlgSensHint, Md3.cardLp(ctx, 6));
-        content.addView(controlsCard, Md3.cardLp(ctx, 8));
+        addCard(content, entrances, controlsCard);
 
         // ---------------- 通用 ----------------
         dlgSecGeneral = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecGeneral), Md3.headerLp(ctx, 16));
+        addSection(content, entrances, dlgSecGeneral, 16);
         LinearLayout generalCard = Md3.card(ctx);
         dlgLangLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgBtnZh = Md3.chip(ctx, "中文", host.lang() == 0, 13f);
@@ -489,11 +521,11 @@ public final class SettingsUi {
             }
         });
         generalCard.addView(Md3.row(ctx, dlgUpdateLabel, dlgUpdateSwitch), Md3.cardLp(ctx, 6));
-        content.addView(generalCard, Md3.cardLp(ctx, 8));
+        addCard(content, entrances, generalCard);
 
         // ---------------- 积分跳字 ----------------
         dlgSecPopup = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecPopup), Md3.headerLp(ctx, 16));
+        addSection(content, entrances, dlgSecPopup, 16);
         LinearLayout popupCard = Md3.card(ctx);
         popupPreview = new ScorePopupView(ctx);
         FrameLayout previewBox = new FrameLayout(ctx);
@@ -588,11 +620,11 @@ public final class SettingsUi {
             colorRow.addView(pill, lp);
         }
         popupCard.addView(Md3.row(ctx, dlgPopupColorLabel, colorRow), Md3.cardLp(ctx, 8));
-        content.addView(popupCard, Md3.cardLp(ctx, 8));
+        addCard(content, entrances, popupCard);
 
         // ---------------- 模组 ----------------
         dlgSecMods = Md3.sectionTitle(ctx);
-        content.addView(Md3.sectionHeader(ctx, dlgSecMods), Md3.headerLp(ctx, 16));
+        addSection(content, entrances, dlgSecMods, 16);
         LinearLayout modsCard = Md3.card(ctx);
         dlgImportMods = Md3.button(ctx, "", Md3.BUTTON_TONAL, 13f);
         dlgImportMods.setOnClickListener(new View.OnClickListener() {
@@ -606,7 +638,7 @@ public final class SettingsUi {
         modsHost.setOrientation(LinearLayout.VERTICAL);
         modsCard.addView(modsHost, Md3.cardLp(ctx, 10));
         rebuildModsUi();
-        content.addView(modsCard, Md3.cardLp(ctx, 8));
+        addCard(content, entrances, modsCard);
 
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int maxScrollH = Math.max(dp(100), (int) (screenH * 0.86f) - dp(148));
@@ -647,9 +679,13 @@ public final class SettingsUi {
         });
         shell.addView(actionRow, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        entrances.add(actionRow);
 
         d.setContentView(shell);
         updateLanguage();
+        for (int i = 0; i < entrances.size(); i++) {
+            Motion.enter(entrances.get(i), i);
+        }
     }
 
     public void refreshPreview() {
@@ -710,7 +746,10 @@ public final class SettingsUi {
         if (dlgSecControls != null) dlgSecControls.setText(Md3.headerText(t("操控", "Controls")));
         if (dlgSecGeneral != null) dlgSecGeneral.setText(Md3.headerText(t("通用", "General")));
         if (dlgLightLabel != null) dlgLightLabel.setText(t("动态光影", "Dynamic lighting"));
-        if (dlgLightSwitch != null) dlgLightSwitch.setCheckedSilently(host.lighting());
+        if (dlgLightSwitch != null) {
+            dlgLightSwitch.setCheckedSilently(host.lighting());
+            dlgLightSwitch.setContentDescription(t("动态光影", "Dynamic lighting"));
+        }
         if (dlgTrailLabel != null) dlgTrailLabel.setText(t("挡板滑动残影", "Paddle afterimage"));
         if (dlgTrailSwitch != null) {
             dlgTrailSwitch.setCheckedSilently(host.paddleTrail());
@@ -720,6 +759,11 @@ public final class SettingsUi {
         if (dlgUpdateSwitch != null) {
             dlgUpdateSwitch.setCheckedSilently(host.updateCheckOnStart());
             dlgUpdateSwitch.setContentDescription(t("进入游戏时检测更新", "Check for updates on launch"));
+        }
+        if (dlgLivelyLabel != null) dlgLivelyLabel.setText(t("灵动视效", "Lively motion"));
+        if (dlgLivelySwitch != null) {
+            dlgLivelySwitch.setCheckedSilently(host.livelyMotion());
+            dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
         }
         if (dlgSecPopup != null) dlgSecPopup.setText(Md3.headerText(t("积分跳字", "Score popups")));
         if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
