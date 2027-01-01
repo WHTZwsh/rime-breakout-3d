@@ -58,7 +58,7 @@ public final class UpdateChecker {
         for (; i < s.length() && index < 3; i++) {
             char c = s.charAt(i);
             if (c >= '0' && c <= '9') {
-                value = value * 10 + (c - '0');
+                if (value < 1000000) value = value * 10 + (c - '0');
                 digits = true;
             } else if (digits) {
                 out[index++] = value;
@@ -131,11 +131,17 @@ public final class UpdateChecker {
         }
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
-        int n;
-        while ((n = in.read(buf)) > 0) {
-            bos.write(buf, 0, n);
+        try {
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+        } finally {
+            try {
+                in.close();
+            } catch (Exception ignored) {
+            }
         }
-        in.close();
         return new String(bos.toByteArray(), StandardCharsets.UTF_8);
     }
 

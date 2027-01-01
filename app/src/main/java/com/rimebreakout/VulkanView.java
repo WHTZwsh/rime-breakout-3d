@@ -9,7 +9,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
     private final GameSession session;
     private final Runnable onFatal;
     private final float[] scene = new float[GameSession.SCENE_FLOATS];
-    private Thread thread;
+    private volatile Thread thread;
     private volatile boolean running = false;
     private volatile int width = 0;
     private volatile int height = 0;
@@ -85,7 +85,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
         long last = 0;
         int fail = 0;
         int glowState = -1;
-        while (running) {
+        while (running && Thread.currentThread() == thread) {
             long waitNs = session.frameWaitNanos();
             if (waitNs > 0L) {
                 try {

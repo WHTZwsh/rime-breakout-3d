@@ -67,6 +67,7 @@ public final class MainActivity extends Activity
 
     private boolean lighting = true;
     private boolean paddleTrail = true;
+    private int paddleColor = GameCore.PADDLE_COLORS[0];
     private boolean showFps = false;
     private int fpsLimit = 60;
     private int renderQuality = 2;
@@ -222,6 +223,8 @@ public final class MainActivity extends Activity
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
         paddleTrail = prefs.getBoolean("paddle_trail", true);
+        paddleColor = prefs.getInt("paddle_color", GameCore.PADDLE_COLORS[0]);
+        if ((paddleColor & 0x00FFFFFF) == 0) paddleColor = GameCore.PADDLE_COLORS[0];
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
@@ -240,6 +243,7 @@ public final class MainActivity extends Activity
         session.setSensitivity(sens);
         session.setLighting(lighting);
         session.setPaddleTrail(paddleTrail);
+        session.setPaddleColor(paddleColor);
         session.setShowFps(showFps);
         session.setFpsLimit(fpsLimit);
         mods = new ModRuntime(new File(getFilesDir(), "rime"));
@@ -421,6 +425,19 @@ public final class MainActivity extends Activity
         paddleTrail = value;
         prefs.edit().putBoolean("paddle_trail", paddleTrail).apply();
         session.setPaddleTrail(paddleTrail);
+        refreshUi();
+    }
+
+    @Override
+    public int paddleColor() {
+        return paddleColor;
+    }
+
+    @Override
+    public void applyPaddleColor(int argb) {
+        paddleColor = argb;
+        prefs.edit().putInt("paddle_color", paddleColor).apply();
+        session.setPaddleColor(paddleColor);
         refreshUi();
     }
 

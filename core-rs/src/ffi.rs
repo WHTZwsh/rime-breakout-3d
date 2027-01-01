@@ -313,6 +313,11 @@ pub unsafe extern "C" fn rg_session_set_sens(p: *mut Session, v: f32) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_session_set_paddle_color(p: *mut Session, r: f32, g: f32, b: f32) {
+    if !p.is_null() { (*p).set_paddle_color(r, g, b); }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_session_invalidate_hud(p: *mut Session) {
     if !p.is_null() { (*p).invalidate_hud_cache(); }
 }

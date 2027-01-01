@@ -36,6 +36,9 @@ pub struct GameCore {
     popup_seq: i32,
     rng: JavaRng,
     last_hook_name: &'static str,
+    stagnation_time: f32,
+    last_ball_pos: [f32; 3],
+    rescue_count: i32,
 }
 
 impl GameCore {
@@ -73,6 +76,9 @@ impl GameCore {
             popup_seq: 0,
             rng: JavaRng::new(20261225),
             last_hook_name: "",
+            stagnation_time: 0.0,
+            last_ball_pos: [0.0, BALL_RADIUS, PADDLE_Z - 0.55],
+            rescue_count: 0,
         };
         s.load_level(1, &mut crate::hooks::NullHooks);
         s
@@ -84,8 +90,10 @@ impl GameCore {
 
     pub fn ball_id(&self) -> u32 { self.ball_id }
     pub fn paddle_id(&self) -> u32 { self.paddle_id }
+    pub fn rescue_count(&self) -> i32 { self.rescue_count }
 
     pub fn set_sensitivity(&mut self, v: f32) {
+        if !v.is_finite() { return; }
         self.sensitivity = clampf(v, SENS_MIN, SENS_MAX);
     }
 
@@ -212,6 +220,8 @@ impl GameCore {
         self.total_bricks = n as i32;
         self.dispatch_hook(hooks, "level_ready", real_lv as f64, 0.0, 0.0);
         self.sync_ball();
+        self.stagnation_time = 0.0;
+        self.last_ball_pos = self.ball_pos;
     }
 
     pub fn update(&mut self, mut dt: f32, target_x: f32, action: bool, hooks: &mut dyn HookBridge) {
@@ -264,6 +274,9 @@ impl GameCore {
             if self.state == STATE_PLAYING {
                 self.regulate_ball(hooks);
                 self.check_bounds(hooks);
+                if self.state == STATE_PLAYING {
+                    self.check_stagnation(dt);
+                }
             }
         }
     }
@@ -360,6 +373,8 @@ impl GameCore {
         self.launch_count += 1;
         self.state = STATE_PLAYING;
         self.sync_ball();
+        self.stagnation_time = 0.0;
+        self.last_ball_pos = self.ball_pos;
     }
 
     fn process_events(&mut self, hooks: &mut dyn HookBridge) {
@@ -428,8 +443,12 @@ impl GameCore {
             None => return,
         };
         let cur = (vx * vx + vy * vy + vz * vz).sqrt();
-        if cur < 0.05 { return; }
         let s = self.target_speed;
+        // 球被墙角/挡板夹住或速度归零时不再直接放弃，主动恢复到可继续游玩的轨道
+        if !cur.is_finite() || cur < 0.25 * s {
+            self.rescue_ball();
+            return;
+        }
         if self.dispatch_hook(hooks, "ball", vx as f64, vy as f64, vz as f64) {
             let req = self.num;
             if !req[0].is_nan() && !req[1].is_nan() && !req[2].is_nan() {
@@ -441,8 +460,8 @@ impl GameCore {
         }
         let k = s / cur;
         vx *= k; vy *= k; vz *= k;
-        let min_vz = 0.30 * s;
-        let min_vx = 0.18 * s;
+        let min_vz = 0.32 * s;
+        let min_vx = 0.16 * s;
         if vz.abs() < min_vz {
             let sgn = if vz.abs() > 0.02 * s { if vz >= 0.0 { 1.0 } else { -1.0 } }
                       else if self.ball_pos[2] > -5.2 { -1.0 } else { 1.0 };
@@ -462,6 +481,48 @@ impl GameCore {
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_velocity(Vec3::new(vx, vy, vz));
         }
+    }
+
+    /// 检测球长时间贴墙/贴挡板停滞或被夹住，连续位移显著低于预期时触发救援。
+    fn check_stagnation(&mut self, dt: f32) {
+        let p = self.ball_pos;
+        if !p[0].is_finite() || !p[1].is_finite() || !p[2].is_finite() {
+            self.rescue_ball();
+            return;
+        }
+        let dx = p[0] - self.last_ball_pos[0];
+        let dy = p[1] - self.last_ball_pos[1];
+        let dz = p[2] - self.last_ball_pos[2];
+        let moved = (dx * dx + dy * dy + dz * dz).sqrt();
+        self.last_ball_pos = p;
+        let expected = self.target_speed * dt;
+        if moved < expected * 0.22 {
+            self.stagnation_time += dt;
+        } else {
+            self.stagnation_time = (self.stagnation_time - dt * 2.0).max(0.0);
+        }
+        if self.stagnation_time > 0.32 {
+            self.rescue_ball();
+        }
+    }
+
+    /// 将球从角落/低速夹缝中释放到安全区域并重新朝砖块场发射，不消耗生命。
+    fn rescue_ball(&mut self) {
+        let s = self.target_speed.max(8.0);
+        let x = clampf(self.ball_pos[0] * 0.55, -2.6, 2.6);
+        let z = clampf(self.ball_pos[2].min(-1.85), -9.6, -1.85);
+        let y = BALL_RADIUS + 0.02;
+        let bias = if x >= 0.0 { -1.0 } else { 1.0 };
+        let vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
+        let vz = -((s * s - vx * vx).max(1.0)).sqrt();
+        if let Some(b) = self.body_mut(self.ball_id) {
+            b.set_position(Vec3::new(x, y, z));
+            b.set_velocity(Vec3::new(vx, 0.0, vz));
+            b.set_angular_velocity(Vec3::new(-vz / BALL_RADIUS, 0.0, vx / BALL_RADIUS));
+        }
+        self.stagnation_time = 0.0;
+        self.rescue_count += 1;
+        self.sync_ball();
     }
 
     fn check_bounds(&mut self, hooks: &mut dyn HookBridge) {

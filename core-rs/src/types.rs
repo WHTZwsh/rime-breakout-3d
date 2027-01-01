@@ -51,10 +51,11 @@ pub const PADDLE_HALF_Z: f32 = 0.2;
 pub const PADDLE_Z: f32 = -0.9;
 pub const PADDLE_LIMIT: f32 = 2.9;
 pub const SENS_MIN: f32 = 0.5;
-pub const SENS_MAX: f32 = 2.5;
+pub const SENS_MAX: f32 = 4.0;
 pub const SENS_DEFAULT: f32 = 1.0;
 pub const TOUCH_WORLD_HALF: f32 = 4.35;
+pub const PADDLE_COLOR_DEFAULT: [f32; 3] = [0.30, 0.90, 1.00];
 
 pub fn clampf(v: f32, lo: f32, hi: f32) -> f32 {
-    if v < lo { lo } else if v > hi { hi } else { v }
+    if !v.is_finite() || v < lo { lo } else if v > hi { hi } else { v }
 }

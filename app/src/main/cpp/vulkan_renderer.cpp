@@ -1047,7 +1047,9 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
         float em = 0.24f + 0.16f * (float) (hp - 1);
         put_inst(ibase, &cur, b[0], b[1], b[2], 0.76f, 0.84f, 0.56f, b[4] * v, b[5] * v, b[6] * v, em, 0.38f, 0.55f, 1.0f, 0.0f, 0.0f);
     }
-    put_inst(ibase, &cur, scene[7], 0.26f, -0.9f, 1.9f, 0.52f, 0.4f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f, 1.0f, 0.0f, 0.0f);
+    float pr = scene[10], pg = scene[11], pb = scene[12];
+    if (pr + pg + pb < 0.02f) { pr = 0.30f; pg = 0.90f; pb = 1.0f; }
+    put_inst(ibase, &cur, scene[7], 0.26f, -0.9f, 1.9f, 0.52f, 0.4f, pr, pg, pb, 0.38f, 0.55f, 0.9f, 1.0f, 0.0f, 0.0f);
     int particleCount = (int) scene[9];
     if (particleCount > MAX_PARTICLES) particleCount = MAX_PARTICLES;
     for (int i = 0; i < particleCount; i++) {
@@ -1148,13 +1150,15 @@ static void update_camera(Ctx* c, float aspect, const float* scene) {
         u->lCol[n][1] = 0.80f;
         u->lCol[n][2] = 1.0f;
         n++;
+        float lr = scene[10], lg = scene[11], lb = scene[12];
+        if (lr + lg + lb < 0.02f) { lr = 0.30f; lg = 0.90f; lb = 1.0f; }
         u->lPos[n][0] = scene[7];
         u->lPos[n][1] = 0.5f;
         u->lPos[n][2] = -0.9f;
         u->lPos[n][3] = 4.4f;
-        u->lCol[n][0] = 1.0f;
-        u->lCol[n][1] = 0.62f;
-        u->lCol[n][2] = 0.28f;
+        u->lCol[n][0] = 0.30f + 0.70f * lr;
+        u->lCol[n][1] = 0.30f + 0.70f * lg;
+        u->lCol[n][2] = 0.30f + 0.70f * lb;
         n++;
         int pcount = (int) scene[9];
         if (pcount > MAX_PARTICLES) pcount = MAX_PARTICLES;
@@ -1653,6 +1657,7 @@ static void build_demo_scene(float* s) {
     s[5] = ax[1] * sh;
     s[6] = ax[2] * sh;
     s[7] = 0.35f;
+    s[10] = 0.30f; s[11] = 0.90f; s[12] = 1.0f;
     static const float demo_bricks[22][7] = {
         {-3.6000f, 0.4200f, -5.6000f, 1.0f, 0.5750f, 0.3056f, 0.9599f},
         {-1.8000f, 0.4200f, -5.6000f, 1.0f, 0.2788f, 0.2488f, 0.9869f},

@@ -31,6 +31,7 @@ extern void rg_session_set_paddle_trail(void* p, int32_t v);
 extern void rg_session_set_lighting(void* p, int32_t v);
 extern void rg_session_set_lang(void* p, int32_t v);
 extern void rg_session_set_sens(void* p, float v);
+extern void rg_session_set_paddle_color(void* p, float r, float g, float b);
 extern void rg_session_invalidate_hud(void* p);
 extern int32_t rg_session_consume_hud_dirty(void* p);
 extern void rg_session_get_hud(void* p, uint16_t* hud, int32_t c1, uint16_t* status, int32_t c2, uint16_t* side, int32_t c3);
@@ -260,6 +261,11 @@ static jstring make_u16_string(JNIEnv* env, uint16_t* buf, int32_t len) {
  void rjc_jni_GameSession_nativeSessionSetSensitivity(JNIEnv* env, jclass cls, jlong p, jfloat v) {
     (void)env; (void)cls;
     rg_session_set_sens((void*)(intptr_t)p, (float)v);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetPaddleColor(JNIEnv* env, jclass cls, jlong p, jfloat r, jfloat g, jfloat b) {
+    (void)env; (void)cls;
+    rg_session_set_paddle_color((void*)(intptr_t)p, (float)r, (float)g, (float)b);
 }
 
  void rjc_jni_GameSession_nativeSessionInvalidateHud(JNIEnv* env, jclass cls, jlong p) {

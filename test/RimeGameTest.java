@@ -67,7 +67,8 @@ public final class RimeGameTest {
         tx = g.mapTouch(0.75f);
         if (Math.abs(tx - 1.0875f) > 1e-3f) throw new AssertionError("mapTouch low " + tx);
         g.setSensitivity(5.0f);
-        if (Math.abs(g.sensitivity - 2.5f) > 1e-4f) throw new AssertionError("clamp high " + g.sensitivity);
+        if (Math.abs(g.sensitivity - 4.0f) > 1e-4f) throw new AssertionError("clamp high " + g.sensitivity);
+        if (Math.abs(g.paddleMaxSpeed() - 70.0f) > 1e-4f) throw new AssertionError("speed high " + g.paddleMaxSpeed());
         g.setSensitivity(0.1f);
         if (Math.abs(g.sensitivity - 0.5f) > 1e-4f) throw new AssertionError("clamp low " + g.sensitivity);
         g.setSensitivity(1.0f);

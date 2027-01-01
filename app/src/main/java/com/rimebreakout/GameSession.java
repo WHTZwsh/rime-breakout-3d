@@ -62,6 +62,7 @@ public final class GameSession {
     private final long sessionPtr;
     public volatile boolean lighting = true;
     public volatile boolean paddleTrail = true;
+    public volatile int paddleColor = GameCore.PADDLE_COLORS[0];
     public volatile boolean paused = false;
     public volatile int language = 1;
     public volatile float sensitivity = GameCore.SENS_DEFAULT;
@@ -84,6 +85,7 @@ public final class GameSession {
     private boolean appliedPaused = false;
     private int appliedLanguage = 1;
     private float appliedSensitivity = GameCore.SENS_DEFAULT;
+    private int appliedPaddleColor = -1;
     private int appliedTouchSeq = 0;
 
     private final float[] pBuf = new float[MAX_PARTICLES * 12];
@@ -150,6 +152,10 @@ public final class GameSession {
         paddleTrail = value;
     }
 
+    public void setPaddleColor(int argb) {
+        paddleColor = argb;
+    }
+
     public boolean isPaddleTrail() {
         return paddleTrail;
     }
@@ -182,6 +188,12 @@ public final class GameSession {
             appliedSensitivity = sens;
             nativeSessionSetSensitivity(sessionPtr, sens);
             core.setSensitivity(sens);
+        }
+        int color = paddleColor;
+        if (color != appliedPaddleColor) {
+            appliedPaddleColor = color;
+            float[] rgb = GameCore.paddleColorRgb(color);
+            nativeSessionSetPaddleColor(sessionPtr, rgb[0], rgb[1], rgb[2]);
         }
         if (hudInvalidated) {
             hudInvalidated = false;
@@ -345,6 +357,7 @@ public final class GameSession {
     private static native void nativeSessionSetLighting(long ptr, boolean v);
     private static native void nativeSessionSetLanguage(long ptr, int v);
     private static native void nativeSessionSetSensitivity(long ptr, float v);
+    private static native void nativeSessionSetPaddleColor(long ptr, float r, float g, float b);
     private static native void nativeSessionInvalidateHud(long ptr);
     private static native boolean nativeSessionConsumeHudDirty(long ptr);
     private static native void nativeSessionGetHud(long ptr, String[] out3);

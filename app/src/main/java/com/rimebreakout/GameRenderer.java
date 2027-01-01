@@ -295,6 +295,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] lightPos = new float[MAX_LIGHTS * 3];
     private final float[] lightCol = new float[MAX_LIGHTS * 3];
     private final float[] lightRad = new float[MAX_LIGHTS];
+    private final float[] paddleRgb = new float[3];
     private int[] pickIdx = {-1, -1, -1, -1};
     private float[] pickScore = {-1f, -1f, -1f, -1f};
     private float lightGlow = 1f;
@@ -541,6 +542,17 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         lightRad[i] = radius;
     }
 
+    private static void unpackPaddleRgb(int argb, float[] out) {
+        int v = argb & 0x00FFFFFF;
+        if (v == 0) {
+            out[0] = 0.30f; out[1] = 0.90f; out[2] = 1.0f;
+        } else {
+            out[0] = ((v >> 16) & 0xFF) / 255f;
+            out[1] = ((v >> 8) & 0xFF) / 255f;
+            out[2] = (v & 0xFF) / 255f;
+        }
+    }
+
     private void updateLights(GameCore core) {
         lightGlow = session.lighting ? 1f : 0f;
         for (int i = 0; i < MAX_LIGHTS; i++) {
@@ -555,7 +567,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         if (lightGlow <= 0f) return;
         int n = 0;
         setLight(n++, core.ballPos[0], core.ballPos[1], core.ballPos[2], 5.6f, 0.50f, 0.80f, 1.0f);
-        setLight(n++, core.paddleX, 0.5f, -0.9f, 4.4f, 1.0f, 0.62f, 0.28f);
+        unpackPaddleRgb(session.paddleColor, paddleRgb);
+        setLight(n++, core.paddleX, 0.5f, -0.9f, 4.4f,
+                0.30f + 0.70f * paddleRgb[0], 0.30f + 0.70f * paddleRgb[1], 0.30f + 0.70f * paddleRgb[2]);
         List<GameSession.Particle> ps = session.particles;
         int[] pick = pickIdx;
         float[] pickS = pickScore;
@@ -677,9 +691,14 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             putInst(0, b.x, b.y, b.z, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f,
                     b.r * v, b.g * v, b.b * v, em, 0.38f, 0.55f, 1f, 0f);
         }
+        float pr = sceneBuf[10], pg = sceneBuf[11], pb = sceneBuf[12];
+        if (pr + pg + pb < 0.02f) {
+            unpackPaddleRgb(session.paddleColor, paddleRgb);
+            pr = paddleRgb[0]; pg = paddleRgb[1]; pb = paddleRgb[2];
+        }
         putInst(0, sceneBuf[7], GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z,
                 GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f,
-                0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f, 1f, 0f);
+                pr, pg, pb, 0.38f, 0.55f, 0.9f, 1f, 0f);
         List<GameSession.Particle> particles = session.particles;
         for (int i = 0; i < particles.size(); i++) {
             GameSession.Particle p = particles.get(i);
@@ -797,7 +816,12 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             drawMesh(cube, b.x, b.y, b.z, IDENT3, GameCore.BRICK_HALF_X * 2f, GameCore.BRICK_HALF_Y * 2f, GameCore.BRICK_HALF_Z * 2f, b.r * v, b.g * v, b.b * v, em, 0.38f, 0.55f, 1f, 0f);
         }
 
-        drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, 0.30f, 0.90f, 1.0f, 0.38f, 0.55f, 0.9f);
+        float fr = sceneBuf[10], fg = sceneBuf[11], fb = sceneBuf[12];
+        if (fr + fg + fb < 0.02f) {
+            unpackPaddleRgb(session.paddleColor, paddleRgb);
+            fr = paddleRgb[0]; fg = paddleRgb[1]; fb = paddleRgb[2];
+        }
+        drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, fr, fg, fb, 0.38f, 0.55f, 0.9f);
 
         quatToMat3(core.ballRot, ballRotMat);
         drawMesh(sphere, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1f, 1f);

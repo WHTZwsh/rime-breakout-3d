@@ -22,11 +22,18 @@ pub const TAIL_BG_TOP: usize = 3;
 pub const TAIL_BG_BOTTOM: usize = 6;
 pub const TAIL_VIGNETTE: usize = 9;
 pub const TAIL_GLOW_TINT: usize = 12;
+pub const SCENE_PADDLE_R: usize = 10;
+pub const SCENE_PADDLE_G: usize = 11;
+pub const SCENE_PADDLE_B: usize = 12;
 
 pub const SHAPE_BOX: f32 = 0.0;
 
 const TRAIL_HISTORY: usize = 48;
-const TRAIL_AGES: [f32; 6] = [0.022, 0.042, 0.064, 0.088, 0.114, 0.142];
+const TRAIL_AGES: [f32; 10] = [
+    0.016, 0.030, 0.045, 0.061, 0.078,
+    0.096, 0.115, 0.135, 0.156, 0.178,
+];
+const TRAIL_SLICE_HALF: f32 = 0.010;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Particle {
@@ -41,6 +48,7 @@ pub struct Session {
     pub particles: Vec<Particle>,
     pub lighting: bool,
     pub paddle_trail: bool,
+    pub paddle_color: [f32; 3],
     pub paused: bool,
     pub touch_target: f32,
     pub launch_queued: bool,
@@ -67,6 +75,7 @@ impl Session {
             particles: Vec::with_capacity(256),
             lighting: true,
             paddle_trail: true,
+            paddle_color: PADDLE_COLOR_DEFAULT,
             paused: false,
             touch_target: 0.0,
             launch_queued: false,
@@ -111,6 +120,16 @@ impl Session {
     pub fn set_paddle_trail(&mut self, v: bool) {
         self.paddle_trail = v;
         if !v { self.clear_trail_history(); }
+    }
+
+    pub fn set_paddle_color(&mut self, r: f32, g: f32, b: f32) {
+        let (r, g, b) = (clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0));
+        if r + g + b < 0.02 {
+            self.paddle_color = PADDLE_COLOR_DEFAULT;
+        } else {
+            self.paddle_color = [r, g, b];
+        }
+        self.clear_trail_history();
     }
 
     fn clear_trail_history(&mut self) {
@@ -275,6 +294,9 @@ impl Session {
         out[5] = c.ball_rot[2];
         out[6] = c.ball_rot[3];
         out[7] = c.paddle_x;
+        out[SCENE_PADDLE_R] = self.paddle_color[0];
+        out[SCENE_PADDLE_G] = self.paddle_color[1];
+        out[SCENE_PADDLE_B] = self.paddle_color[2];
         let nb = c.bricks.len().min(MAX_BRICKS);
         out[8] = nb as f32;
         for i in 0..nb {
@@ -332,6 +354,7 @@ impl Session {
             out[SURFACES_COUNT] = surf_count as f32;
             return;
         }
+        let col = self.paddle_color;
         let mut ref_x = self.trail_x_at(now - 0.05, oldest_idx, oldest_time, cur_x);
         let mut dt_span = 0.05f32;
         if ref_x.is_nan() && now - oldest_time > 0.006 {
@@ -339,34 +362,44 @@ impl Session {
             dt_span = now - oldest_time;
         }
         let speed = if ref_x.is_nan() { 0.0 } else { (cur_x - ref_x).abs() / dt_span };
-        let intensity = ((speed - 1.1) / 7.0).max(0.0).min(1.0);
+        let intensity = ((speed - 0.7) / 7.5).max(0.0).min(1.0);
         if intensity <= 0.0 {
             out[SURFACES_COUNT] = surf_count as f32;
             return;
         }
+        let last = TRAIL_AGES.len() - 1;
+        // 由远及近绘制：每个时间片按该窗口内挡板扫过的距离拉伸，形成连续运动模糊而非离散小方块
         for i in (0..TRAIL_AGES.len()).rev() {
             if surf_count >= MAX_SURFACES { break; }
             let age = TRAIL_AGES[i];
             let t = now - age;
-            if t < oldest_time { continue; }
-            let gx = self.trail_x_at(t, oldest_idx, oldest_time, cur_x);
-            if gx.is_nan() || (gx - cur_x).abs() < 0.05 { continue; }
-            let age_norm = i as f32 / (TRAIL_AGES.len() - 1) as f32;
-            let alpha = (0.40 * (1.0 - 0.86 * age_norm) * intensity).max(0.012).min(0.85);
+            let gx0 = self.trail_x_at(t - TRAIL_SLICE_HALF, oldest_idx, oldest_time, cur_x);
+            let gx1 = self.trail_x_at(t + TRAIL_SLICE_HALF, oldest_idx, oldest_time, cur_x);
+            if gx0.is_nan() || gx1.is_nan() { continue; }
+            let gx = (gx0 + gx1) * 0.5;
+            let sweep = (gx1 - gx0).abs();
+            if (gx - cur_x).abs() < 0.03 + 0.004 * i as f32 { continue; }
+            let age_norm = i as f32 / last as f32;
+            let fade = (1.0 - age_norm) * (1.0 - age_norm);
+            let alpha = (0.30 * fade * intensity).max(0.004).min(0.48);
+            let mix = 0.22 * age_norm;
+            let r = col[0] * (1.0 - mix) + 0.02 * mix;
+            let g = col[1] * (1.0 - mix) + 0.05 * mix;
+            let b = col[2] * (1.0 - mix) + 0.10 * mix;
             let o = SURFACES_OFF + surf_count * SURF_STRIDE;
             out[o] = gx;
-            out[o + 1] = PADDLE_HALF_Y * (0.95 - 0.22 * age_norm);
+            out[o + 1] = PADDLE_HALF_Y * (1.0 - 0.03 * age_norm);
             out[o + 2] = PADDLE_Z;
             out[o + 3] = SHAPE_BOX;
-            out[o + 4] = PADDLE_HALF_X * 2.0 * (0.94 - 0.14 * age_norm);
-            out[o + 5] = PADDLE_HALF_Y * 2.0 * (0.86 - 0.26 * age_norm);
-            out[o + 6] = PADDLE_HALF_Z * 2.0 * (0.92 - 0.24 * age_norm);
-            out[o + 7] = 0.24;
-            out[o + 8] = 0.88;
-            out[o + 9] = 1.0;
-            out[o + 10] = 1.35;
-            out[o + 11] = 0.30;
-            out[o + 12] = 1.1;
+            out[o + 4] = PADDLE_HALF_X * 2.0 + sweep;
+            out[o + 5] = PADDLE_HALF_Y * 2.0 * (1.0 - 0.05 * age_norm);
+            out[o + 6] = PADDLE_HALF_Z * 2.0 * (1.0 - 0.12 * age_norm);
+            out[o + 7] = r;
+            out[o + 8] = g;
+            out[o + 9] = b;
+            out[o + 10] = 0.95 * (1.0 - 0.65 * age_norm);
+            out[o + 11] = 0.22 * (1.0 - 0.40 * age_norm);
+            out[o + 12] = 0.85 * (1.0 - 0.50 * age_norm);
             out[o + 13] = alpha;
             out[o + 14] = 0.0;
             out[o + 15] = 0.0;

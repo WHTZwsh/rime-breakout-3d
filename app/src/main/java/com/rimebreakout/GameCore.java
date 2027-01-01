@@ -31,9 +31,22 @@ public final class GameCore {
     public static final float PADDLE_Z = -0.9f;
     public static final float PADDLE_LIMIT = 2.9f;
     public static final float SENS_MIN = 0.5f;
-    public static final float SENS_MAX = 2.5f;
+    public static final float SENS_MAX = 4.0f;
     public static final float SENS_DEFAULT = 1.0f;
     public static final float TOUCH_WORLD_HALF = 4.35f;
+    /** 挡板颜色预设（ARGB），索引 0 为默认青色。 */
+    public static final int[] PADDLE_COLORS = {
+            0xFF4CE6FF, 0xFFFFFFFF, 0xFFFF5C8A, 0xFFFFC44D, 0xFF5CF29B, 0xFFB388FF
+    };
+
+    public static float[] paddleColorRgb(int argb) {
+        int idx = 0;
+        for (int i = 0; i < PADDLE_COLORS.length; i++) {
+            if (PADDLE_COLORS[i] == argb) { idx = i; break; }
+        }
+        int c = PADDLE_COLORS[idx];
+        return new float[]{((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f};
+    }
 
     public static final class Brick {
         public float x;

@@ -33,6 +33,8 @@ public final class SettingsUi {
         boolean lighting();
         default boolean paddleTrail() { return true; }
         default void applyPaddleTrail(boolean value) { }
+        default int paddleColor() { return GameCore.PADDLE_COLORS[0]; }
+        default void applyPaddleColor(int argb) { }
         float sens();
         int popupFont();
         void applyRenderer(int mode);
@@ -83,6 +85,8 @@ public final class SettingsUi {
     private static final String[] FPS_LABELS_EN = {"30", "45", "60", "Max"};
     private static final String[] QUALITY_LABELS_ZH = {"流畅", "均衡", "高清", "超清"};
     private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
+    private static final String[] PADDLE_COLOR_NAMES_ZH = {"青", "白", "粉", "金", "绿", "紫"};
+    private static final String[] PADDLE_COLOR_NAMES_EN = {"Cyan", "White", "Pink", "Gold", "Mint", "Violet"};
 
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
@@ -118,6 +122,8 @@ public final class SettingsUi {
     private TextView dlgSensLabel;
     private TextView dlgSensValue;
     private TextView dlgSensHint;
+    private TextView dlgPaddleColorLabel;
+    private TextView[] dlgPaddleColorPills;
     private TextView dlgLow;
     private TextView dlgHigh;
     private TextView dlgAboutStatus;
@@ -866,7 +872,64 @@ public final class SettingsUi {
         controlsCard.addView(scaleRow, Md3.cardLp(ctx, 0));
         dlgSensHint = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
         controlsCard.addView(dlgSensHint, Md3.cardLp(ctx, 6));
+
+        dlgPaddleColorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        controlsCard.addView(dlgPaddleColorLabel, Md3.cardLp(ctx, 10));
+        controlsCard.addView(buildPaddleColorGrid(), Md3.cardLp(ctx, 2));
         return controlsCard;
+    }
+
+    private String paddleColorName(int i) {
+        return t(PADDLE_COLOR_NAMES_ZH[i], PADDLE_COLOR_NAMES_EN[i]);
+    }
+
+    private void stylePaddlePill(TextView v, int idx) {
+        int color = GameCore.PADDLE_COLORS[idx];
+        boolean selected = host.paddleColor() == color;
+        v.setBackground(Md3.rounded(ctx, color, Math.max(4, Md3.optionCardRadiusDp() - 4), 0x33000000, 1));
+        v.setTextColor(Theme.contrastOn(color));
+        v.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        v.setText((selected ? "✓ " : "") + paddleColorName(idx));
+        v.setSingleLine(true);
+        v.setContentDescription(paddleColorName(idx));
+    }
+
+    private LinearLayout buildPaddleColorGrid() {
+        LinearLayout grid = new LinearLayout(ctx);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        dlgPaddleColorPills = new TextView[GameCore.PADDLE_COLORS.length];
+        for (int i = 0; i < dlgPaddleColorPills.length; i += 3) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int j = i; j < Math.min(i + 3, dlgPaddleColorPills.length); j++) {
+                final int idx = j;
+                TextView pill = new TextView(ctx);
+                pill.setGravity(Gravity.CENTER);
+                pill.setTextSize(11.5f);
+                pill.setPadding(dp(4), dp(7), dp(4), dp(7));
+                stylePaddlePill(pill, idx);
+                pill.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.applyPaddleColor(GameCore.PADDLE_COLORS[idx]);
+                        for (int k = 0; k < dlgPaddleColorPills.length; k++) {
+                            stylePaddlePill(dlgPaddleColorPills[k], k);
+                        }
+                    }
+                });
+                dlgPaddleColorPills[j] = pill;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (j > i) lp.leftMargin = dp(6);
+                row.addView(pill, lp);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = dp(6);
+            grid.addView(row, rlp);
+        }
+        return grid;
     }
 
     // ------------------------------------------------------------------ 通用
@@ -1172,6 +1235,12 @@ public final class SettingsUi {
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));
         if (dlgSensHint != null) dlgSensHint.setText(t("同时缩放触摸范围与挡板速度", "Scales touch range and paddle speed"));
+        if (dlgPaddleColorLabel != null) dlgPaddleColorLabel.setText(t("挡板颜色", "Paddle color"));
+        if (dlgPaddleColorPills != null) {
+            for (int i = 0; i < dlgPaddleColorPills.length; i++) {
+                stylePaddlePill(dlgPaddleColorPills[i], i);
+            }
+        }
         if (dlgLow != null) dlgLow.setText(t("低", "Low"));
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));
         if (dlgAboutStatus != null) dlgAboutStatus.setText(host.updateStatusText());
