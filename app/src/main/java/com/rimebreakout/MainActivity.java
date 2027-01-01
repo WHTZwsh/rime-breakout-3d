@@ -21,6 +21,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import com.rimebreakout.mod.ModRuntime;
+import com.rimebreakout.ui.BrandWatermark;
 import com.rimebreakout.ui.Dialogs;
 import com.rimebreakout.ui.HudLayer;
 import com.rimebreakout.ui.Md3;
@@ -267,6 +268,14 @@ public final class MainActivity extends Activity
             }
         });
         root.addView(settingsButton, MenuView.topEndLayout(this));
+
+        // 右下角引擎标识：应用打开即常驻，无开关、无关闭按钮，不拦截触摸
+        FrameLayout.LayoutParams wml = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.END);
+        wml.rightMargin = Md3.dp(this, 10);
+        wml.bottomMargin = Md3.dp(this, 10);
+        root.addView(new BrandWatermark(this), wml);
 
         setContentView(root);
         installGameView();

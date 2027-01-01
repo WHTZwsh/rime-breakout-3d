@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -23,7 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** 主题化设置界面：外观与显示（风格 + 主题色）、画面、操控、通用、积分跳字与模组。 */
+/** 双栏主题化设置界面：左侧分类列表，右侧对应选项。 */
 public final class SettingsUi {
     public interface Host extends HudLayer.Host {
         int lang();
@@ -64,12 +65,28 @@ public final class SettingsUi {
     private static final String[] STYLE_TITLES = {"Hyper", "Classic", "Manga"};
     private static final String[] STYLE_SUBS = {"Hyper UI", "Clean Material 3", "Inked comic panels"};
 
+    private static final int SECTION_APPEARANCE = 0;
+    private static final int SECTION_DISPLAY = 1;
+    private static final int SECTION_CONTROLS = 2;
+    private static final int SECTION_GENERAL = 3;
+    private static final int SECTION_POPUP = 4;
+    private static final int SECTION_MODS = 5;
+    private static final int SECTION_COUNT = 6;
+
     private final Context ctx;
     private final Host host;
     private final HudLayer hud;
     private Dialog dialog;
+    private int selectedSection = SECTION_APPEARANCE;
 
     private TextView dlgTitle;
+    private TextView[] navLabels;
+    private View[] navItems;
+    private View[] navBars;
+    private TextView dlgDetailTitle;
+    private LinearLayout detailContent;
+    private Md3.MaxHeightScrollView detailScroll;
+
     private TextView dlgSecAppearance;
     private TextView dlgStyleLabel;
     private TextView dlgAccentLabel;
@@ -89,9 +106,6 @@ public final class SettingsUi {
     private TextView dlgBtnEn;
     private TextView dlgBtnGl;
     private TextView dlgBtnVk;
-    private TextView dlgSecDisplay;
-    private TextView dlgSecControls;
-    private TextView dlgSecGeneral;
     private TextView dlgLightLabel;
     private Md3.Switch dlgLightSwitch;
     private TextView dlgTrailLabel;
@@ -100,7 +114,6 @@ public final class SettingsUi {
     private Md3.Switch dlgUpdateSwitch;
     private TextView dlgLivelyLabel;
     private Md3.Switch dlgLivelySwitch;
-    private TextView dlgSecPopup;
     private TextView dlgPopupFontLabel;
     private TextView dlgPopupStrokeLabel;
     private TextView dlgPopupStrokeVal;
@@ -108,7 +121,6 @@ public final class SettingsUi {
     private TextView[] dlgPopupFontPills;
     private TextView[] dlgPopupColorPills;
     private SeekBar dlgPopupStrokeBar;
-    private TextView dlgSecMods;
     private TextView dlgImportMods;
     private LinearLayout modsHost;
     private ScorePopupView popupPreview;
@@ -123,6 +135,10 @@ public final class SettingsUi {
         return dialog;
     }
 
+    public int selectedSection() {
+        return selectedSection;
+    }
+
     private String t(String zh, String en) {
         return host.t(zh, en);
     }
@@ -131,8 +147,19 @@ public final class SettingsUi {
         return Md3.dp(ctx, v);
     }
 
-    private void clearViewRefs() {
-        dlgTitle = null;
+    private String sectionName(int i) {
+        switch (i) {
+            case SECTION_APPEARANCE: return t("外观与显示", "Appearance & display");
+            case SECTION_DISPLAY: return t("画面", "Display");
+            case SECTION_CONTROLS: return t("操控", "Controls");
+            case SECTION_GENERAL: return t("通用", "General");
+            case SECTION_POPUP: return t("积分跳字", "Score popups");
+            case SECTION_MODS: return t("模组", "Mods");
+            default: return t("设置", "Settings");
+        }
+    }
+
+    private void clearDetailRefs() {
         dlgSecAppearance = null;
         dlgStyleLabel = null;
         dlgAccentLabel = null;
@@ -146,15 +173,10 @@ public final class SettingsUi {
         dlgSensHint = null;
         dlgLow = null;
         dlgHigh = null;
-        dlgAboutBtn = null;
-        dlgCloseBtn = null;
         dlgBtnZh = null;
         dlgBtnEn = null;
         dlgBtnGl = null;
         dlgBtnVk = null;
-        dlgSecDisplay = null;
-        dlgSecControls = null;
-        dlgSecGeneral = null;
         dlgLightLabel = null;
         dlgLightSwitch = null;
         dlgTrailLabel = null;
@@ -163,7 +185,6 @@ public final class SettingsUi {
         dlgUpdateSwitch = null;
         dlgLivelyLabel = null;
         dlgLivelySwitch = null;
-        dlgSecPopup = null;
         dlgPopupFontLabel = null;
         dlgPopupStrokeLabel = null;
         dlgPopupStrokeVal = null;
@@ -172,10 +193,22 @@ public final class SettingsUi {
         dlgPopupColorPills = null;
         dlgPopupStrokeBar = null;
         popupPreview = null;
-        dlgSecMods = null;
         dlgImportMods = null;
         modsHost = null;
         hud.clearPreview();
+    }
+
+    private void clearViewRefs() {
+        dlgTitle = null;
+        navLabels = null;
+        navItems = null;
+        navBars = null;
+        dlgDetailTitle = null;
+        detailContent = null;
+        detailScroll = null;
+        dlgAboutBtn = null;
+        dlgCloseBtn = null;
+        clearDetailRefs();
     }
 
     public void closeDialogRefs() {
@@ -190,14 +223,14 @@ public final class SettingsUi {
         final Dialog d = new Dialog(ctx, Md3.dialogTheme(ctx));
         d.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog = d;
+        selectedSection = SECTION_APPEARANCE;
         buildContent(d);
         host.onDialogOpened(d);
-        Md3.showDialog(ctx, d, 620, 0.88f);
+        Md3.showDialog(ctx, d, 680, 0.94f);
     }
 
     /**
-     * 主题切换：保持同一个 Dialog 窗口，仅重建内容视图。
-     * 不再 dismiss + show，因此不会出现旧面板异步回调覆盖新状态、点击无效或 UI 打不开。
+     * 主题切换：保持同一个 Dialog 窗口，仅重建内容视图并保留当前选中分区。
      */
     public void refreshTheme() {
         Dialog d = dialog;
@@ -205,22 +238,12 @@ public final class SettingsUi {
         Motion.settleTree(Md3.dialogShell(d));
         clearViewRefs();
         buildContent(d);
-        if (d.isShowing()) Md3.updateDialogLayout(ctx, d, 620, 0.88f);
+        if (d.isShowing()) Md3.updateDialogLayout(ctx, d, 680, 0.94f);
     }
 
     @Deprecated
     public void reopen() {
         refreshTheme();
-    }
-
-    private void addSection(LinearLayout content, List<View> entrances, TextView title, int topDp) {
-        content.addView(Md3.sectionHeader(ctx, title), Md3.headerLp(ctx, topDp));
-        entrances.add(content.getChildAt(content.getChildCount() - 1));
-    }
-
-    private void addCard(LinearLayout content, List<View> entrances, LinearLayout card) {
-        content.addView(card, Md3.cardLp(ctx, 8));
-        entrances.add(card);
     }
 
     private void buildContent(final Dialog d) {
@@ -256,401 +279,84 @@ public final class SettingsUi {
         shell.addView(topBar, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout content = new LinearLayout(ctx);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(16), dp(4), dp(16), dp(12));
+        LinearLayout split = new LinearLayout(ctx);
+        split.setOrientation(LinearLayout.HORIZONTAL);
+        split.setBaselineAligned(false);
 
-        // ---------------- 外观与显示：界面风格 + 强调色（参考 M3 / Comic 主题选择器） ----------------
-        dlgSecAppearance = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecAppearance, 8);
-        LinearLayout appearanceCard = Md3.card(ctx);
-
-        dlgStyleLabel = Md3.fieldLabel(ctx);
-        appearanceCard.addView(dlgStyleLabel, Md3.cardLp(ctx, 2));
-
-        LinearLayout styleGrid = new LinearLayout(ctx);
-        styleGrid.setOrientation(LinearLayout.VERTICAL);
-        dlgStyleTitles = new TextView[3];
-        dlgStyleSubs = new TextView[3];
-        LinearLayout styleRow1 = new LinearLayout(ctx);
-        styleRow1.setOrientation(LinearLayout.HORIZONTAL);
-        styleRow1.setBaselineAligned(false);
-        LinearLayout styleRow2 = new LinearLayout(ctx);
-        styleRow2.setOrientation(LinearLayout.HORIZONTAL);
-        styleRow2.setBaselineAligned(false);
-        for (int i = 0; i < 3; i++) {
+        // ---------------- 左侧：分类列表 ----------------
+        LinearLayout navPanel = new LinearLayout(ctx);
+        navPanel.setOrientation(LinearLayout.VERTICAL);
+        navPanel.setBackground(Md3.navPanelBg(ctx));
+        int navPad = Md3.STYLE == Theme.STYLE_COMIC ? dp(6) : dp(8);
+        navPanel.setPadding(navPad, navPad, navPad, navPad);
+        navLabels = new TextView[SECTION_COUNT];
+        navItems = new View[SECTION_COUNT];
+        navBars = new View[SECTION_COUNT];
+        for (int i = 0; i < SECTION_COUNT; i++) {
             final int idx = i;
-            final boolean selected = host.uiStyle() == idx;
-            LinearLayout cell = new LinearLayout(ctx);
-            cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setClickable(true);
-            cell.setFocusable(true);
-            cell.setBackground(Md3.optionCardBg(ctx, selected));
-            int optSh = Md3.optionCardShadowPadPx(ctx);
-            if (Md3.STYLE == Theme.STYLE_COMIC) {
-                // 预留墨线与硬阴影空间，避免预览图盖住卡片描边
-                cell.setPadding(dp(3), dp(3), optSh + dp(3), optSh + dp(3));
-            } else {
-                cell.setClipToOutline(true);
-            }
-
-            FrameLayout previewWrap = new FrameLayout(ctx);
-            Md3.StylePreviewView preview = new Md3.StylePreviewView(ctx, idx);
-            previewWrap.addView(preview, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, dp(Md3.STYLE == Theme.STYLE_COMIC ? 84 : 86)));
-            if (selected) {
-                Md3.CheckBadgeView badge = new Md3.CheckBadgeView(ctx);
-                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                        Gravity.TOP | Gravity.START);
-                blp.leftMargin = dp(Md3.STYLE == Theme.STYLE_COMIC ? 4 : 8);
-                blp.topMargin = dp(Md3.STYLE == Theme.STYLE_COMIC ? 4 : 8);
-                previewWrap.addView(badge, blp);
-            }
-            cell.addView(previewWrap, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-            LinearLayout textBox = new LinearLayout(ctx);
-            textBox.setOrientation(LinearLayout.VERTICAL);
-            textBox.setPadding(dp(10), dp(7), dp(8), dp(Md3.STYLE == Theme.STYLE_COMIC ? 8 : 10));
-            TextView name = Md3.label(ctx, "", 13.5f, Md3.ON_SURFACE, true);
-            if (Md3.STYLE == Theme.STYLE_COMIC) {
-                name.setTypeface(Md3.display(ctx));
-                name.setAllCaps(true);
-                name.setLetterSpacing(0.03f);
-            }
-            name.setSingleLine(true);
-            TextView sub = Md3.label(ctx, "", Md3.STYLE == Theme.STYLE_HYPER ? 11.5f : 12f,
-                    Md3.ON_SURFACE_VARIANT, false);
-            sub.setSingleLine(true);
-            textBox.addView(name);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            slp.topMargin = dp(2);
-            textBox.addView(sub, slp);
-            cell.addView(textBox, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-            cell.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    host.applyUiStyle(idx);
-                }
-            });
-            dlgStyleTitles[i] = name;
-            dlgStyleSubs[i] = sub;
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+            boolean sel = selectedSection == idx;
+            Md3.PressLinearLayout item = new Md3.PressLinearLayout(ctx);
+            item.setOrientation(LinearLayout.HORIZONTAL);
+            item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setClickable(true);
+            item.setFocusable(true);
+            item.setBackground(Md3.navItemBg(ctx, sel));
+            int sh = Md3.STYLE == Theme.STYLE_COMIC ? dp(3) : 0;
+            item.setPadding(dp(10), dp(13), dp(8) + sh, dp(13) + sh);
+            View bar = new View(ctx);
+            bar.setBackgroundColor(sel ? Md3.PRIMARY : Color.TRANSPARENT);
+            item.addView(bar, new LinearLayout.LayoutParams(dp(3), dp(18)));
+            TextView lbl = Md3.label(ctx, "", 13f,
+                    sel ? Md3.navSelectedTextColor() : Md3.ON_SURFACE_VARIANT, sel);
+            if (Md3.STYLE == Theme.STYLE_COMIC) lbl.setTypeface(Md3.display(ctx));
+            lbl.setSingleLine(false);
+            lbl.setMaxLines(2);
+            lbl.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i == 1) {
-                clp.leftMargin = dp(8);
-                styleRow1.addView(cell, clp);
-            } else if (i == 0) {
-                styleRow1.addView(cell, clp);
-            } else {
-                styleRow2.addView(cell, clp);
-                View spacer = new View(ctx);
-                LinearLayout.LayoutParams slp2 = new LinearLayout.LayoutParams(0, 1, 1f);
-                slp2.leftMargin = dp(8);
-                styleRow2.addView(spacer, slp2);
-            }
-        }
-        styleGrid.addView(styleRow1, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams r2lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        r2lp.topMargin = dp(8);
-        styleGrid.addView(styleRow2, r2lp);
-        appearanceCard.addView(styleGrid, Md3.cardLp(ctx, 8));
-
-        dlgAccentLabel = Md3.fieldLabel(ctx);
-        appearanceCard.addView(dlgAccentLabel, Md3.cardLp(ctx, 14));
-        LinearLayout accentRow = new LinearLayout(ctx);
-        accentRow.setOrientation(LinearLayout.HORIZONTAL);
-        accentRow.setGravity(Gravity.CENTER_VERTICAL);
-        dlgAccentDots = new Md3.AccentDotView[5];
-        for (int i = 0; i < 5; i++) {
-            final int idx = i;
-            int dotColor = Theme.accentColor(host.uiStyle(), i);
-            Md3.AccentDotView dot = new Md3.AccentDotView(ctx, dotColor, host.uiAccent() == idx);
-            dot.setContentDescription(host.lang() == 1 ? Theme.ACCENT_NAMES_EN[i] : Theme.ACCENT_NAMES[i]);
-            dot.setOnClickListener(new View.OnClickListener() {
+            llp.leftMargin = dp(8);
+            item.addView(lbl, llp);
+            item.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    host.applyAccent(idx);
+                    selectSection(idx, d);
                 }
             });
-            dlgAccentDots[i] = dot;
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (i > 0) dlp.leftMargin = dp(Md3.STYLE == Theme.STYLE_COMIC ? 10 : 12);
-            accentRow.addView(dot, dlp);
+            navLabels[i] = lbl;
+            navItems[i] = item;
+            navBars[i] = bar;
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) ilp.topMargin = dp(6);
+            navPanel.addView(item, ilp);
         }
-        appearanceCard.addView(accentRow, Md3.cardLp(ctx, 8));
+        split.addView(navPanel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 0.36f));
 
-        dlgLivelyLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgLivelySwitch = new Md3.Switch(ctx, host.livelyMotion());
-        dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
-        dlgLivelySwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
-                host.applyLivelyMotion(isChecked);
-                if (isChecked) Motion.celebrate(dlgLivelyLabel);
-            }
-        });
-        appearanceCard.addView(Md3.row(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
-        addCard(content, entrances, appearanceCard);
+        View divider = new View(ctx);
+        divider.setBackgroundColor(Md3.navDividerColor());
+        split.addView(divider, new LinearLayout.LayoutParams(Md3.navDividerDp(ctx),
+                LinearLayout.LayoutParams.MATCH_PARENT));
 
-        // ---------------- 画面 ----------------
-        dlgSecDisplay = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecDisplay, 16);
-        LinearLayout displayCard = Md3.card(ctx);
-        dlgRendererLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgBtnGl = Md3.chip(ctx, "OpenGL", host.rendererMode() == 0, 13f);
-        dlgBtnVk = Md3.chip(ctx, "Vulkan", host.rendererMode() == 1, 13f);
-        dlgBtnGl.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.applyRenderer(0);
-            }
-        });
-        dlgBtnVk.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.applyRenderer(1);
-            }
-        });
-        displayCard.addView(Md3.row(ctx, dlgRendererLabel, chipPair(76, dlgBtnGl, dlgBtnVk)), Md3.cardLp(ctx, 8));
-
-        dlgLightLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgLightSwitch = new Md3.Switch(ctx, host.lighting());
-        dlgLightSwitch.setContentDescription(t("动态光影", "Dynamic lighting"));
-        dlgLightSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
-                host.applyLighting(isChecked);
-            }
-        });
-        displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 6));
-
-        dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
-        dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
-        dlgTrailSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
-                host.applyPaddleTrail(isChecked);
-            }
-        });
-        displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
-        addCard(content, entrances, displayCard);
-
-        // ---------------- 操控 ----------------
-        dlgSecControls = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecControls, 16);
-        LinearLayout controlsCard = Md3.card(ctx);
-        LinearLayout sensHead = new LinearLayout(ctx);
-        sensHead.setOrientation(LinearLayout.HORIZONTAL);
-        sensHead.setGravity(Gravity.CENTER_VERTICAL);
-        dlgSensLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        sensHead.addView(dlgSensLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        dlgSensValue = Md3.label(ctx, String.format(Locale.US, "%.1f×", host.sens()), 14f, Md3.PRIMARY, true);
-        dlgSensValue.setGravity(Gravity.END);
-        sensHead.addView(dlgSensValue);
-        controlsCard.addView(sensHead, Md3.cardLp(ctx, 8));
-
-        SeekBar sensBar = Md3.slider(ctx,
-                Math.round((GameCore.SENS_MAX - GameCore.SENS_MIN) / 0.1f),
-                Math.round((host.sens() - GameCore.SENS_MIN) / 0.1f));
-        sensBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                float v = GameCore.SENS_MIN + progress * 0.1f;
-                v = Math.max(GameCore.SENS_MIN, Math.min(GameCore.SENS_MAX, Math.round(v * 10f) / 10f));
-                host.setSensitivity(v);
-                if (dlgSensValue != null) dlgSensValue.setText(String.format(Locale.US, "%.1f×", v));
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        controlsCard.addView(sensBar, Md3.cardLp(ctx, 2));
-        LinearLayout scaleRow = new LinearLayout(ctx);
-        scaleRow.setOrientation(LinearLayout.HORIZONTAL);
-        dlgLow = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
-        dlgHigh = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
-        dlgHigh.setGravity(Gravity.END);
-        scaleRow.addView(dlgLow, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        scaleRow.addView(dlgHigh, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        controlsCard.addView(scaleRow, Md3.cardLp(ctx, 0));
-        dlgSensHint = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
-        controlsCard.addView(dlgSensHint, Md3.cardLp(ctx, 6));
-        addCard(content, entrances, controlsCard);
-
-        // ---------------- 通用 ----------------
-        dlgSecGeneral = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecGeneral, 16);
-        LinearLayout generalCard = Md3.card(ctx);
-        dlgLangLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgBtnZh = Md3.chip(ctx, "中文", host.lang() == 0, 13f);
-        dlgBtnEn = Md3.chip(ctx, "English", host.lang() == 1, 13f);
-        dlgBtnZh.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.applyLanguage(0);
-            }
-        });
-        dlgBtnEn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.applyLanguage(1);
-            }
-        });
-        generalCard.addView(Md3.row(ctx, dlgLangLabel, chipPair(72, dlgBtnZh, dlgBtnEn)), Md3.cardLp(ctx, 8));
-
-        dlgUpdateLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgUpdateSwitch = new Md3.Switch(ctx, host.updateCheckOnStart());
-        dlgUpdateSwitch.setContentDescription(t("进入游戏时检测更新", "Check for updates on launch"));
-        dlgUpdateSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
-                host.applyUpdateCheckOnStart(isChecked);
-            }
-        });
-        generalCard.addView(Md3.row(ctx, dlgUpdateLabel, dlgUpdateSwitch), Md3.cardLp(ctx, 6));
-        addCard(content, entrances, generalCard);
-
-        // ---------------- 积分跳字 ----------------
-        dlgSecPopup = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecPopup, 16);
-        LinearLayout popupCard = Md3.card(ctx);
-        popupPreview = new ScorePopupView(ctx);
-        FrameLayout previewBox = new FrameLayout(ctx);
-        previewBox.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, Md3.RADIUS_PREVIEW));
-        previewBox.addView(popupPreview, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
-        LinearLayout.LayoutParams pvlp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
-        pvlp.topMargin = dp(8);
-        popupCard.addView(previewBox, pvlp);
-        refreshPreview();
-        hud.bindPreview(popupPreview);
-
-        dlgPopupFontLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgPopupFontPills = new TextView[3];
-        LinearLayout fontRow = new LinearLayout(ctx);
-        fontRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < 3; i++) {
-            final int idx = i;
-            TextView pill = Md3.chip(ctx, fontName(i), host.popupFont() == idx, 12f);
-            pill.setMinWidth(dp(56));
-            pill.setPadding(dp(10), dp(8), dp(10) + dp(Md3.CHIP_SHADOW_DP), dp(8) + dp(Md3.CHIP_SHADOW_DP));
-            pill.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    host.setPopupFont(idx);
-                    updateFontPills();
-                    hud.markStyleDirty();
-                    refreshPreview();
-                }
-            });
-            dlgPopupFontPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(6);
-            fontRow.addView(pill, lp);
-        }
-        popupCard.addView(Md3.row(ctx, dlgPopupFontLabel, fontRow), Md3.cardLp(ctx, 8));
-
-        LinearLayout strokeHead = new LinearLayout(ctx);
-        strokeHead.setOrientation(LinearLayout.HORIZONTAL);
-        strokeHead.setGravity(Gravity.CENTER_VERTICAL);
-        dlgPopupStrokeLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        strokeHead.addView(dlgPopupStrokeLabel, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        dlgPopupStrokeVal = Md3.label(ctx, String.format(Locale.US, "%.1f", host.popupStrokeWidth()), 14f, Md3.PRIMARY, true);
-        strokeHead.addView(dlgPopupStrokeVal);
-        popupCard.addView(strokeHead, Md3.cardLp(ctx, 8));
-        dlgPopupStrokeBar = Md3.slider(ctx, 120, Math.round(host.popupStrokeWidth() * 10f));
-        dlgPopupStrokeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                float v = Math.max(0f, Math.min(12f, progress / 10f));
-                host.setPopupStrokeWidth(v);
-                if (dlgPopupStrokeVal != null) dlgPopupStrokeVal.setText(String.format(Locale.US, "%.1f", v));
-                hud.markStyleDirty();
-                refreshPreview();
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        popupCard.addView(dlgPopupStrokeBar, Md3.cardLp(ctx, 0));
-
-        dlgPopupColorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgPopupColorPills = new TextView[STROKE_COLORS.length];
-        LinearLayout colorRow = new LinearLayout(ctx);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < STROKE_COLORS.length; i++) {
-            final int idx = i;
-            TextView pill = Md3.chip(ctx, colorName(i), host.popupStrokeColor() == STROKE_COLORS[idx], 11f);
-            pill.setMinWidth(dp(42));
-            pill.setPadding(dp(8), dp(8), dp(8) + dp(Md3.CHIP_SHADOW_DP), dp(8) + dp(Md3.CHIP_SHADOW_DP));
-            pill.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    host.setPopupStrokeColor(STROKE_COLORS[idx]);
-                    updateColorPills();
-                    hud.markStyleDirty();
-                    refreshPreview();
-                }
-            });
-            dlgPopupColorPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(4);
-            colorRow.addView(pill, lp);
-        }
-        popupCard.addView(Md3.row(ctx, dlgPopupColorLabel, colorRow), Md3.cardLp(ctx, 8));
-        addCard(content, entrances, popupCard);
-
-        // ---------------- 模组 ----------------
-        dlgSecMods = Md3.sectionTitle(ctx);
-        addSection(content, entrances, dlgSecMods, 16);
-        LinearLayout modsCard = Md3.card(ctx);
-        dlgImportMods = Md3.button(ctx, "", Md3.BUTTON_TONAL, 13f);
-        dlgImportMods.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                host.pickModPackage();
-            }
-        });
-        modsCard.addView(dlgImportMods, Md3.cardLp(ctx, 8));
-        modsHost = new LinearLayout(ctx);
-        modsHost.setOrientation(LinearLayout.VERTICAL);
-        modsCard.addView(modsHost, Md3.cardLp(ctx, 10));
-        rebuildModsUi();
-        addCard(content, entrances, modsCard);
-
+        // ---------------- 右侧：当前分区选项 ----------------
+        LinearLayout detailPanel = new LinearLayout(ctx);
+        detailPanel.setOrientation(LinearLayout.VERTICAL);
+        detailPanel.setPadding(dp(10), dp(4), dp(12), dp(8));
+        detailScroll = new Md3.MaxHeightScrollView(ctx);
         int screenH = ctx.getResources().getDisplayMetrics().heightPixels;
         int maxScrollH = Math.max(dp(100), (int) (screenH * 0.86f) - dp(148));
-        Md3.MaxHeightScrollView scroll = new Md3.MaxHeightScrollView(ctx);
-        scroll.setMaxHeightPx(maxScrollH);
-        scroll.setVerticalScrollBarEnabled(true);
-        scroll.setFillViewport(false);
-        scroll.addView(content, new ScrollView.LayoutParams(
+        detailScroll.setMaxHeightPx(maxScrollH);
+        detailScroll.setVerticalScrollBarEnabled(true);
+        detailScroll.setFillViewport(false);
+        detailContent = new LinearLayout(ctx);
+        detailContent.setOrientation(LinearLayout.VERTICAL);
+        detailScroll.addView(detailContent, new ScrollView.LayoutParams(
                 ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
-        shell.addView(scroll, new LinearLayout.LayoutParams(
+        detailPanel.addView(detailScroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        split.addView(detailPanel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.MATCH_PARENT, 0.64f));
+        shell.addView(split, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout actionRow = new LinearLayout(ctx);
@@ -684,12 +390,459 @@ public final class SettingsUi {
         entrances.add(actionRow);
 
         d.setContentView(shell);
+        renderDetail(d, entrances);
         updateLanguage();
         if (d.isShowing() && Motion.enabled()) {
             for (int i = 0; i < entrances.size(); i++) {
                 Motion.enterSubtle(entrances.get(i));
             }
         }
+    }
+
+    private void selectSection(final int idx, final Dialog d) {
+        if (selectedSection == idx) return;
+        Motion.settleTree(detailContent);
+        selectedSection = idx;
+        updateNavSelection();
+        List<View> entrances = new ArrayList<>();
+        renderDetail(d, entrances);
+        updateLanguage();
+        if (d.isShowing() && Motion.enabled()) {
+            for (int i = 0; i < entrances.size(); i++) {
+                Motion.enterSubtle(entrances.get(i));
+            }
+        }
+    }
+
+    private void updateNavSelection() {
+        if (navItems == null) return;
+        for (int i = 0; i < SECTION_COUNT; i++) {
+            boolean sel = selectedSection == i;
+            if (navItems[i] != null) navItems[i].setBackground(Md3.navItemBg(ctx, sel));
+            if (navBars[i] != null) navBars[i].setBackgroundColor(sel ? Md3.PRIMARY : Color.TRANSPARENT);
+            if (navLabels[i] != null) {
+                navLabels[i].setTextColor(sel ? Md3.navSelectedTextColor() : Md3.ON_SURFACE_VARIANT);
+                navLabels[i].setTypeface(sel ? Md3.medium(ctx)
+                        : (Md3.STYLE == Theme.STYLE_COMIC ? Md3.display(ctx) : android.graphics.Typeface.DEFAULT));
+            }
+        }
+    }
+
+    private void renderDetail(final Dialog d, List<View> entrances) {
+        if (detailContent == null) return;
+        Motion.settleTree(detailContent);
+        clearDetailRefs();
+        detailContent.removeAllViews();
+        dlgDetailTitle = Md3.sectionTitle(ctx);
+        dlgDetailTitle.setTextSize(Math.min(Md3.SECTION_TITLE_SP, 17f));
+        LinearLayout header = Md3.sectionHeader(ctx, dlgDetailTitle);
+        detailContent.addView(header, Md3.headerLp(ctx, 4));
+        entrances.add(header);
+        LinearLayout card;
+        switch (selectedSection) {
+            case SECTION_APPEARANCE: card = buildAppearanceCard(); break;
+            case SECTION_DISPLAY: card = buildDisplayCard(); break;
+            case SECTION_CONTROLS: card = buildControlsCard(); break;
+            case SECTION_GENERAL: card = buildGeneralCard(); break;
+            case SECTION_POPUP: card = buildPopupCard(); break;
+            default: card = buildModsCard(); break;
+        }
+        detailContent.addView(card, Md3.cardLp(ctx, 8));
+        entrances.add(card);
+        if (detailScroll != null) detailScroll.scrollTo(0, 0);
+        dlgDetailTitle.setText(Md3.headerText(sectionName(selectedSection)));
+    }
+
+    // ------------------------------------------------------------------ 外观与显示
+
+    private LinearLayout buildAppearanceCard() {
+        LinearLayout appearanceCard = Md3.card(ctx);
+        dlgSecAppearance = Md3.sectionTitle(ctx);
+
+        dlgStyleLabel = Md3.fieldLabel(ctx);
+        appearanceCard.addView(dlgStyleLabel, Md3.cardLp(ctx, 2));
+
+        LinearLayout styleList = new LinearLayout(ctx);
+        styleList.setOrientation(LinearLayout.VERTICAL);
+        dlgStyleTitles = new TextView[3];
+        dlgStyleSubs = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            final boolean selected = host.uiStyle() == idx;
+            LinearLayout cell = new LinearLayout(ctx);
+            cell.setOrientation(LinearLayout.HORIZONTAL);
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.setClickable(true);
+            cell.setFocusable(true);
+            cell.setBackground(Md3.optionCardBg(ctx, selected));
+            int optSh = Md3.optionCardShadowPadPx(ctx);
+            if (Md3.STYLE == Theme.STYLE_COMIC) {
+                cell.setPadding(dp(3), dp(3), optSh + dp(3), optSh + dp(3));
+            } else {
+                cell.setClipToOutline(true);
+                cell.setPadding(dp(3), dp(3), dp(3), dp(3));
+            }
+
+            FrameLayout previewWrap = new FrameLayout(ctx);
+            Md3.StylePreviewView preview = new Md3.StylePreviewView(ctx, idx);
+            previewWrap.addView(preview, new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dp(52)));
+            if (selected) {
+                Md3.CheckBadgeView badge = new Md3.CheckBadgeView(ctx);
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                blp.leftMargin = dp(3);
+                blp.topMargin = dp(3);
+                previewWrap.addView(badge, blp);
+            }
+            cell.addView(previewWrap, new LinearLayout.LayoutParams(dp(82),
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout textBox = new LinearLayout(ctx);
+            textBox.setOrientation(LinearLayout.VERTICAL);
+            textBox.setPadding(dp(10), dp(6), dp(8), dp(6));
+            TextView name = Md3.label(ctx, "", 13.5f, Md3.ON_SURFACE, true);
+            if (Md3.STYLE == Theme.STYLE_COMIC) {
+                name.setTypeface(Md3.display(ctx));
+                name.setAllCaps(true);
+                name.setLetterSpacing(0.03f);
+            }
+            name.setSingleLine(true);
+            TextView sub = Md3.label(ctx, "", Md3.STYLE == Theme.STYLE_HYPER ? 10.5f : 11f,
+                    Md3.ON_SURFACE_VARIANT, false);
+            sub.setSingleLine(false);
+            sub.setMaxLines(2);
+            textBox.addView(name);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.topMargin = dp(2);
+            textBox.addView(sub, slp);
+            cell.addView(textBox, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            cell.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyUiStyle(idx);
+                }
+            });
+            dlgStyleTitles[i] = name;
+            dlgStyleSubs[i] = sub;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) clp.topMargin = dp(8);
+            styleList.addView(cell, clp);
+        }
+        appearanceCard.addView(styleList, Md3.cardLp(ctx, 8));
+
+        dlgAccentLabel = Md3.fieldLabel(ctx);
+        appearanceCard.addView(dlgAccentLabel, Md3.cardLp(ctx, 14));
+        LinearLayout accentRow = new LinearLayout(ctx);
+        accentRow.setOrientation(LinearLayout.HORIZONTAL);
+        accentRow.setGravity(Gravity.CENTER_VERTICAL);
+        dlgAccentDots = new Md3.AccentDotView[5];
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            int dotColor = Theme.accentColor(host.uiStyle(), i);
+            Md3.AccentDotView dot = new Md3.AccentDotView(ctx, dotColor, host.uiAccent() == idx);
+            dot.setSizeDp(Md3.STYLE == Theme.STYLE_COMIC ? 36f : 32f);
+            dot.setContentDescription(host.lang() == 1 ? Theme.ACCENT_NAMES_EN[i] : Theme.ACCENT_NAMES[i]);
+            dot.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyAccent(idx);
+                }
+            });
+            dlgAccentDots[i] = dot;
+            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) dlp.leftMargin = dp(Md3.STYLE == Theme.STYLE_COMIC ? 4 : 8);
+            accentRow.addView(dot, dlp);
+        }
+        appearanceCard.addView(scrollable(accentRow), Md3.cardLp(ctx, 8));
+
+        dlgLivelyLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgLivelySwitch = new Md3.Switch(ctx, host.livelyMotion());
+        dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
+        dlgLivelySwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyLivelyMotion(isChecked);
+                if (isChecked) Motion.celebrate(dlgLivelyLabel);
+            }
+        });
+        appearanceCard.addView(Md3.row(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
+        return appearanceCard;
+    }
+
+    // ------------------------------------------------------------------ 画面
+
+    private LinearLayout buildDisplayCard() {
+        LinearLayout displayCard = Md3.card(ctx);
+        dlgRendererLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgBtnGl = Md3.chip(ctx, "OpenGL", host.rendererMode() == 0, 11f);
+        dlgBtnVk = Md3.chip(ctx, "Vulkan", host.rendererMode() == 1, 11f);
+        dlgBtnGl.setPadding(dp(6), dp(7), dp(6), dp(7));
+        dlgBtnVk.setPadding(dp(6), dp(7), dp(6), dp(7));
+        dlgBtnGl.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.applyRenderer(0);
+            }
+        });
+        dlgBtnVk.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.applyRenderer(1);
+            }
+        });
+        displayCard.addView(Md3.rowScrollable(ctx, dlgRendererLabel, chipPair(44, dlgBtnGl, dlgBtnVk)),
+                Md3.cardLp(ctx, 8));
+
+        dlgLightLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgLightSwitch = new Md3.Switch(ctx, host.lighting());
+        dlgLightSwitch.setContentDescription(t("动态光影", "Dynamic lighting"));
+        dlgLightSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyLighting(isChecked);
+            }
+        });
+        displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 6));
+
+        dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
+        dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
+        dlgTrailSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyPaddleTrail(isChecked);
+            }
+        });
+        displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
+        return displayCard;
+    }
+
+    // ------------------------------------------------------------------ 操控
+
+    private LinearLayout buildControlsCard() {
+        LinearLayout controlsCard = Md3.card(ctx);
+        LinearLayout sensHead = new LinearLayout(ctx);
+        sensHead.setOrientation(LinearLayout.HORIZONTAL);
+        sensHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgSensLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        sensHead.addView(dlgSensLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgSensValue = Md3.label(ctx, String.format(Locale.US, "%.1f×", host.sens()), 14f, Md3.PRIMARY, true);
+        dlgSensValue.setGravity(Gravity.END);
+        sensHead.addView(dlgSensValue);
+        controlsCard.addView(sensHead, Md3.cardLp(ctx, 8));
+
+        SeekBar sensBar = Md3.slider(ctx,
+                Math.round((GameCore.SENS_MAX - GameCore.SENS_MIN) / 0.1f),
+                Math.round((host.sens() - GameCore.SENS_MIN) / 0.1f));
+        sensBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.SENS_MIN + progress * 0.1f;
+                v = Math.max(GameCore.SENS_MIN, Math.min(GameCore.SENS_MAX, Math.round(v * 10f) / 10f));
+                host.setSensitivity(v);
+                if (dlgSensValue != null) dlgSensValue.setText(String.format(Locale.US, "%.1f×", v));
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        controlsCard.addView(sensBar, Md3.cardLp(ctx, 2));
+        LinearLayout scaleRow = new LinearLayout(ctx);
+        scaleRow.setOrientation(LinearLayout.HORIZONTAL);
+        dlgLow = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
+        dlgHigh = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
+        dlgHigh.setGravity(Gravity.END);
+        scaleRow.addView(dlgLow, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        scaleRow.addView(dlgHigh, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        controlsCard.addView(scaleRow, Md3.cardLp(ctx, 0));
+        dlgSensHint = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
+        controlsCard.addView(dlgSensHint, Md3.cardLp(ctx, 6));
+        return controlsCard;
+    }
+
+    // ------------------------------------------------------------------ 通用
+
+    private LinearLayout buildGeneralCard() {
+        LinearLayout generalCard = Md3.card(ctx);
+        dlgLangLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgBtnZh = Md3.chip(ctx, "中文", host.lang() == 0, 11f);
+        dlgBtnEn = Md3.chip(ctx, "English", host.lang() == 1, 11f);
+        dlgBtnZh.setPadding(dp(6), dp(7), dp(6), dp(7));
+        dlgBtnEn.setPadding(dp(6), dp(7), dp(6), dp(7));
+        dlgBtnZh.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.applyLanguage(0);
+            }
+        });
+        dlgBtnEn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.applyLanguage(1);
+            }
+        });
+        generalCard.addView(Md3.rowScrollable(ctx, dlgLangLabel, chipPair(44, dlgBtnZh, dlgBtnEn)),
+                Md3.cardLp(ctx, 8));
+
+        dlgUpdateLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgUpdateSwitch = new Md3.Switch(ctx, host.updateCheckOnStart());
+        dlgUpdateSwitch.setContentDescription(t("进入游戏时检测更新", "Check for updates on launch"));
+        dlgUpdateSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyUpdateCheckOnStart(isChecked);
+            }
+        });
+        generalCard.addView(Md3.row(ctx, dlgUpdateLabel, dlgUpdateSwitch), Md3.cardLp(ctx, 6));
+        return generalCard;
+    }
+
+    // ------------------------------------------------------------------ 积分跳字
+
+    private LinearLayout buildPopupCard() {
+        LinearLayout popupCard = Md3.card(ctx);
+        popupPreview = new ScorePopupView(ctx);
+        FrameLayout previewBox = new FrameLayout(ctx);
+        previewBox.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, Md3.RADIUS_PREVIEW));
+        previewBox.addView(popupPreview, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        LinearLayout.LayoutParams pvlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
+        pvlp.topMargin = dp(8);
+        popupCard.addView(previewBox, pvlp);
+        refreshPreview();
+        hud.bindPreview(popupPreview);
+
+        dlgPopupFontLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, false);
+        dlgPopupFontPills = new TextView[3];
+        LinearLayout fontRow = new LinearLayout(ctx);
+        fontRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            TextView pill = Md3.chip(ctx, fontName(i), host.popupFont() == idx, 11.5f);
+            pill.setMinWidth(dp(48));
+            pill.setPadding(dp(8), dp(7), dp(8), dp(7));
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.setPopupFont(idx);
+                    updateFontPills();
+                    hud.markStyleDirty();
+                    refreshPreview();
+                }
+            });
+            dlgPopupFontPills[i] = pill;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.leftMargin = dp(5);
+            fontRow.addView(pill, lp);
+        }
+        popupCard.addView(dlgPopupFontLabel, Md3.cardLp(ctx, 10));
+        popupCard.addView(scrollable(fontRow), Md3.cardLp(ctx, 6));
+
+        LinearLayout strokeHead = new LinearLayout(ctx);
+        strokeHead.setOrientation(LinearLayout.HORIZONTAL);
+        strokeHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgPopupStrokeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, false);
+        strokeHead.addView(dlgPopupStrokeLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgPopupStrokeVal = Md3.label(ctx, String.format(Locale.US, "%.1f", host.popupStrokeWidth()), 13f, Md3.PRIMARY, true);
+        strokeHead.addView(dlgPopupStrokeVal);
+        popupCard.addView(strokeHead, Md3.cardLp(ctx, 8));
+        dlgPopupStrokeBar = Md3.slider(ctx, 120, Math.round(host.popupStrokeWidth() * 10f));
+        dlgPopupStrokeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = Math.max(0f, Math.min(12f, progress / 10f));
+                host.setPopupStrokeWidth(v);
+                if (dlgPopupStrokeVal != null) dlgPopupStrokeVal.setText(String.format(Locale.US, "%.1f", v));
+                hud.markStyleDirty();
+                refreshPreview();
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        popupCard.addView(dlgPopupStrokeBar, Md3.cardLp(ctx, 0));
+
+        dlgPopupColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, false);
+        dlgPopupColorPills = new TextView[STROKE_COLORS.length];
+        LinearLayout colorRow = new LinearLayout(ctx);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < STROKE_COLORS.length; i++) {
+            final int idx = i;
+            TextView pill = Md3.chip(ctx, colorName(i), host.popupStrokeColor() == STROKE_COLORS[idx], 9.5f);
+            pill.setMinWidth(dp(28));
+            int sh = dp(Md3.CHIP_SHADOW_DP);
+            pill.setPadding(dp(4), dp(6), dp(4) + sh, dp(6) + sh);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.setPopupStrokeColor(STROKE_COLORS[idx]);
+                    updateColorPills();
+                    hud.markStyleDirty();
+                    refreshPreview();
+                }
+            });
+            dlgPopupColorPills[i] = pill;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(3);
+            colorRow.addView(pill, lp);
+        }
+        popupCard.addView(dlgPopupColorLabel, Md3.cardLp(ctx, 10));
+        popupCard.addView(scrollable(colorRow), Md3.cardLp(ctx, 6));
+        return popupCard;
+    }
+
+    // ------------------------------------------------------------------ 模组
+
+    private LinearLayout buildModsCard() {
+        LinearLayout modsCard = Md3.card(ctx);
+        dlgImportMods = Md3.button(ctx, "", Md3.BUTTON_TONAL, 13f);
+        dlgImportMods.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.pickModPackage();
+            }
+        });
+        modsCard.addView(dlgImportMods, Md3.cardLp(ctx, 8));
+        modsHost = new LinearLayout(ctx);
+        modsHost.setOrientation(LinearLayout.VERTICAL);
+        modsCard.addView(modsHost, Md3.cardLp(ctx, 10));
+        rebuildModsUi();
+        return modsCard;
+    }
+
+    private HorizontalScrollView scrollable(View child) {
+        HorizontalScrollView hs = new HorizontalScrollView(ctx);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(child, new HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT));
+        return hs;
     }
 
     public void refreshPreview() {
@@ -699,14 +852,15 @@ public final class SettingsUi {
     private LinearLayout chipPair(int minWidthDp, TextView a, TextView b) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         a.setMinWidth(dp(minWidthDp));
         b.setMinWidth(dp(minWidthDp));
-        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        p1.rightMargin = dp(8);
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.12f);
+        p1.rightMargin = dp(6);
         row.addView(a, p1);
-        row.addView(b, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(b, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0.88f));
         return row;
     }
 
@@ -721,19 +875,25 @@ public final class SettingsUi {
     private void updateFontPills() {
         if (dlgPopupFontPills == null) return;
         for (int i = 0; i < dlgPopupFontPills.length; i++) {
-            Md3.styleChip(dlgPopupFontPills[i], host.popupFont() == i, 12f);
+            Md3.styleChip(dlgPopupFontPills[i], host.popupFont() == i, 11.5f);
         }
     }
 
     private void updateColorPills() {
         if (dlgPopupColorPills == null) return;
         for (int i = 0; i < dlgPopupColorPills.length; i++) {
-            Md3.styleChip(dlgPopupColorPills[i], host.popupStrokeColor() == STROKE_COLORS[i], 11f);
+            Md3.styleChip(dlgPopupColorPills[i], host.popupStrokeColor() == STROKE_COLORS[i], 9.5f);
         }
     }
 
     public void updateLanguage() {
         if (dlgTitle != null) dlgTitle.setText(Md3.headerText(t("设置", "Settings")));
+        if (navLabels != null) {
+            for (int i = 0; i < SECTION_COUNT; i++) {
+                if (navLabels[i] != null) navLabels[i].setText(Md3.headerText(sectionName(i)));
+            }
+        }
+        if (dlgDetailTitle != null) dlgDetailTitle.setText(Md3.headerText(sectionName(selectedSection)));
         if (dlgSecAppearance != null) dlgSecAppearance.setText(Md3.headerText(t("外观与显示", "Appearance & display")));
         if (dlgStyleLabel != null) dlgStyleLabel.setText(Md3.headerText("Personality"));
         if (dlgAccentLabel != null) dlgAccentLabel.setText(Md3.headerText(t("主题色", "Accent")));
@@ -746,9 +906,6 @@ public final class SettingsUi {
                 if (dlgStyleSubs[i] != null) dlgStyleSubs[i].setText(STYLE_SUBS[i]);
             }
         }
-        if (dlgSecDisplay != null) dlgSecDisplay.setText(Md3.headerText(t("画面", "Display")));
-        if (dlgSecControls != null) dlgSecControls.setText(Md3.headerText(t("操控", "Controls")));
-        if (dlgSecGeneral != null) dlgSecGeneral.setText(Md3.headerText(t("通用", "General")));
         if (dlgLightLabel != null) dlgLightLabel.setText(t("动态光影", "Dynamic lighting"));
         if (dlgLightSwitch != null) {
             dlgLightSwitch.setCheckedSilently(host.lighting());
@@ -769,7 +926,6 @@ public final class SettingsUi {
             dlgLivelySwitch.setCheckedSilently(host.livelyMotion());
             dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
         }
-        if (dlgSecPopup != null) dlgSecPopup.setText(Md3.headerText(t("积分跳字", "Score popups")));
         if (dlgPopupFontLabel != null) dlgPopupFontLabel.setText(t("字体", "Font"));
         if (dlgPopupStrokeLabel != null) dlgPopupStrokeLabel.setText(t("描边粗细", "Stroke width"));
         if (dlgPopupColorLabel != null) dlgPopupColorLabel.setText(t("描边颜色", "Stroke color"));
@@ -777,16 +933,15 @@ public final class SettingsUi {
         if (dlgPopupFontPills != null) {
             for (int i = 0; i < dlgPopupFontPills.length; i++) {
                 dlgPopupFontPills[i].setText(fontName(i));
-                Md3.styleChip(dlgPopupFontPills[i], host.popupFont() == i, 12f);
+                Md3.styleChip(dlgPopupFontPills[i], host.popupFont() == i, 11.5f);
             }
         }
         if (dlgPopupColorPills != null) {
             for (int i = 0; i < dlgPopupColorPills.length; i++) {
                 dlgPopupColorPills[i].setText(colorName(i));
-                Md3.styleChip(dlgPopupColorPills[i], host.popupStrokeColor() == STROKE_COLORS[i], 11f);
+                Md3.styleChip(dlgPopupColorPills[i], host.popupStrokeColor() == STROKE_COLORS[i], 9.5f);
             }
         }
-        if (dlgSecMods != null) dlgSecMods.setText(Md3.headerText(t("模组", "Mods")));
         if (dlgImportMods != null) dlgImportMods.setText(t("导入模组 (.zip)", "Import mod (.zip)"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
@@ -798,19 +953,19 @@ public final class SettingsUi {
         if (dlgCloseBtn != null) dlgCloseBtn.setText(t("关闭", "Close"));
         if (dlgBtnZh != null) {
             dlgBtnZh.setText("中文");
-            Md3.styleChip(dlgBtnZh, host.lang() == 0, 13f);
+            Md3.styleChip(dlgBtnZh, host.lang() == 0, 11f);
         }
         if (dlgBtnEn != null) {
             dlgBtnEn.setText("English");
-            Md3.styleChip(dlgBtnEn, host.lang() == 1, 13f);
+            Md3.styleChip(dlgBtnEn, host.lang() == 1, 11f);
         }
         if (dlgBtnGl != null) {
             dlgBtnGl.setText("OpenGL");
-            Md3.styleChip(dlgBtnGl, host.rendererMode() == 0, 13f);
+            Md3.styleChip(dlgBtnGl, host.rendererMode() == 0, 11f);
         }
         if (dlgBtnVk != null) {
             dlgBtnVk.setText("Vulkan");
-            Md3.styleChip(dlgBtnVk, host.rendererMode() == 1, 13f);
+            Md3.styleChip(dlgBtnVk, host.rendererMode() == 1, 11f);
         }
         rebuildModsUi();
     }
@@ -840,13 +995,13 @@ public final class SettingsUi {
         LinearLayout block = new LinearLayout(ctx);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, Md3.RADIUS_PREVIEW));
-        block.setPadding(dp(16), dp(14), dp(16), dp(16));
+        block.setPadding(dp(12), dp(12), dp(12), dp(14));
 
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
         String name = m.failed ? m.id : m.manifest.displayName(host.lang());
-        TextView title = Md3.label(ctx, name, 15f, Md3.ON_SURFACE, true);
+        TextView title = Md3.label(ctx, name, 14f, Md3.ON_SURFACE, true);
         title.setSingleLine(true);
         head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         final Md3.Switch toggle = new Md3.Switch(ctx, m.enabled);
@@ -878,7 +1033,7 @@ public final class SettingsUi {
 
         String desc = m.manifest.displayDescription(host.lang());
         if (!desc.isEmpty()) {
-            TextView dv = Md3.label(ctx, desc, 12.5f, Md3.ON_SURFACE_VARIANT, false);
+            TextView dv = Md3.label(ctx, desc, 12f, Md3.ON_SURFACE_VARIANT, false);
             dv.setLineSpacing(dp(3), 1.0f);
             dv.setPadding(0, dp(6), 0, 0);
             block.addView(dv);
@@ -937,7 +1092,7 @@ public final class SettingsUi {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = Md3.label(ctx, label, 13.5f, Md3.ON_SURFACE, false);
+        TextView name = Md3.label(ctx, label, 12.5f, Md3.ON_SURFACE, false);
         row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         if ("toggle".equals(it.type)) {
@@ -966,13 +1121,13 @@ public final class SettingsUi {
                 final int idx = k;
                 String txt = k < labels.size() ? labels.get(k) : values.get(k);
                 boolean sel = ModRuntime.str(cur, "").equals(values.get(k));
-                pills[k] = Md3.chip(ctx, txt, sel, 11.5f);
-                pills[k].setPadding(dp(10), dp(7), dp(10) + dp(Md3.CHIP_SHADOW_DP), dp(7) + dp(Md3.CHIP_SHADOW_DP));
+                pills[k] = Md3.chip(ctx, txt, sel, 11f);
+                pills[k].setPadding(dp(8), dp(6), dp(8), dp(6));
                 pills[k].setOnClickListener(new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         rt.setSetting(m.id, it.key, values.get(idx));
-                        for (int q = 0; q < pills.length; q++) Md3.styleChip(pills[q], q == idx, 11.5f);
+                        for (int q = 0; q < pills.length; q++) Md3.styleChip(pills[q], q == idx, 11f);
                     }
                 });
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -980,21 +1135,19 @@ public final class SettingsUi {
                 if (k > 0) lp.leftMargin = dp(4);
                 opts.addView(pills[k], lp);
             }
-            LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            olp.leftMargin = dp(8);
-            row.addView(opts, olp);
+            row.addView(scrollable(opts), new LinearLayout.LayoutParams(dp(110),
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
             return row;
         }
         if ("text".equals(it.type)) {
             final EditText ed = new EditText(ctx);
             ed.setText(ModRuntime.str(cur, ""));
-            ed.setTextSize(13f);
+            ed.setTextSize(12.5f);
             ed.setTextColor(Md3.ON_SURFACE);
             ed.setHintTextColor(Md3.ON_SURFACE_VARIANT);
             ed.setSingleLine(true);
             ed.setBackground(Md3.editTextBg(ctx));
-            ed.setPadding(dp(12), dp(8), dp(12), dp(8));
+            ed.setPadding(dp(10), dp(8), dp(10), dp(8));
             ed.setOnEditorActionListener(new TextView.OnEditorActionListener() {
                 @Override
                 public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -1002,9 +1155,8 @@ public final class SettingsUi {
                     return true;
                 }
             });
-            LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(dp(180), LinearLayout.LayoutParams.WRAP_CONTENT);
-            elp.leftMargin = dp(8);
-            row.addView(ed, elp);
+            row.addView(ed, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             return row;
         }
         double val = ModRuntime.dbl(cur, it.def);
@@ -1014,7 +1166,7 @@ public final class SettingsUi {
         int steps = 100;
         SeekBar bar = Md3.slider(ctx, steps,
                 range <= 0.0 ? 0 : (int) Math.round((val - minV) / range * steps));
-        final TextView valView = Md3.label(ctx, formatSlider(it, val), 12.5f, Md3.PRIMARY, true);
+        final TextView valView = Md3.label(ctx, formatSlider(it, val), 12f, Md3.PRIMARY, true);
         valView.setGravity(Gravity.END);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -1038,9 +1190,8 @@ public final class SettingsUi {
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(valView);
         box.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(180), LinearLayout.LayoutParams.WRAP_CONTENT);
-        blp.leftMargin = dp(8);
-        row.addView(box, blp);
+        row.addView(box, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         return row;
     }
 

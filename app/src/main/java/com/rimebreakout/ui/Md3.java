@@ -420,10 +420,28 @@ public final class Md3 {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(c, STYLE == Theme.STYLE_HYPER ? 44 : 48));
-        row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        name.setMinWidth(dp(c, 56));
+        row.addView(name, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.leftMargin = dp(c, 12);
+        row.addView(control, clp);
+        return row;
+    }
+
+    /** 标签 + 横向可滚动选项行：固定比例分配宽度，避免滚动容器把标签挤成竖排。 */
+    public static LinearLayout rowScrollable(Context c, TextView name, View control) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, STYLE == Theme.STYLE_HYPER ? 44 : 48));
+        name.setMinWidth(dp(c, 64));
+        row.addView(name, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0.85f));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f);
+        clp.leftMargin = dp(c, 8);
         row.addView(control, clp);
         return row;
     }
@@ -453,6 +471,60 @@ public final class Md3 {
             Motion.onTouch(this, ev);
             return super.dispatchTouchEvent(ev);
         }
+    }
+
+    /** 可点击布局容器：用于双栏设置左侧导航项，按压动效与 PressTextView 一致。 */
+    public static class PressLinearLayout extends LinearLayout {
+        public PressLinearLayout(Context c) {
+            super(c);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            Motion.onTouch(this, ev);
+            return super.dispatchTouchEvent(ev);
+        }
+    }
+
+    /** 双栏设置左侧导航区背景（按三套风格区分底色）。 */
+    public static Drawable navPanelBg(Context c) {
+        if (STYLE == Theme.STYLE_HYPER) return rounded(c, SURFACE_CONTAINER_HIGHEST, 0);
+        if (STYLE == Theme.STYLE_COMIC) return rounded(c, SURFACE_CONTAINER_LOW, 0);
+        return rounded(c, SURFACE_CONTAINER_LOW, 0);
+    }
+
+    /** 双栏设置中缝分隔线颜色与宽度（Comic 为粗墨线）。 */
+    public static int navDividerColor() {
+        return STYLE == Theme.STYLE_COMIC ? OUTLINE : OUTLINE_VARIANT;
+    }
+
+    public static int navDividerDp(Context c) {
+        return dp(c, STYLE == Theme.STYLE_COMIC ? 3 : 1);
+    }
+
+    /** 左侧导航项选中背景：浅色强调表面（保证深色文字可读），Comic 用漫画黄底。 */
+    public static int navSelectedBg() {
+        if (STYLE == Theme.STYLE_COMIC) return PRIMARY_CONTAINER;
+        if (STYLE == Theme.STYLE_HYPER) return Theme.mix(SURFACE_CONTAINER_LOWEST, PRIMARY, 0.13f);
+        return Theme.mix(SURFACE, PRIMARY, 0.22f);
+    }
+
+    /** 左侧导航项选中文字颜色，与 navSelectedBg() 配对保证高对比度。 */
+    public static int navSelectedTextColor() {
+        return STYLE == Theme.STYLE_COMIC ? ON_PRIMARY_CONTAINER : ON_SURFACE;
+    }
+
+    /** 左侧导航项背景：选中态按风格给出主色容器 / 墨线 / 硬阴影。 */
+    public static Drawable navItemBg(Context c, boolean selected) {
+        int radius = STYLE == Theme.STYLE_COMIC ? 2 : (STYLE == Theme.STYLE_HYPER ? 8 : 20);
+        if (!selected) {
+            return STYLE == Theme.STYLE_COMIC
+                    ? rounded(c, SURFACE_CONTAINER_LOW, radius)
+                    : rounded(c, Color.TRANSPARENT, radius);
+        }
+        int stroke = STYLE == Theme.STYLE_COMIC ? 2 : 0;
+        int shadow = STYLE == Theme.STYLE_COMIC ? 3 : 0;
+        return layeredBg(c, navSelectedBg(), radius, stroke, OUTLINE, shadow, CARD_SHADOW_COLOR);
     }
 
     /** 风格选择卡片背景（选中：主色描边；Comic 带硬阴影）。 */
@@ -968,6 +1040,7 @@ public final class Md3 {
     public static final class AccentDotView extends View {
         private final int color;
         private final boolean selected;
+        private float sizeDp = -1f;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -996,9 +1069,15 @@ public final class Md3 {
             return v * getResources().getDisplayMetrics().density;
         }
 
+        public void setSizeDp(float v) {
+            sizeDp = v;
+            requestLayout();
+        }
+
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            int sx = STYLE == Theme.STYLE_COMIC ? 48 : (STYLE == Theme.STYLE_HYPER ? 40 : 46);
+            int sx = sizeDp > 0f ? Math.round(sizeDp)
+                    : (STYLE == Theme.STYLE_COMIC ? 48 : (STYLE == Theme.STYLE_HYPER ? 40 : 46));
             setMeasuredDimension(Math.round(d(sx)), Math.round(d(sx)));
         }
 
@@ -1006,7 +1085,7 @@ public final class Md3 {
         protected void onDraw(Canvas canvas) {
             float w = getWidth();
             if (STYLE == Theme.STYLE_COMIC) {
-                float s = d(38);
+                float s = Math.max(d(16), w - d(7));
                 float left = d(1);
                 float top = d(1);
                 float sh = d(4);
@@ -1049,7 +1128,7 @@ public final class Md3 {
             }
             float cx = w * 0.5f;
             float cy = w * 0.5f;
-            float r = STYLE == Theme.STYLE_HYPER ? d(15) : d(20);
+            float r = Math.max(d(8), w * 0.5f - d(1.5f));
             fill.setColor(color);
             canvas.drawCircle(cx, cy, r, fill);
             stroke.setStrokeWidth(d(1.5f));
