@@ -615,6 +615,25 @@ public final class MainActivity extends Activity
         refreshUi();
     }
 
+    @Override
+    public void uninstallMod(String id) {
+        if (mods == null) return;
+        boolean ok = mods.uninstall(id);
+        if (session != null) session.onModsChanged();
+        refreshUi();
+        Toast.makeText(this, ok ? t("已卸载模组：", "Uninstalled mod: ") + id
+                : t("卸载失败：", "Uninstall failed: ") + id, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    public void reloadMods() {
+        if (mods == null) return;
+        mods.reload();
+        refreshUi();
+        Toast.makeText(this, t("已重载模组（", "Reloaded mods (")
+                + mods.mods().size() + t(" 个）", ")"), Toast.LENGTH_SHORT).show();
+    }
+
     // ------------------------------------------------------------------ 对话框管理
 
     private void showSettings() {
@@ -811,7 +830,10 @@ public final class MainActivity extends Activity
             session.onModsChanged();
             settingsUi.rebuildModsUi();
             refreshUi();
-            Toast.makeText(this, t("已导入模组：", "Imported mod: ") + res.name, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, t("已导入模组：", "Imported mod: ") + res.name
+                    + t("（API v" + res.apiVersion + (res.assetCount > 0 ? " · " + res.assetCount + " 资源" : "") + "）",
+                            " (API v" + res.apiVersion + (res.assetCount > 0 ? " · " + res.assetCount + " assets" : "") + ")"),
+                    Toast.LENGTH_SHORT).show();
         } catch (Exception e) {
             Toast.makeText(this, t("导入失败：", "Import failed: ") + (e.getMessage() == null ? e.toString() : e.getMessage()), Toast.LENGTH_LONG).show();
         } finally {

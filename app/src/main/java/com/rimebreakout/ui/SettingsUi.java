@@ -54,6 +54,8 @@ public final class SettingsUi {
         default void applyLivelyMotion(boolean value) { }
         ModRuntime mods();
         void pickModPackage();
+        default void uninstallMod(String id) { }
+        default void reloadMods() { }
         void showAbout();
         void dismissSettings();
         void onDialogOpened(Dialog dialog);
@@ -155,6 +157,8 @@ public final class SettingsUi {
     private TextView[] dlgPopupColorPills;
     private SeekBar dlgPopupStrokeBar;
     private TextView dlgImportMods;
+    private TextView dlgModsFoldAll;
+    private TextView dlgModsReload;
     private LinearLayout modsHost;
     private ScorePopupView popupPreview;
 
@@ -236,6 +240,8 @@ public final class SettingsUi {
         dlgAboutCheckBtn = null;
         popupPreview = null;
         dlgImportMods = null;
+        dlgModsFoldAll = null;
+        dlgModsReload = null;
         modsHost = null;
         if (hud != null) hud.clearPreview();
     }
@@ -1060,14 +1066,51 @@ public final class SettingsUi {
 
     private LinearLayout buildModsCard() {
         LinearLayout modsCard = Md3.card(ctx);
-        dlgImportMods = Md3.button(ctx, "", Md3.BUTTON_TONAL, 13f);
+        LinearLayout actions = new LinearLayout(ctx);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+
+        dlgImportMods = Md3.button(ctx, "", Md3.BUTTON_TONAL, 12f);
         dlgImportMods.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 host.pickModPackage();
             }
         });
-        modsCard.addView(dlgImportMods, Md3.cardLp(ctx, 8));
+        actions.addView(dlgImportMods, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1.5f));
+
+        dlgModsFoldAll = Md3.button(ctx, "", Md3.BUTTON_TONAL, 12f);
+        dlgModsFoldAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                ModRuntime rt = host.mods();
+                if (rt == null) return;
+                boolean anyExpanded = false;
+                for (ModRuntime.Mod m : rt.mods()) if (!m.folded) { anyExpanded = true; break; }
+                for (ModRuntime.Mod m : rt.mods()) rt.setFolded(m.id, anyExpanded);
+                rebuildModsUi();
+            }
+        });
+        LinearLayout.LayoutParams fal = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        fal.leftMargin = dp(6);
+        actions.addView(dlgModsFoldAll, fal);
+
+        dlgModsReload = Md3.button(ctx, "", Md3.BUTTON_TONAL, 12f);
+        dlgModsReload.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.reloadMods();
+                rebuildModsUi();
+            }
+        });
+        LinearLayout.LayoutParams ral = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        ral.leftMargin = dp(6);
+        actions.addView(dlgModsReload, ral);
+        modsCard.addView(actions, Md3.cardLp(ctx, 6));
+
         modsHost = new LinearLayout(ctx);
         modsHost.setOrientation(LinearLayout.VERTICAL);
         modsCard.addView(modsHost, Md3.cardLp(ctx, 10));
@@ -1231,6 +1274,8 @@ public final class SettingsUi {
             }
         }
         if (dlgImportMods != null) dlgImportMods.setText(t("导入模组 (.zip)", "Import mod (.zip)"));
+        if (dlgModsFoldAll != null) dlgModsFoldAll.setText(t("全部展开", "Expand all"));
+        if (dlgModsReload != null) dlgModsReload.setText(t("重载", "Reload"));
         if (dlgLangLabel != null) dlgLangLabel.setText(t("语言", "Language"));
         if (dlgRendererLabel != null) dlgRendererLabel.setText(t("渲染器", "Renderer"));
         if (dlgSensLabel != null) dlgSensLabel.setText(t("灵敏度", "Sensitivity"));
@@ -1269,20 +1314,36 @@ public final class SettingsUi {
 
     public void rebuildModsUi() {
         if (modsHost == null || host.mods() == null) return;
+        final ModRuntime rt = host.mods();
         modsHost.removeAllViews();
-        List<ModRuntime.Mod> list = host.mods().mods();
+        List<ModRuntime.Mod> list = rt.mods();
+        TextView summary = Md3.label(ctx,
+                t("模组 API v" + rt.apiVersion() + " · " + list.size() + " 个模组 · 加载 " + rt.lastLoadMs() + " ms",
+                        "Mod API v" + rt.apiVersion() + " · " + list.size() + " mods · loaded in " + rt.lastLoadMs() + " ms"),
+                11.5f, Md3.ON_SURFACE_VARIANT, false);
+        summary.setPadding(0, dp(2), 0, dp(4));
+        modsHost.addView(summary);
         if (list.isEmpty()) {
             TextView empty = Md3.label(ctx,
-                    t("暂无模组。将模组目录放入 files/rime/mods/ 后重启即可加载。",
-                            "No mods yet. Place a mod folder under files/rime/mods/ and restart to load."),
+                    t("暂无模组。将模组目录放入 files/rime/mods/ 后点击「重载」或导入 .zip 包。",
+                            "No mods yet. Place a mod folder under files/rime/mods/ and tap Reload, or import a .zip package."),
                     12.5f, Md3.ON_SURFACE_VARIANT, false);
             empty.setLineSpacing(dp(3), 1.0f);
             modsHost.addView(empty);
             return;
         }
         for (int i = 0; i < list.size(); i++) {
-            modsHost.addView(buildModBlock(list.get(i)), Md3.cardLp(ctx, i == 0 ? 2 : 10));
+            modsHost.addView(buildModBlock(list.get(i)), Md3.cardLp(ctx, 8));
         }
+        updateFoldAllLabel();
+    }
+
+    private void updateFoldAllLabel() {
+        ModRuntime rt = host.mods();
+        if (dlgModsFoldAll == null || rt == null) return;
+        boolean anyExpanded = false;
+        for (ModRuntime.Mod m : rt.mods()) if (!m.folded) { anyExpanded = true; break; }
+        dlgModsFoldAll.setText(anyExpanded ? t("全部收起", "Collapse all") : t("全部展开", "Expand all"));
     }
 
     private LinearLayout buildModBlock(final ModRuntime.Mod m) {
@@ -1290,15 +1351,37 @@ public final class SettingsUi {
         LinearLayout block = new LinearLayout(ctx);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, Md3.RADIUS_PREVIEW));
-        block.setPadding(dp(12), dp(12), dp(12), dp(14));
+        block.setPadding(dp(12), dp(10), dp(12), dp(10));
 
+        final boolean[] folded = {rt.isFolded(m.id)};
         LinearLayout head = new LinearLayout(ctx);
         head.setOrientation(LinearLayout.HORIZONTAL);
         head.setGravity(Gravity.CENTER_VERTICAL);
+        final TextView chevron = Md3.label(ctx, folded[0] ? "▸" : "▾", 14f, Md3.PRIMARY, true);
+        chevron.setPadding(dp(0), dp(4), dp(8), dp(4));
+        head.addView(chevron, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        LinearLayout texts = new LinearLayout(ctx);
+        texts.setOrientation(LinearLayout.VERTICAL);
         String name = m.failed ? m.id : m.manifest.displayName(host.lang());
-        TextView title = Md3.label(ctx, name, 14f, Md3.ON_SURFACE, true);
+        TextView title = Md3.label(ctx, name, 13.5f, m.failed ? Md3.ERROR : Md3.ON_SURFACE, true);
         title.setSingleLine(true);
-        head.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        texts.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        String sub = m.manifest.version
+                + (m.manifest.author.isEmpty() ? "" : " · " + m.manifest.author)
+                + (m.manifest.category.isEmpty() ? "" : " · " + m.manifest.category)
+                + (m.builtin ? t(" · 内置", " · built-in") : "")
+                + (m.assets.isEmpty() ? "" : " · " + m.assets.size() + t(" 资源", " assets"));
+        TextView subView = Md3.label(ctx, sub, 11f, Md3.ON_SURFACE_VARIANT, false);
+        subView.setSingleLine(true);
+        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        subLp.topMargin = dp(2);
+        texts.addView(subView, subLp);
+        head.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
         final Md3.Switch toggle = new Md3.Switch(ctx, m.enabled);
         toggle.setContentDescription(m.enabled ? t("已启用", "Enabled") : t("已关闭", "Off"));
         toggle.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
@@ -1317,49 +1400,93 @@ public final class SettingsUi {
         block.addView(head, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        String sub = m.manifest.version
-                + (m.manifest.author.isEmpty() ? "" : " · " + m.manifest.author)
-                + (m.builtin ? t(" · 内置", " · built-in") : "");
-        TextView subView = Md3.label(ctx, sub, 11.5f, Md3.ON_SURFACE_VARIANT, false);
-        LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        subLp.topMargin = dp(3);
-        block.addView(subView, subLp);
+        final LinearLayout details = new LinearLayout(ctx);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setVisibility(folded[0] ? View.GONE : View.VISIBLE);
+        block.addView(details, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View.OnClickListener foldClick = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                folded[0] = !folded[0];
+                rt.setFolded(m.id, folded[0]);
+                chevron.setText(folded[0] ? "▸" : "▾");
+                details.setVisibility(folded[0] ? View.GONE : View.VISIBLE);
+                updateFoldAllLabel();
+            }
+        };
+        chevron.setOnClickListener(foldClick);
+        texts.setOnClickListener(foldClick);
+        title.setOnClickListener(foldClick);
+        subView.setOnClickListener(foldClick);
 
         String desc = m.manifest.displayDescription(host.lang());
         if (!desc.isEmpty()) {
             TextView dv = Md3.label(ctx, desc, 12f, Md3.ON_SURFACE_VARIANT, false);
             dv.setLineSpacing(dp(3), 1.0f);
-            dv.setPadding(0, dp(6), 0, 0);
-            block.addView(dv);
+            dv.setPadding(0, dp(8), 0, 0);
+            details.addView(dv);
         }
         if (m.failed) {
             TextView err = Md3.label(ctx, t("加载失败: ", "Failed: ") + m.error, 12f, Md3.ERROR, false);
             err.setLineSpacing(dp(2), 1.0f);
             err.setPadding(0, dp(6), 0, 0);
-            block.addView(err);
-            return block;
+            details.addView(err);
         }
         if (m.warnings.length() > 0) {
             TextView warn = Md3.label(ctx, t("警告: ", "Warning: ") + m.warnings, 11.5f, Md3.TERTIARY, false);
             warn.setLineSpacing(dp(2), 1.0f);
             warn.setPadding(0, dp(6), 0, 0);
-            block.addView(warn);
+            details.addView(warn);
         }
+        TextView meta = Md3.label(ctx,
+                t("清单 " + m.manifestFile + " · API v" + m.manifest.apiVersion + " · " + m.loadStage + " " + m.loadMs + "ms",
+                        "manifest " + m.manifestFile + " · API v" + m.manifest.apiVersion + " · " + m.loadStage + " " + m.loadMs + "ms"),
+                10.5f, Md3.ON_SURFACE_VARIANT, false);
+        meta.setPadding(0, dp(5), 0, 0);
+        details.addView(meta);
 
         List<ModRuntime.SettingItem> items = rt.settingsFor(m.id);
-        if (items.isEmpty()) return block;
-        TextView sec = Md3.label(ctx, t("模组设置", "Mod settings"), 11.5f, Md3.ON_SURFACE_VARIANT, true);
-        sec.setPadding(0, dp(10), 0, 0);
-        block.addView(sec);
-        for (ModRuntime.SettingItem it : items) {
-            View row = buildSettingRow(m, it);
-            if (row != null) {
-                LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                rlp.topMargin = dp(6);
-                block.addView(row, rlp);
+        if (!items.isEmpty()) {
+            List<String> groups = new ArrayList<>();
+            for (ModRuntime.SettingItem it : items) {
+                String g = it.group == null ? "" : it.group.trim();
+                if (!groups.contains(g)) groups.add(g);
             }
+            for (int gi = 0; gi < groups.size(); gi++) {
+                String g = groups.get(gi);
+                if (!g.isEmpty()) {
+                    TextView sec = Md3.label(ctx, g, 11.5f, Md3.ON_SURFACE_VARIANT, true);
+                    sec.setPadding(0, dp(10), 0, 0);
+                    details.addView(sec);
+                }
+                for (ModRuntime.SettingItem it : items) {
+                    String ig = it.group == null ? "" : it.group.trim();
+                    if (!ig.equals(g)) continue;
+                    View row = buildSettingRow(m, it);
+                    if (row != null) {
+                        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                        rlp.topMargin = dp(6);
+                        details.addView(row, rlp);
+                    }
+                }
+            }
+        }
+        if (!m.builtin && !m.dir.isEmpty()) {
+            TextView un = Md3.button(ctx, t("卸载模组", "Uninstall mod"), Md3.BUTTON_TONAL, 11.5f);
+            LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ulp.topMargin = dp(10);
+            un.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.uninstallMod(m.id);
+                    rebuildModsUi();
+                }
+            });
+            details.addView(un, ulp);
         }
         return block;
     }
@@ -1405,9 +1532,6 @@ public final class SettingsUi {
             return row;
         }
         if ("choice".equals(it.type)) {
-            LinearLayout opts = new LinearLayout(ctx);
-            opts.setOrientation(LinearLayout.HORIZONTAL);
-            opts.setGravity(Gravity.END);
             final List<String> values = it.optionValues;
             final List<String> labels = host.lang() == 1 && it.optionLabelsEn.size() == values.size()
                     ? it.optionLabelsEn : it.optionLabels;
@@ -1425,13 +1549,10 @@ public final class SettingsUi {
                         for (int q = 0; q < pills.length; q++) Md3.styleChip(pills[q], q == idx, 11f);
                     }
                 });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                if (k > 0) lp.leftMargin = dp(4);
-                opts.addView(pills[k], lp);
             }
-            row.addView(scrollable(opts), new LinearLayout.LayoutParams(dp(110),
-                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            LinearLayout wrap = wrapChips(pills);
+            row.addView(wrap, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1.4f));
             return row;
         }
         if ("text".equals(it.type)) {
@@ -1506,5 +1627,42 @@ public final class SettingsUi {
             return String.valueOf((long) Math.rint(v));
         }
         return String.format(Locale.US, "%.2f", v);
+    }
+
+    /** 模组选项 chip 自动换行并等分，避免横向滚动导致裁切。 */
+    private LinearLayout wrapChips(TextView[] chips) {
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout line = null;
+        int count = 0;
+        double width = 0.0;
+        for (TextView chip : chips) {
+            double w = estimateChipDp(chip.getText().toString());
+            if (line == null || count >= 3 || width + w > 168.0) {
+                line = new LinearLayout(ctx);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                line.setGravity(Gravity.END);
+                root.addView(line, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                count = 0;
+                width = 0.0;
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (count > 0) lp.leftMargin = dp(4);
+            line.addView(chip, lp);
+            count++;
+            width += w + 4.0;
+        }
+        return root;
+    }
+
+    private static double estimateChipDp(String s) {
+        double w = 16.0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            w += (c > 0x2E80) ? 11.5 : 6.5;
+        }
+        return w;
     }
 }

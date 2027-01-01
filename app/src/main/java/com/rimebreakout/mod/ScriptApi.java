@@ -1,19 +1,16 @@
 package com.rimebreakout.mod;
 
+import com.rime.physics.RimeWorld;
 import com.rimebreakout.GameCore;
-import com.rimebreakout.GameSession;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/** 模组脚本 API：game / scene / mod 对象与属性桥接。 */
 final class ScriptApi {
     private ScriptApi() {
-    }
-
-    interface HostEx extends Script.Host {
-        void toast(String text);
     }
 
     static Object gameGet(Script.GameRef r, String f) {
@@ -33,6 +30,20 @@ final class ScriptApi {
             case "bricks": return (double) g.bricks.size();
             case "time": return g.time;
             case "ballLost": return (double) g.ballLostCount;
+            case "patternId": return (double) g.patternId;
+            case "sensitivity": return (double) g.sensitivity;
+            case "language": return (double) g.language;
+            case "paddleMaxSpeed": return (double) g.paddleMaxSpeed();
+            case "hudLeft": return g.hudLeft == null ? "" : g.hudLeft;
+            case "progress": return (double) g.progress();
+            case "ballSpeed": {
+                float[] v = g.world().getVelocity(g.ballId());
+                return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            }
+            case "ballVx": return (double) g.world().getVelocity(g.ballId())[0];
+            case "ballVy": return (double) g.world().getVelocity(g.ballId())[1];
+            case "ballVz": return (double) g.world().getVelocity(g.ballId())[2];
+            case "engineVersion": return RimeWorld.version();
             default: return 0.0;
         }
     }
@@ -51,6 +62,30 @@ final class ScriptApi {
             case "setBall":
                 if (a.length >= 3) g.world().setPosition(g.ballId(), (float) Script.asNum(a[0]), (float) Script.asNum(a[1]), (float) Script.asNum(a[2]));
                 return 0.0;
+            case "ballSpeed": {
+                float[] v = g.world().getVelocity(g.ballId());
+                return Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+            }
+            case "setBallSpeed": {
+                if (a.length < 1) return 0.0;
+                float[] v = g.world().getVelocity(g.ballId());
+                double cur = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                double target = Math.max(0.0, Script.asNum(a[0]));
+                if (cur > 1e-5) {
+                    double k = target / cur;
+                    g.world().setVelocity(g.ballId(), (float) (v[0] * k), (float) (v[1] * k), (float) (v[2] * k));
+                } else {
+                    g.world().setVelocity(g.ballId(), 0f, (float) target, 0f);
+                }
+                return target;
+            }
+            case "scaleBallSpeed": {
+                if (a.length < 1) return 0.0;
+                float[] v = g.world().getVelocity(g.ballId());
+                double k = Math.max(0.0, Script.asNum(a[0]));
+                g.world().setVelocity(g.ballId(), (float) (v[0] * k), (float) (v[1] * k), (float) (v[2] * k));
+                return k;
+            }
             case "addScore":
                 if (a.length >= 1) g.score = Math.max(0, g.score + (int) Script.asNum(a[0]));
                 return (double) g.score;
@@ -74,16 +109,52 @@ final class ScriptApi {
                 }
                 return (double) g.paddleX;
             }
+            case "setSensitivity":
+                if (a.length >= 1) g.setSensitivity((float) Script.asNum(a[0]));
+                return (double) g.sensitivity;
+            case "setGravity":
+                if (a.length >= 3) g.world().setGravity((float) Script.asNum(a[0]), (float) Script.asNum(a[1]), (float) Script.asNum(a[2]));
+                return 0.0;
+            case "gravity": {
+                float[] v = g.world().getGravity();
+                return new double[]{v[0], v[1], v[2]};
+            }
             case "brick":
                 if (a.length >= 1) return brick(g, (int) Script.asNum(a[0]));
                 return 0.0;
             case "setBrick":
                 return setBrick(g, a);
+            case "setBrickColor": {
+                if (a.length < 4) return 0.0;
+                int i = (int) Script.asNum(a[0]);
+                if (i < 0 || i >= g.bricks.size()) return 0.0;
+                GameCore.Brick b = g.bricks.get(i);
+                b.r = (float) clamp01(Script.asNum(a[1]));
+                b.g = (float) clamp01(Script.asNum(a[2]));
+                b.b = (float) clamp01(Script.asNum(a[3]));
+                g.markBrickDirty();
+                return 1.0;
+            }
+            case "setBrickHp": {
+                if (a.length < 2) return 0.0;
+                int i = (int) Script.asNum(a[0]);
+                if (i < 0 || i >= g.bricks.size()) return 0.0;
+                GameCore.Brick b = g.bricks.get(i);
+                b.hp = Math.max(1, (int) Script.asNum(a[1]));
+                b.maxHp = Math.max(b.maxHp, b.hp);
+                g.markBrickDirty();
+                return 1.0;
+            }
+            case "aliveBricks": {
+                int n = 0;
+                for (GameCore.Brick b : g.bricks) if (b.alive) n++;
+                return (double) n;
+            }
             case "spawn":
-                if (a.length >= 6) return (double) spawn(g, a);
+                if (a.length >= 7) return (double) spawn(r, a);
                 return -1.0;
             case "clearParticles":
-                clearParticles(g);
+                clearParticles(r);
                 return 0.0;
             case "restart":
                 g.loadLevel(1);
@@ -91,9 +162,20 @@ final class ScriptApi {
             case "loadLevel":
                 if (a.length >= 1) g.loadLevel(Math.max(1, (int) Script.asNum(a[0])));
                 return 0.0;
+            case "nextLevel":
+                g.loadLevel(Math.max(1, g.level + 1));
+                return 0.0;
+            case "isPlaying": return g.state == GameCore.STATE_PLAYING ? 1.0 : 0.0;
+            case "isReady": return g.state == GameCore.STATE_READY ? 1.0 : 0.0;
+            case "isGameOver": return g.state == GameCore.STATE_GAME_OVER ? 1.0 : 0.0;
+            case "isLevelClear": return g.state == GameCore.STATE_LEVEL_CLEAR ? 1.0 : 0.0;
             default:
                 return 0.0;
         }
+    }
+
+    private static double clamp01(double v) {
+        return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
     }
 
     static Map<String, Object> brick(GameCore g, int i) {
@@ -121,15 +203,27 @@ final class ScriptApi {
         if (a.length >= 3) b.y = (float) Script.asNum(a[2]);
         if (a.length >= 4) b.z = (float) Script.asNum(a[3]);
         if (a.length >= 5) b.hp = Math.max(1, (int) Script.asNum(a[4]));
+        if (a.length >= 8) {
+            b.r = (float) clamp01(Script.asNum(a[5]));
+            b.g = (float) clamp01(Script.asNum(a[6]));
+            b.b = (float) clamp01(Script.asNum(a[7]));
+        }
         g.markBrickDirty();
         return 1.0;
     }
 
-    static int spawn(GameCore g, Object[] a) {
-        return -1;
+    /** 在模组的场景缓冲中生成粒子（随后由 packScene 输出到渲染器）。 */
+    static int spawn(Script.GameRef r, Object[] a) {
+        Scene sc = r.s;
+        if (sc == null || a.length < 7) return -1;
+        return sc.addParticle((float) Script.asNum(a[0]), (float) Script.asNum(a[1]), (float) Script.asNum(a[2]),
+                (float) Script.asNum(a[3]), (float) clamp01(Script.asNum(a[4])),
+                (float) clamp01(Script.asNum(a[5])), (float) clamp01(Script.asNum(a[6])));
     }
 
-    static void clearParticles(GameCore g) {
+    static void clearParticles(Script.GameRef r) {
+        Scene sc = r.s;
+        if (sc != null) sc.data[9] = 0f;
     }
 
     static Object sceneGet(Script.SceneRef r, String f) {
@@ -139,6 +233,10 @@ final class ScriptApi {
             case "ballX": return (double) s.data[0];
             case "ballY": return (double) s.data[1];
             case "ballZ": return (double) s.data[2];
+            case "ballQw": return (double) s.data[3];
+            case "ballQx": return (double) s.data[4];
+            case "ballQy": return (double) s.data[5];
+            case "ballQz": return (double) s.data[6];
             case "paddleX": return (double) s.data[7];
             case "brickCount": return (double) s.data[8];
             case "particleCount": return (double) s.data[9];
@@ -151,6 +249,10 @@ final class ScriptApi {
             case "bgBottomG": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BG_BOTTOM + 1];
             case "bgBottomB": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BG_BOTTOM + 2];
             case "vignette": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_VIGNETTE];
+            case "glowTintR": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT];
+            case "glowTintG": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 1];
+            case "glowTintB": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 2];
+            case "tick": return r.tick;
             default: return 0.0;
         }
     }
@@ -168,6 +270,9 @@ final class ScriptApi {
             case "bgBottomG": s.data[Scene.TAIL_POS + Scene.TAIL_BG_BOTTOM + 1] = (float) d; break;
             case "bgBottomB": s.data[Scene.TAIL_POS + Scene.TAIL_BG_BOTTOM + 2] = (float) d; break;
             case "vignette": s.data[Scene.TAIL_POS + Scene.TAIL_VIGNETTE] = (float) d; break;
+            case "glowTintR": s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT] = (float) d; break;
+            case "glowTintG": s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 1] = (float) d; break;
+            case "glowTintB": s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 2] = (float) d; break;
             case "ballX": s.data[0] = (float) d; break;
             case "ballY": s.data[1] = (float) d; break;
             case "ballZ": s.data[2] = (float) d; break;
@@ -182,8 +287,13 @@ final class ScriptApi {
         if (s == null) return 0.0;
         switch (f) {
             case "addSurface":
-                if (a.length >= 13) {
-                    return (double) s.addSurface((int) Script.asNum(a[0]), (float) Script.asNum(a[1]), (float) Script.asNum(a[2]), (float) Script.asNum(a[3]), (float) Script.asNum(a[4]), (float) Script.asNum(a[5]), (float) Script.asNum(a[6]), (float) Script.asNum(a[7]), (float) Script.asNum(a[8]), (float) Script.asNum(a[9]), (float) Script.asNum(a[10]), (float) Script.asNum(a[11]), (float) Script.asNum(a[12]), (float) Script.asNum(a[13]), 0f);
+                if (a.length >= 15) {
+                    return (double) s.addSurface((int) Script.asNum(a[0]),
+                            (float) Script.asNum(a[1]), (float) Script.asNum(a[2]), (float) Script.asNum(a[3]),
+                            (float) Script.asNum(a[4]), (float) Script.asNum(a[5]), (float) Script.asNum(a[6]),
+                            (float) Script.asNum(a[7]), (float) Script.asNum(a[8]), (float) Script.asNum(a[9]),
+                            (float) Script.asNum(a[10]), (float) Script.asNum(a[11]), (float) Script.asNum(a[12]),
+                            (float) Script.asNum(a[13]), (float) Script.asNum(a[14]));
                 }
                 return -1.0;
             case "setSurface":
@@ -211,34 +321,99 @@ final class ScriptApi {
                 }
                 return 0.0;
             }
+            case "surfaceCount": return (double) s.data[Scene.SURFACES_COUNT];
             case "clearSurfaces":
+                s.begin(null, 0, 0);
+                return 0.0;
+            case "setBall":
+                if (a.length >= 3) s.setBall((float) Script.asNum(a[0]), (float) Script.asNum(a[1]), (float) Script.asNum(a[2]),
+                        a.length > 3 ? (float) Script.asNum(a[3]) : s.data[3],
+                        a.length > 4 ? (float) Script.asNum(a[4]) : s.data[4],
+                        a.length > 5 ? (float) Script.asNum(a[5]) : s.data[5],
+                        a.length > 6 ? (float) Script.asNum(a[6]) : s.data[6]);
+                return 0.0;
+            case "setPaddleX":
+                if (a.length >= 1) s.setPaddleX((float) Script.asNum(a[0]));
+                return 0.0;
+            case "addBrick":
+                if (a.length >= 7) return (double) s.addBrick((float) Script.asNum(a[0]), (float) Script.asNum(a[1]),
+                        (float) Script.asNum(a[2]), (float) Script.asNum(a[3]),
+                        (float) clamp01(Script.asNum(a[4])), (float) clamp01(Script.asNum(a[5])), (float) clamp01(Script.asNum(a[6])));
+                return -1.0;
+            case "brick": {
+                if (a.length >= 1) {
+                    int i = (int) Script.asNum(a[0]);
+                    if (i >= 0 && i < (int) s.data[8]) {
+                        Object[] v = Scene.readBrick(s.data, i);
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        String[] keys = {"x", "y", "z", "hp", "r", "g", "b"};
+                        for (int k = 0; k < keys.length; k++) m.put(keys[k], (double) (Float) v[k]);
+                        return m;
+                    }
+                }
+                return 0.0;
+            }
+            case "setBrick":
+                if (a.length >= 2) {
+                    int i = (int) Script.asNum(a[0]);
+                    if (i >= 0 && i < (int) s.data[8]) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        String[] keys = {"x", "y", "z", "hp", "r", "g", "b"};
+                        for (int k = 0; k < keys.length && k + 1 < a.length; k++) m.put(keys[k], a[k + 1]);
+                        Scene.writeBrick(s.data, i, m);
+                        return 1.0;
+                    }
+                }
+                return 0.0;
+            case "clearBricks":
+                s.data[8] = 0f;
+                return 0.0;
+            case "addParticle":
+                if (a.length >= 7) return (double) s.addParticle((float) Script.asNum(a[0]), (float) Script.asNum(a[1]),
+                        (float) Script.asNum(a[2]), (float) Script.asNum(a[3]),
+                        (float) clamp01(Script.asNum(a[4])), (float) clamp01(Script.asNum(a[5])), (float) clamp01(Script.asNum(a[6])));
+                return -1.0;
+            case "particle": {
+                if (a.length >= 1) {
+                    int i = (int) Script.asNum(a[0]);
+                    if (i >= 0 && i < (int) s.data[9]) {
+                        Object[] v = Scene.readParticle(s.data, i);
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        String[] keys = {"x", "y", "z", "size", "r", "g", "b"};
+                        for (int k = 0; k < keys.length; k++) m.put(keys[k], (double) (Float) v[k]);
+                        return m;
+                    }
+                }
+                return 0.0;
+            }
+            case "setParticle":
+                if (a.length >= 2) {
+                    int i = (int) Script.asNum(a[0]);
+                    if (i >= 0 && i < (int) s.data[9]) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        String[] keys = {"x", "y", "z", "size", "r", "g", "b"};
+                        for (int k = 0; k < keys.length && k + 1 < a.length; k++) m.put(keys[k], a[k + 1]);
+                        Scene.writeParticle(s.data, i, m);
+                        return 1.0;
+                    }
+                }
+                return 0.0;
+            case "clearParticles":
+                s.data[9] = 0f;
+                return 0.0;
+            case "setGlowTint":
+                if (a.length >= 3) {
+                    s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT] = (float) Script.asNum(a[0]);
+                    s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 1] = (float) Script.asNum(a[1]);
+                    s.data[Scene.TAIL_POS + Scene.TAIL_GLOW_TINT + 2] = (float) Script.asNum(a[2]);
+                }
+                return 0.0;
+            case "reset":
                 s.begin(null, 0, 0);
                 return 0.0;
             default:
                 return 0.0;
         }
-    }
-
-    static Object modCall(Script.Host host, String f, Object[] a) {
-        if (host instanceof HostEx) {
-            HostEx h = (HostEx) host;
-            switch (f) {
-                case "toast":
-                    if (a.length >= 1) h.toast(Script.asStr(a[0]));
-                    return 1.0;
-                case "get":
-                    if (a.length >= 1 && h instanceof ModRuntime.ModHost) return ((ModRuntime.ModHost) h).get(Script.asStr(a[0]), a.length > 1 ? a[1] : 0.0);
-                    return 0.0;
-                case "set":
-                    if (a.length >= 2 && h instanceof ModRuntime.ModHost) return ((ModRuntime.ModHost) h).set(Script.asStr(a[0]), a[1]);
-                    return 0.0;
-                case "log":
-                    return 0.0;
-                default:
-                    return 0.0;
-            }
-        }
-        return 0.0;
     }
 
     static Object getProp(Object base, String f, GameCore game) {
@@ -261,14 +436,12 @@ final class ScriptApi {
                 case "lives": g.lives = Math.max(0, (int) Script.asNum(v)); break;
                 case "level": g.loadLevel(Math.max(1, (int) Script.asNum(v))); break;
                 case "state": g.state = (int) Script.asNum(v); break;
+                case "sensitivity": g.setSensitivity((float) Script.asNum(v)); break;
                 case "paddleX": gameCall(r, "setPaddle", new Object[]{v}); break;
                 default: break;
             }
         } else if (base instanceof Script.SceneRef) {
             setScene((Script.SceneRef) base, f, v);
         }
-    }
-
-    static void post(GameSession s) {
     }
 }

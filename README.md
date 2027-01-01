@@ -9,7 +9,7 @@
 
 > **游戏商标 / 启动图标**：[`app/src/main/assets/game_logo.svg`](app/src/main/assets/game_logo.svg)（512×512 SVG，深色砖块 + 蓝色球体 + 橙色挡板 + 右下角 RIME 引擎徽记，浅灰圆角底；README 高清展示 [`logo.png`](logo.png)），v5.0 起同时作为 Android 启动图标（mdpi / hdpi / xhdpi / xxhdpi / xxxhdpi 全密度）；右下角常驻引擎标识原件为 `rime-logo-dark.svg`，README 展示 [`engine_logo.png`](engine_logo.png)。
 
-使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）；**v4.5 按三套设计规范重做界面并修复点击无响应：上网研究 Hyper UI（Tailwind 组件风格）、Clean Material 3（浅色 Material You）与 Inked comic panels（印刷漫画）的视觉规范，重写 Theme/Md3/SettingsUi 全部令牌与组件（M3 按 accent 生成粉调表面与胶囊控件；Comic 新闻纸网点 + 3px 墨线 + 硬阴影 + 红/黄/蓝油墨 + 方形 Segmented/Switch；Hyper 白卡片 1px 灰边 8px 圆角），风格卡片改为两列网格；主题切换改为同一 Dialog 内重建内容（不再 dismiss/show，post 到下一帧），并用 Robolectric 原生渲染逐项验证点击 / 触摸分发 / 重新打开；**v4.6 将设置入口改为右上角纯三横杠菜单（无背景形状），并新增「灵动视效」开关，开启后启用弹性按压、卡片交错入场、对话框弹出回弹、开关弹性过渡与 HUD 脉冲动效；**v4.7 修复 UI 与灵动视效的动画状态竞态、触摸监听覆盖、主题连点闪白、HUD 高频抖动与菜单按下对比度问题，重写动效生命周期管理并扩充 12 项自动化回归测试；v4.8 将设置面板改为左右双栏（左侧分类列表、右侧选项内容），并在游戏界面右下角常驻显示引擎 logo +「RIME / 霜砖 · BREAKOUT」字样（无关闭按钮、无设置开关、触摸穿透）；**v4.9 将右下角常驻标识替换为资料库原版 `rime-logo-dark.svg`（RIME 双菱形图形 + RIME 字样 + PHYSICS ENGINE），并以独立顶层面板窗口（`TYPE_APPLICATION_PANEL`）挂载，层级高于 Activity 与所有应用内 Dialog 及其变暗遮罩，应用打开即常驻且不被任何界面覆盖遮挡；v4.10 将标识缩小至 108dp 宽并移除全部底衬/卡片，改为透明背景直接显示原版 logo；**v4.11 修复横屏小高度下「外观与显示」双栏设置的内容裁剪/穿模：MaxHeightScrollView 与新增的 MaxHeightLinearLayout 同时尊重父级 AT_MOST 高度上限，左右两栏共用同一滚动上限并可独立滚动，对话框总高、顶栏与底部「关于 / 关闭」操作栏在横屏下完整显示；**v4.12 修复「外观与显示」三张风格预览缩略图左上角/左下角被卡片大圆角轮廓裁切（穿模）的问题：风格选项卡片圆角按 Hyper 10dp / MD3 16dp / Comic 2dp 收敛，卡片内边距增至 6dp，预览缩略图自身改为圆角裁剪且四周留白，三风格 × 竖/横屏下预览图完整显示；**v5.0 启用资料库提供的官方游戏商标 SVG（砖块 / 蓝球 / 橙色挡板 + RIME 徽记），将其设为 Android 启动图标（全密度 mipmap）并在本 README 顶部展示；**v5.1 修复长时游玩闪退风险与 Comic 细节，并把「关于」与检测更新并入设置左侧列表（右侧上方官方 logo+字样、下方关于内容与检测更新入口）；**v5.2 解决 logo 模糊（右下角引擎标识改为原版 SVG 矢量 `rime_logo.xml`、关于页官方商标改用 1024×1024 高清 PNG），在「画面」设置新增显示帧率、帧率上限（30 / 45 / 60 / 不限）与渲染清晰度（流畅 / 均衡 / 高清 / 超清），并接入帧槽节流、低辉光着色器短路、跳字 ticker 节流与无三角函数背景抖动哈希以改善卡顿；**v5.3 修复右下角引擎标识被屏幕边缘裁切（`Gravity.BOTTOM|END` 窗口 x/y 内缩方向修正、移除 `FLAG_LAYOUT_NO_LIMITS`）、积分跳字字体/描边颜色 chip 换行裁切（改为等分单行布局）与帧率调节精度/线程安全（帧槽容差与相位对齐、跨线程同步、HUD 初始占位文本）；**v5.4 修复球在墙角/挡板夹缝中偶尔卡住（低速与非有限速度主动救援 + 连续位移停滞检测，自动朝砖块场重新发射且不扣生命），将灵敏度上限由 2.5× 提升至 4.0×，在「操控」新增 6 色挡板颜色自定义（持久化并联动 GLES/Vulkan 挡板本体、点光源与残影），将挡板残影改为 10 时间片按扫过距离拉伸、继承挡板色与二次衰减的真实运动模糊，README 顶部展示游戏商标与引擎标识图片，并全仓修复 `clampf` 非有限输入、NaN 灵敏度、`VulkanView` 线程重启竞态、`UpdateChecker` 资源关闭与版本解析溢出等隐患。**
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）；**v4.5 按三套设计规范重做界面并修复点击无响应：上网研究 Hyper UI（Tailwind 组件风格）、Clean Material 3（浅色 Material You）与 Inked comic panels（印刷漫画）的视觉规范，重写 Theme/Md3/SettingsUi 全部令牌与组件（M3 按 accent 生成粉调表面与胶囊控件；Comic 新闻纸网点 + 3px 墨线 + 硬阴影 + 红/黄/蓝油墨 + 方形 Segmented/Switch；Hyper 白卡片 1px 灰边 8px 圆角），风格卡片改为两列网格；主题切换改为同一 Dialog 内重建内容（不再 dismiss/show，post 到下一帧），并用 Robolectric 原生渲染逐项验证点击 / 触摸分发 / 重新打开；**v4.6 将设置入口改为右上角纯三横杠菜单（无背景形状），并新增「灵动视效」开关，开启后启用弹性按压、卡片交错入场、对话框弹出回弹、开关弹性过渡与 HUD 脉冲动效；**v4.7 修复 UI 与灵动视效的动画状态竞态、触摸监听覆盖、主题连点闪白、HUD 高频抖动与菜单按下对比度问题，重写动效生命周期管理并扩充 12 项自动化回归测试；v4.8 将设置面板改为左右双栏（左侧分类列表、右侧选项内容），并在游戏界面右下角常驻显示引擎 logo +「RIME / 霜砖 · BREAKOUT」字样（无关闭按钮、无设置开关、触摸穿透）；**v4.9 将右下角常驻标识替换为资料库原版 `rime-logo-dark.svg`（RIME 双菱形图形 + RIME 字样 + PHYSICS ENGINE），并以独立顶层面板窗口（`TYPE_APPLICATION_PANEL`）挂载，层级高于 Activity 与所有应用内 Dialog 及其变暗遮罩，应用打开即常驻且不被任何界面覆盖遮挡；v4.10 将标识缩小至 108dp 宽并移除全部底衬/卡片，改为透明背景直接显示原版 logo；**v4.11 修复横屏小高度下「外观与显示」双栏设置的内容裁剪/穿模：MaxHeightScrollView 与新增的 MaxHeightLinearLayout 同时尊重父级 AT_MOST 高度上限，左右两栏共用同一滚动上限并可独立滚动，对话框总高、顶栏与底部「关于 / 关闭」操作栏在横屏下完整显示；**v4.12 修复「外观与显示」三张风格预览缩略图左上角/左下角被卡片大圆角轮廓裁切（穿模）的问题：风格选项卡片圆角按 Hyper 10dp / MD3 16dp / Comic 2dp 收敛，卡片内边距增至 6dp，预览缩略图自身改为圆角裁剪且四周留白，三风格 × 竖/横屏下预览图完整显示；**v5.0 启用资料库提供的官方游戏商标 SVG（砖块 / 蓝球 / 橙色挡板 + RIME 徽记），将其设为 Android 启动图标（全密度 mipmap）并在本 README 顶部展示；**v5.1 修复长时游玩闪退风险与 Comic 细节，并把「关于」与检测更新并入设置左侧列表（右侧上方官方 logo+字样、下方关于内容与检测更新入口）；**v5.2 解决 logo 模糊（右下角引擎标识改为原版 SVG 矢量 `rime_logo.xml`、关于页官方商标改用 1024×1024 高清 PNG），在「画面」设置新增显示帧率、帧率上限（30 / 45 / 60 / 不限）与渲染清晰度（流畅 / 均衡 / 高清 / 超清），并接入帧槽节流、低辉光着色器短路、跳字 ticker 节流与无三角函数背景抖动哈希以改善卡顿；**v5.3 修复右下角引擎标识被屏幕边缘裁切（`Gravity.BOTTOM|END` 窗口 x/y 内缩方向修正、移除 `FLAG_LAYOUT_NO_LIMITS`）、积分跳字字体/描边颜色 chip 换行裁切（改为等分单行布局）与帧率调节精度/线程安全（帧槽容差与相位对齐、跨线程同步、HUD 初始占位文本）；**v5.4 修复球在墙角/挡板夹缝中偶尔卡住（低速与非有限速度主动救援 + 连续位移停滞检测，自动朝砖块场重新发射且不扣生命），将灵敏度上限由 2.5× 提升至 4.0×，在「操控」新增 6 色挡板颜色自定义（持久化并联动 GLES/Vulkan 挡板本体、点光源与残影），将挡板残影改为 10 时间片按扫过距离拉伸、继承挡板色与二次衰减的真实运动模糊，README 顶部展示游戏商标与引擎标识图片，并全仓修复 `clampf` 非有限输入、NaN 灵敏度、`VulkanView` 线程重启竞态、`UpdateChecker` 资源关闭与版本解析溢出等隐患；**v5.5 同步 Rime Physics Engine 0.7.1（真实世界物理套件 + 全语言绑定，并修复 Java `RimeWorld.wrap(long)` 所有权包装），将设置中的模组分区改为可折叠卡片（全部展开/收起、重载、卸载、按设置分组、choice 自动换行），模组加载器升级为 API v2（清单 v2 / JSON、依赖拓扑排序、冲突与循环检测、版本约束、资产打包、热重载、卸载、诊断报告与折叠持久化），并大幅扩充 `game` / `scene` / `mod` 脚本接口与内置函数。**
 
 ![opengl preview](screenshot_preview.png)
 
@@ -17,15 +17,15 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v5.4](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v5.4/RimeBreakout3D.apk)（SHA-256：`b54dc6036ab9731bd528e8c2889b325b42d6a9dcc5dd702b7a0beb34cda848e0`）
-- **源码归档**：[RimeBreakout3D-v5.4-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v5.4/RimeBreakout3D-v5.4-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v5.5](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v5.5/RimeBreakout3D.apk)（SHA-256：`1d741f29f977624b8168b0194b1345bb85bcb176512940478126fea30304627d`）
+- **源码归档**：[RimeBreakout3D-v5.5-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v5.5/RimeBreakout3D-v5.5-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角三横杠菜单、右下角常驻引擎标识与模组绘制的场景表面。
 
 ## 功能
 
-- **物理**：Rime Physics Engine 0.6.0（Rust 核心 + JNI；v4.3 同步 0.6.0：射线投射 / 点查询 / 传感器刚体 / 碰撞过滤（group/mask）/ AABB 查询等新 API 全部暴露到 Java 绑定，并修复 step 后 AABB 滞后、槽位复用事件丢失等缺陷；v4.2 同步 0.5.0 经典物理定律套件——万有引力、库仑力 / 洛伦兹力、二次空气阻力、阿基米德浮力，默认关闭；v4.1 起 `RimeWorld` 暴露 `isSleepEnabled / setWarmStartEnabled / isWarmStartEnabled`，关闭休眠立即唤醒全部休眠动态刚体）。真实重力 `(0, -9.81, 0)` m/s²、球体 / 盒体碰撞、库仑摩擦、恢复系数、角动量与滚动、休眠与接触事件、热启动（Warm Starting 接触缓存，8 层堆叠稳定不塌陷）、动态刚体拒绝非正密度；v3.2 同步引擎 0.3.0 新增的三类算法并通过全部 Java 绑定暴露：连续碰撞检测（CCD / TOI 子步切分，防高速隧穿）、静 / 动摩擦分离与滚动阻力、距离关节（刚性 / 柔度 + 阻尼）。游戏现有物理参数与玩法保持不变，新能力可供模组与后续关卡按需调用。
+- **物理**：Rime Physics Engine 0.7.1（Rust 核心 + JNI；**v5.5 同步 0.7.1**：完整暴露 0.7.0 真实世界物理套件——12 种材料预设、Stribeck 摩擦曲线、塑性冲击恢复阈值与高速恢复衰减、风场与指数大气密度、Stokes 粘滞与自旋阻尼、马格努斯效应、流体流动/粘滞/可选附加质量、旋转参考系科里奥利/离心力、弹簧-阻尼关节与固定子步，以及 Java `RimeWorld.wrap(long)` 非拥有指针包装修复；0.7.1 的 C ABI 共 113 个导出函数，物理核心与 0.7.0 二进制行为一致；v4.3 同步 0.6.0：射线投射 / 点查询 / 传感器刚体 / 碰撞过滤（group/mask）/ AABB 查询等新 API 全部暴露到 Java 绑定，并修复 step 后 AABB 滞后、槽位复用事件丢失等缺陷；v4.2 同步 0.5.0 经典物理定律套件——万有引力、库仑力 / 洛伦兹力、二次空气阻力、阿基米德浮力，默认关闭；v4.1 起 `RimeWorld` 暴露 `isSleepEnabled / setWarmStartEnabled / isWarmStartEnabled`，关闭休眠立即唤醒全部休眠动态刚体）。真实重力 `(0, -9.81, 0)` m/s²、球体 / 盒体碰撞、库仑摩擦、恢复系数、角动量与滚动、休眠与接触事件、热启动（Warm Starting 接触缓存，8 层堆叠稳定不塌陷）、动态刚体拒绝非正密度；v3.2 同步引擎 0.3.0 新增的三类算法并通过全部 Java 绑定暴露：连续碰撞检测（CCD / TOI 子步切分，防高速隧穿）、静 / 动摩擦分离与滚动阻力、距离关节（刚性 / 柔度 + 阻尼）。游戏现有物理参数与玩法保持不变，新能力可供模组与后续关卡按需调用。
 - **关卡自动生成 · 无尽模式（v3.3）**：从第 1 关起全部由 `LevelGenerator` 按关卡号确定性程序化生成，不再有固定关卡表上限，可无限通关递进。内置 8 种图案母版循环演化（经典阵列、棋盘星阵、菱形棱镜、对称要塞、正弦光波、环形回廊、箭雨斜列、星云簇团），并随关卡数叠加旋转 / 镜像 / 错位扰动、行数扩展（最多 5 行）、多血量砖块比例与 HSV 平滑配色，保证相邻关卡布局不同、同一关卡重复进入完全一致；球速随关卡平滑递进。
 - **双渲染后端**：
   - OpenGL ES 3.0（GLSurfaceView + 内嵌 GLSL 着色器；v3.0 起使用 VAO/VBO/IBO 与 `glDrawElementsInstanced` 实例化合批，不支持实例化时回退逐对象绘制）
@@ -46,7 +46,7 @@
     - **渲染清晰度 / Render quality（v5.2）**：流畅 / 均衡 / 高清 / 超清四档（默认高清，持久化），按 0.65× / 0.80× / 1.00× / 1.25× 设置 `SurfaceView` 固定渲染缓冲尺寸并由系统拉伸到全屏；「流畅 / 均衡」可明显提升低端设备帧率，「超清」为超采样会增加 GPU 负载。
   - **操控 / CONTROLS**：灵敏度 `0.5×–2.5×`（步进 0.1，默认 1.0×），持久化；触摸映射与挡板最大速度同步缩放。
   - **积分跳字 / SCORE POPUPS（v2.4 修正）**：修复跳字文字未居中导致整体偏右约半个字宽、边缘被裁剪的问题（`ScorePopupView` 两个 Paint 均设 `Align.CENTER`），并移除首帧手动 `layout()` 与 `setX/setY` 叠加造成的错位跳闪，`style()` 同步测量保证定位尺寸始终与当前字体 / 描边一致；v2.3 起字体改为**打包在 APK 内的三款开源圆润 TTF**（`Varela Round` 圆润、`Lilita One` 胖圆、`Chango` 卡通，OFL 许可，许可证附于 `assets/fonts/OFL-LICENSES.txt`），不再依赖系统 `sans-serif-rounded` 字体族（部分 ROM 无此字体会静默回退导致切换无效）；采用 `ScorePopupView` 双 Paint 真描边（先画圆角描边轮廓再填字色，非模糊阴影）；分区顶部提供 **`+120` 实时预览**，调字体 / 描边粗细（0–12，步进 0.1，默认 4dp，0 关闭）/ 描边颜色（深蓝、黑、青、粉、金）立即可见，所有设置持久化。
-  - **模组 / MODS**：顶部为「导入模组 (.zip)」按钮，通过系统文件选择器选择 `.zip` 模组包，校验后安装并立即加载；下方列出已安装的外部模组，每个模组有独立开关、版本 / 作者、说明、错误与警告信息，以及该模组自己声明的设置项（开关、滑块、选项、文本框、按钮）；开关与设置即时生效并持久化。
+  - **模组 / MODS（v5.5 排版与加载器重构）**：顶部为「导入模组 (.zip) / 全部展开（全部收起）/ 重载」三按钮行，下面是 `模组 API v2 · N 个模组 · 加载 X ms` 摘要；每个模组为**可折叠卡片**（点击 ▸/▾ 或标题即可收起/展开，折叠状态持久化到 `mod_prefs.txt`），收起时只显示名称、版本 / 作者 / 分类与独立开关，展开后显示清单文件（`mod.txt` / `mod.json`）、API 版本、加载阶段与耗时、按 `group` 分组的设置项（开关、滑块、选项、文本框、按钮，选项 chip 自动换行不裁切）、错误/警告诊断以及「卸载模组」按钮；开关与设置即时生效并持久化，热重载无需重启。
   - **通用 / GENERAL**：语言 English / 中文，默认 **English**；HUD、状态提示、设置界面即时切换并持久化。**进入游戏时检测更新 / Check for updates on launch（v4.3）**：开关（默认开），关闭后启动与回前台不再自动请求 GitHub，仅保留「关于」页手动检测。
   - **关于（v5.1 并入设置左侧列表第 7 项，v5.2 商标高清化）**：右侧上方居中显示官方游戏商标 `game_logo_hd`（1024×1024 高清 PNG，避免 mipmap 放大模糊）+「RIME BREAKOUT 3D」字样与「霜砖 · 3D 打砖块」副标题；下方卡片依次为当前版本、制作者与开源说明、实时更新检测状态（正在检测 / 已是最新版本 v… / 发现新版本 v… / 检测失败原因）、「检测新版本 / Check for updates」按钮，以及 Release / 引擎仓库入口链接。点击左侧「关于」或更新提示中的关于入口均直达该分区，不再使用底部「关于」按钮或独立关于弹窗。
   - **自动检测更新（v3.3 恢复并增强）**：进入游戏 `onCreate` 自动检测，启动时给出「正在检测新版本…」轻提示；发现新版本弹出更新对话框；已是最新时提示「已是最新版本 vX.Y.Z」；网络失败时提示可在「设置 → 关于」重试（不弹打断式对话框）。若结果返回时已有其它弹窗打开，结果暂存并在弹窗全部关闭后自动补弹；回到前台距上次自动检测超过 3 分钟自动补检一次。**GitHub API 限流自动回退（v3.4）**：GitHub 未认证 API 对每出口 IP 限 60 次/小时，超限返回 403（旧版遇到 403 完全静默，表现为「自动检测没了」）；v3.4 在 API 非 200 / 解析失败时自动回退请求 `https://github.com/.../releases/latest` 网页 302 跳转地址（不占 API 限额），从最终 `.../releases/tag/vX.Y.Z` 解析版本与 release/apk 链接。
@@ -99,11 +99,11 @@
 - 每帧对球施加沿速度方向的中心冲量，把速度稳定在关卡目标值，并保证 `|vx| ≥ 0.18 v`、`|vz| ≥ 0.30 v`，避免纯横向 / 纯纵向死循环。
 - 材质：球 restitution 0.05、friction 0.03；砖块 restitution 1.0、friction 0.15；侧壁 / 后壁 restitution 1.0；挡板 restitution 1.0、friction 0.7；桌面 friction 0.01。恢复系数混合取 `max`，摩擦混合取 `√(μA μB)`。
 
-## 模组格式（v2.1）
+## 模组格式（v5.5 · API v2）
 
-模组是纯文本、无第三方依赖的声明 + 脚本形式，运行时位于 `com.rimebreakout.mod`。
+模组是纯文本、无第三方依赖的声明 + 脚本形式，运行时位于 `com.rimebreakout.mod`。v5.5 起清单支持 **v2 KV 与 `mod.json` JSON**、依赖拓扑与版本约束、资产打包、热重载与卸载；旧版 `mod.txt` 清单保持完全兼容。
 
-### 导入模组包（v2.1）
+### 导入模组包（v5.5 增强）
 
 在 **设置 → 模组 / MODS** 顶部点击 **导入模组 (.zip)**，用系统文件选择器选择一个 zip 包即可安装；导入成功后模组立即加载、自动启用并出现在列表里，无需重启。
 
@@ -122,8 +122,8 @@ my_mod.zip
     └── mod.js
 ```
 
-- 必需 `mod.txt`（清单，必须能通过解析且 `id` 合法）；`mod.js` 可选（缺失则视为空脚本）。其他文件不会写入应用目录。
-- 只接受最浅层且唯一的 `mod.txt`（多个候选会报错）；`../`、绝对路径、`__MACOSX/`、`._*` 等路径会被忽略，不会写到目标目录之外。
+- 必需 `mod.txt` 或 `mod.json`（清单，必须能通过解析且 `id` 合法）；`mod.js` 可选（缺失则视为空脚本）；v5.5 起支持 `assets/*` 文本资源（最多 16 个文件、单文件 64 KB，可在脚本中通过 `mod.asset(name)` / `mod.assets()` 读取）。其他文件不会写入应用目录。
+- 只接受最浅层且唯一的清单文件（多个候选会报错）；`../`、绝对路径、`__MACOSX/`、`._*` 等路径会被忽略，不会写到目标目录之外；若清单声明 `api_version` / `engine_version` / `game_version` 不满足当前版本则拒绝导入。
 - 限制：zip 最大 2 MB、最多 64 个条目、单文件最大 256 KB、读取总量最大 1 MB。
 - 导入前会用与启动时相同的清单解析器和脚本编译器校验；缺清单、非法 id、脚本语法错误都会拒绝导入并弹出错误原因，不会改动已安装模组（v4.3 起无内置模组，同 id 导入按覆盖更新处理）。
 - 同 `id` 再次导入视为更新：替换 `mods/<id>/` 下的 `mod.txt` 与 `mod.js`（旧的 `state.txt` 一并移除），已保存的设置值在键名仍存在时继续沿用。
@@ -153,8 +153,13 @@ files/rime/
 | `author` | 作者 |
 | `description` / `description_en` | 中 / 英文说明 |
 | `priority` | 设置列表排序值，越小越靠前（不改变钩子执行顺序） |
+| `format` / `api_version` | 清单格式与模组 API 版本（当前 `2`；旧清单缺省按 `1` 兼容） |
+| `engine_version` / `game_version` | 最低引擎 / 游戏版本约束（如 `>= 0.7.1`、`^5.5`；支持 `>= > <= < = != ^`） |
+| `requires` / `load_after` | 依赖模组列表（缺失依赖拒绝加载）/ 建议加载顺序；加载器按 Kahn 拓扑排序，循环依赖拒绝 |
+| `conflicts` | 互斥模组列表，冲突时拒绝加载并给出诊断 |
+| `category` / `tags` / `assets` | 分类、标签与资产清单（用于设置界面分组展示与资源校验） |
 
-语法：`key = value`、`key { ... }`；`#` 与 `//` 为行注释；字符串用双引号；支持数字、`true/false`、`null`、数组 `[ ... ]`。**值按单个 token 读取，含空格或特殊字符的文本必须加引号**。
+语法：`key = value`、`key { ... }`；`#` 与 `//` 为行注释；字符串用双引号；支持数字、`true/false`、`null`、数组 `[ ... ]` 与裸值集合 `{ a, b }`。**值按单个 token 读取，含空格或特殊字符的文本必须加引号**。v5.5 起也可使用等价的 `mod.json`（UTF-8 JSON 对象，字段与 KV 一致）。
 
 `declare { ... }` 块声明设置项与静态文本：
 
@@ -214,11 +219,11 @@ declare {
 
 ### 模组 API
 
-- `game`：读 `score/lives/level/state/paddleX/remaining/total/ballX/ballY/ballZ/bricks/time（累计模拟秒数）/ballLost（累计掉球次数）`；写 `game.score/game.lives/game.level/game.state/game.paddleX`；调用 `velocity()`, `setVelocity(x,y,z)`, `setBall(x,y,z)`, `addScore(n)`, `setScore(n)`, `addLives(n)`, `setLives(n)`, `setState(n)`, `setPaddle(x)`, `brick(i)`, `setBrick(i,x,y,z,hp)`, `restart()`, `loadLevel(lv)`。
-- `scene`：读写 `bgTopR/G/B`、`bgBottomR/G/B`、`glow`、`vignette`、`ballX/Y/Z`、`paddleX`；读 `brickCount`、`particleCount`、`surfaceCount`、`tick`。
+- `game`（v5.5 大幅扩充）：读 `score/lives/level/state/paddleX/remaining/total/ballX/ballY/ballZ/bricks/time（累计模拟秒数）/ballLost（累计掉球次数）/patternId/sensitivity/language/paddleMaxSpeed/hudLeft/progress/ballSpeed/ballVx/ballVy/ballVz/engineVersion`；写 `game.score/game.lives/game.level/game.state/game.paddleX`；调用 `velocity()`, `setVelocity(x,y,z)`, `setBall(x,y,z)`, `ballSpeed()`, `setBallSpeed(v)`, `scaleBallSpeed(k)`, `addScore(n)`, `setScore(n)`, `addLives(n)`, `setLives(n)`, `setState(n)`, `setPaddle(x)`, `setSensitivity(v)`, `setGravity(x,y,z)`, `gravity()`, `brick(i)`, `setBrick(i,x,y,z,hp[,r,g,b])`, `setBrickColor(i,r,g,b)`, `setBrickHp(i,hp)`, `aliveBricks()`, `spawn(...)`, `clearParticles()`, `nextLevel()`, `isPlaying()`, `isReady()`, `isGameOver()`, `isLevelClear()`, `restart()`, `loadLevel(lv)`。
+- `scene`：读写 `bgTopR/G/B`、`bgBottomR/G/B`、`glow`、`vignette`、`ballX/Y/Z`、`ballQw/Qx/Qy/Qz`、`paddleX`、`glowTintR/G/B`；读 `brickCount`、`particleCount`、`surfaceCount`、`tick`。
   - `scene.addSurface(shape, x, y, z, sx, sy, sz, r, g, b, emissive, spec, rim, alpha[, pattern])`，`shape`：`0` 盒、`1` 球、`2` 平面、`3` 圆盘；最多 96 个。
-  - `scene.setSurface(index, x, y, z, sx, sy, sz, r, g, b, emissive, spec, rim, alpha)`、`scene.surface(index)`（返回字段表）、`scene.clearSurfaces()`。
-- `mod` / `state`：`mod.set(key, value)`、`mod.get(key, default)`（写入 `state.txt`，重启保留）；`mod.toast(text)` 弹出提示。
+  - `scene.setSurface(index, x, y, z, sx, sy, sz, r, g, b, emissive, spec, rim, alpha)`、`scene.surface(index)`（返回字段表）、`scene.clearSurfaces()`；v5.5 新增 `setBall(...)`, `setPaddleX(x)`, `addBrick(...)`, `brick(i)`, `setBrick(...)`, `clearBricks()`, `addParticle(...)`, `particle(i)`, `setParticle(...)`, `clearParticles()`, `setGlowTint(r,g,b)`, `reset()`。
+- `mod` / `state`：`mod.set(key, value)`、`mod.get(key, default)`（写入 `state.txt`，重启保留）；`mod.toast(text)` 弹出提示；v5.5 新增宿主接口 `mod.asset(name)`, `mod.assets()`, `mod.setting(key[,default])`, `mod.set_setting(key,value)`, `mod.log/warn/error(text)`, `mod.now()`, `mod.millis()`, `mod.random([max])`, `mod.random_int(min,max)`, `mod.id/name/version/enabled()`, `mod.api_version/engine_version/game_version()`, `mod.has_mod(id)`, `mod.mod_enabled(id)`, `mod.mod_version(id)`, `mod.reload()`；脚本全局新增数学/字符串/随机函数 `lerp`, `smoothstep`, `exp`, `log`, `log10`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `deg`, `rad`, `hypot`, `dist2`, `dist3`, `upper`, `lower`, `trim`, `contains`, `starts`, `ends`, `substr`, `replace`, `split`, `random_range`, `random_int`, `asset`, `api_version`，并支持单引号字符串字面量。
 - `act`：`hud` / `status` 钩子中的 `act.text`；`hud` 中写 `act."leftText" = ...` 可在**屏幕左侧垂直居中**显示独立提示（不覆盖顶部比分 HUD）；也支持 `act.set(key, value)`、`act.add(...)`、`act.mul(...)`、`act.toggle()`。
 
 ### 最小示例
@@ -400,28 +405,29 @@ java -Djava.library.path="$PWD/core-rs/target/release:$PWD/../rime-physics-engin
 
 ---
 
-## APK 信息（v5.1）
+## APK 信息（v5.5）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 39 / 5.4 |
+| versionCode / versionName | 40 / 5.5 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
-| 文件大小 | 2,103,154 字节（约 2.01 MB） |
+| 文件大小 | 2,135,922 字节（约 2.04 MB） |
 | 商标 / 启动图标 | `assets/game_logo.svg`；`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png`（48 / 72 / 96 / 192 / 256 px） |
-| APK SHA-256 | `b54dc6036ab9731bd528e8c2889b325b42d6a9dcc5dd702b7a0beb34cda848e0` |
+| APK SHA-256 | `1d741f29f977624b8168b0194b1345bb85bcb176512940478126fea30304627d` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
-| 原生库 | `librime_game.so`（v5.4 Rust 游戏核心，含物理内核）456,248 / 517,432 字节；`librime_jni.so` 1,176,712 / 1,221,328 字节；`libgame_vk.so` 354,760 / 346,048 字节（arm64 / x86_64） |
+| 原生库 | `librime_game.so`（v5.5 Rust 游戏核心，含引擎 0.7.1 物理内核）460,648 / 524,392 字节；`librime_jni.so`（引擎 0.7.1，113 个 C ABI 导出函数）1,193,976 / 1,242,176 字节；`libgame_vk.so` 354,760 / 346,048 字节（arm64 / x86_64） |
 | 原生库依赖 | `librime_game.so` 仅需 `libc.so`、`libm.so`、`libdl.so`；其余库需 `liblog.so`，Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v5.4 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v5.4) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v5.5 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v5.5) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
 已执行并通过：
 
+- **v5.5 引擎 0.7.1 同步、模组加载器 API v2 与可折叠模组设置**：① 同步 Rime Physics Engine **0.7.1** 的 `RimeNative.java` / `RimeWorld.java` / `RimeSpringInfo.java` 与 arm64-v8a / x86_64 `librime_jni.so`（各 113 个 `rime_` 导出符号），`RimeWorld.version()` 实测 `0.7.1`，`RimeWorld.wrap(long)` 非拥有所有权包装与 `close()` 所有权判定避免双重释放；② `ModManifest` 升级至 `FORMAT = 2` / `API_VERSION = 2`，支持 `mod.txt` KV 与 `mod.json` JSON、裸值集合 `{ a, b }`、语义版本约束（`>= > <= < = != ^`）、`requires / conflicts / load_after / category / tags / assets`；③ `ModRuntime` 实质重构：清单/API/版本门槛校验、Kahn 依赖拓扑排序、循环与冲突检测、zip `assets/*` 资源加载（最多 16 文件 / 64 KB）、`reload()` 热重载、`uninstall(id)` 卸载、`loadReport()` 诊断报告、`isFolded/setFolded` 折叠持久化与扩展 `hostCall`；④ 设置「模组」分区改为可折叠卡片 + 全部展开/收起 + 重载 + 卸载，设置项按 `group` 分组、choice chip 自动换行（顺带修复 `Md3.chip()` 忽略 `text` 参数的长期缺陷）；⑤ `Script` / `ScriptApi` 扩充 `game.*` / `scene.*` / `mod.*` 与 30+ 全局函数，修复 `spawn` / `clearParticles` 空桩与 `addSurface` 参数边界（`>= 15`），支持单引号字符串；⑥ **自检**：引擎 0.7.1 `make test`（Rust 53 项 + C / C++ / Python / Java）、`make lua` 与 `make android` 全部通过；游戏 `core-rs` Rust 10 项通过、Robolectric **40 项**（含 `V55ModLoaderTest` 6 项与 `V55ModSettingsUiTest` 2 项）全部通过、桌面 `RimeGameTest` 全量通过并输出 `rime version 0.7.1`、三风格 × 折叠/展开共 6 张视觉截图核验无裁切/穿模；APK 2,135,922 字节，SHA-256 `1d741f29f977624b8168b0194b1345bb85bcb176512940478126fea30304627d`，`zipalign -c -p 4`、`apksigner verify`（v2/v3）、`aapt dump badging`（versionCode 40 / versionName 5.5）通过。
 - **v5.4 反停滞救援、灵敏度 4.0×、挡板配色与真实残影**：① Rust `GameCore` 新增 `check_stagnation()` / `rescue_ball()`：`regulate_ball()` 对低速（< 0.25× 目标速度）或非有限速度不再直接返回而是触发救援，连续位移低于预期 22% 累计超过 0.32s 时判定墙角/夹缝停滞，自动把球移回场内并朝砖块场发射，**不扣生命**；② Rust 与 Java 同步 `SENS_MAX = 4.0`（`paddle_max_speed() = 14 + 14×sensitivity`），`clampf()` 与 `set_sensitivity()` 处理非有限输入；③ 新增 6 色挡板颜色预设（青 / 白 / 粉 / 金 / 绿 / 紫），持久化在 SharedPreferences，经 `GameSession.flushPending()` 传入 Rust `Session::set_paddle_color()`，scene layout `10/11/12` 通道驱动 GLES 与 Vulkan 挡板本体、点光源与残影；④ 残影改为 10 个时间片、按采样窗口内挡板扫过距离拉伸宽度、继承挡板色随年龄暗化、alpha 二次衰减与速度强度调制；⑤ 全仓检索修复 `VulkanView` 渲染线程重启竞态、`UpdateChecker.readAll()` 资源关闭与 `parseVersion()` 数值溢出、Hyper UI 白色挡板颜色 pill 淡边框；⑥ README 顶部新增 `logo.png`（游戏商标）与 `engine_logo.png`（引擎标识）图片展示；⑦ **自检**：`core-rs` Rust **10 项**（含新增 `v54_tests.rs` 3 项）、Robolectric UI 回归 **32 项**（含 `V54PaddleColorTest` 2 项）、桌面 `RimeGameTest` 全量（残影 `maxGhosts=10 alpha=[0.004, 0.300]`，通关至 3 关、game over / restart 正常）与三风格视觉截图全部通过；APK 2,103,154 字节，SHA-256 `b54dc6036ab9731bd528e8c2889b325b42d6a9dcc5dd702b7a0beb34cda848e0`，`zipalign -c -p 4` 与 APK v2/v3 签名校验通过。
 - **v5.1 长时稳定性、Comic 细节与关于页重构**：① `GameSession` 将所有 native Session 调用收敛到渲染线程，UI 线程仅写 volatile 意图字段（触摸 / 暂停 / 光影 / 残影 / 语言 / 灵敏度 / HUD 刷新），由 `flushPending()` 在 `tick()` 中统一应用，消除 UI 线程与 GLES / Vulkan 渲染线程对同一 Rust `Session` 的无锁并发调用；`GameCore.bricks` / `scorePopups` 补 `synchronized`；`core-rs/src/ffi.rs` 对 `cap <= 0` 与短 buffer 做边界防御；`GameRenderer.onDrawFrame()` 增加 Java 单帧异常兜底，`MainActivity.onDestroy()` 暂停渲染视图并幂等释放 `session.dispose()`；② Comic 风格改为半透明墨色硬阴影（`0x99141414`）、左栏背景透明共享外壳纸张网点、隐藏左栏选中竖条，消除角部黑块与底纹断层；③ 「关于」从底部按钮 / 独立弹窗迁至设置左侧第 7 个分类 `SECTION_ABOUT`，右侧上方官方 logo + 字样、下方版本 / 说明 / 检测新版本 / 状态 / 入口链接，新增 `showAboutSection()` 与 `refreshAboutStatus()`；④ 新增 `core-rs/tests/stability_tests.rs`（模拟 10 分钟 36,000 帧 Session 更新与 packScene / appendTrail / particles 全 finite 有界 + FFI 边界回归），Rust 共 **7 项**全部通过；Robolectric **23 项 UI 回归**（含新增 `AboutAndPolishTest` 3 项）全部通过；APK v2/v3 签名、`zipalign -c -p 4`、`aapt dump badging`（versionCode 36 / versionName 5.1）通过。
 - **v5.0 游戏商标与启动图标上线**：资料库 SVG 商标（512×512，砖块 + 蓝球 + 橙色挡板 + RIME 徽记）保存为 `app/src/main/assets/game_logo.svg` 并在本 README 顶部居中展示；通过 `cairosvg` 渲染 48 / 72 / 96 / 192 / 256 px 五档 `mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher.png` 并替换 `@mipmap/ic_launcher`，APK 内 SVG 字节与源完全一致、五档图标像素与源图逐像素一致；`aapt dump badging` 确认 160/240/320/480/640 五档 `application-icon` 齐全；20 项 UI 回归与 5 项 Rust 核心测试通过，APK v2/v3 签名、`zipalign -c -p 4`、`aapt dump badging`（versionCode 35 / versionName 5.0）通过。

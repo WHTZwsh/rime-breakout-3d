@@ -183,9 +183,15 @@ public final class Script {
 
     public static final class GameRef {
         public final GameCore g;
+        public final Scene s;
 
         GameRef(GameCore g) {
+            this(g, null);
+        }
+
+        GameRef(GameCore g, Scene s) {
             this.g = g;
+            this.s = s;
         }
     }
 
@@ -411,7 +417,8 @@ public final class Script {
                 i = end;
                 continue;
             }
-            if (c == '"') {
+            if (c == '"' || c == '\'') {
+                char quote = c;
                 int sl = line;
                 StringBuilder sb = new StringBuilder();
                 i++;
@@ -426,7 +433,7 @@ public final class Script {
                         i += 2;
                         continue;
                     }
-                    if (d == '"') {
+                    if (d == quote) {
                         closed = true;
                         i++;
                         break;
@@ -1058,7 +1065,7 @@ public final class Script {
                 if (n.equals("PI")) return 3.141592653589793;
                 if (n.equals("tick")) return tick;
                 if (n.equals("hook")) return curHook;
-                if (n.equals("game")) return new GameRef(game);
+                if (n.equals("game")) return new GameRef(game, scene);
                 if (n.equals("scene")) { SceneRef r = new SceneRef(scene); r.tick = tick; return r; }
                 if (n.equals("mod")) return new ModRef(host);
                 if (n.equals("act")) return curAct;
@@ -1141,7 +1148,7 @@ public final class Script {
 
     private Object bareTarget(String name) {
         if (name.equals("act")) return curAct;
-        if (name.equals("game")) return new GameRef(game);
+        if (name.equals("game")) return new GameRef(game, scene);
         if (name.equals("scene")) { SceneRef r = new SceneRef(scene); r.tick = tick; return r; }
         if (name.equals("mod")) return new ModRef(host);
         if (name.equals("settings")) return new SettingsRef();
@@ -1256,28 +1263,19 @@ public final class Script {
             return 0.0;
         }
         Object[] a = vals(ae);
-        if (base instanceof GameRef) return ScriptApi.gameCall((GameRef) base, f, a);
+        if (base instanceof GameRef) {
+            GameRef r = (GameRef) base;
+            return ScriptApi.gameCall(new GameRef(r.g, r.s != null ? r.s : scene), f, a);
+        }
         if (base instanceof SceneRef) return ScriptApi.sceneCall((SceneRef) base, f, a);
         if (base instanceof ModRef) {
             try {
-                if (f.equals("get")) return host.call("get", list(a));
-                if (f.equals("set")) return host.call("set", list(a));
-                if (f.equals("toast")) { host.call("toast", list(a)); return 0.0; }
+                Object v = host.call(f, list(a));
+                return v == null ? 0.0 : v;
             } catch (ModException me) {
                 throw me;
             }
-            return 0.0;
         }
-        if (base instanceof StateRef) {
-            try {
-                if (f.equals("get")) return host.call("get", list(a));
-                if (f.equals("set")) return host.call("set", list(a));
-            } catch (ModException me) {
-                throw me;
-            }
-            return 0.0;
-        }
-        if (base instanceof SettingsRef) return 0.0;
         if (base instanceof StateRef) {
             try {
                 if (f.equals("get")) return host.call("state_get", list(a));
@@ -1571,12 +1569,76 @@ public final class Script {
             case "atan2": return Math.atan2(asNum(a[0]), asNum(a[1]));
             case "pow": return Math.pow(asNum(a[0]), asNum(a[1]));
             case "sign": return Math.signum(asNum(a[0]));
-            case "clamp": return Math.max(asNum(a[1]), Math.min(asNum(a[2]), asNum(a[0])));
+            case "clamp": return a.length >= 3 ? Math.max(asNum(a[1]), Math.min(asNum(a[2]), asNum(a[0]))) : 0.0;
+            case "lerp": return a.length >= 3 ? asNum(a[0]) + (asNum(a[1]) - asNum(a[0])) * asNum(a[2]) : 0.0;
+            case "smoothstep": {
+                if (a.length < 3) return 0.0;
+                double e0 = asNum(a[0]), e1 = asNum(a[1]), x = asNum(a[2]);
+                double t = e1 == e0 ? 0.0 : Math.max(0.0, Math.min(1.0, (x - e0) / (e1 - e0)));
+                return t * t * (3.0 - 2.0 * t);
+            }
+            case "exp": return Math.exp(asNum(a[0]));
+            case "log": return Math.log(Math.max(1e-12, asNum(a[0])));
+            case "log10": return Math.log10(Math.max(1e-12, asNum(a[0])));
+            case "asin": return Math.asin(Math.max(-1.0, Math.min(1.0, asNum(a[0]))));
+            case "acos": return Math.acos(Math.max(-1.0, Math.min(1.0, asNum(a[0]))));
+            case "atan": return Math.atan(asNum(a[0]));
+            case "sinh": return Math.sinh(asNum(a[0]));
+            case "cosh": return Math.cosh(asNum(a[0]));
+            case "tanh": return Math.tanh(asNum(a[0]));
+            case "deg": return Math.toDegrees(asNum(a[0]));
+            case "rad": return Math.toRadians(asNum(a[0]));
+            case "hypot": return a.length >= 2 ? Math.hypot(asNum(a[0]), asNum(a[1])) : 0.0;
+            case "dist2": return a.length >= 4 ? Math.hypot(asNum(a[0]) - asNum(a[2]), asNum(a[1]) - asNum(a[3])) : 0.0;
+            case "dist3": return a.length >= 6 ? Math.sqrt(Math.pow(asNum(a[0]) - asNum(a[3]), 2) + Math.pow(asNum(a[1]) - asNum(a[4]), 2) + Math.pow(asNum(a[2]) - asNum(a[5]), 2)) : 0.0;
             case "len": return a.length > 0 ? (double) asStr(a[0]).length() : 0.0;
             case "str": return a.length > 0 ? asStr(a[0]) : "";
             case "num": return a.length > 0 ? (Object) asNum(a[0]) : (Object) 0.0;
-            case "if": return truthy(a[0]) ? (a.length > 1 ? a[1] : 0.0) : (a.length > 2 ? a[2] : 0.0);
+            case "upper": return a.length > 0 ? asStr(a[0]).toUpperCase() : "";
+            case "lower": return a.length > 0 ? asStr(a[0]).toLowerCase() : "";
+            case "trim": return a.length > 0 ? asStr(a[0]).trim() : "";
+            case "contains": return a.length >= 2 && asStr(a[0]).contains(asStr(a[1])) ? 1.0 : 0.0;
+            case "starts": return a.length >= 2 && asStr(a[0]).startsWith(asStr(a[1])) ? 1.0 : 0.0;
+            case "ends": return a.length >= 2 && asStr(a[0]).endsWith(asStr(a[1])) ? 1.0 : 0.0;
+            case "substr": {
+                if (a.length < 1) return "";
+                String s = asStr(a[0]);
+                int i = a.length > 1 ? (int) asNum(a[1]) : 0;
+                int n = a.length > 2 ? (int) asNum(a[2]) : s.length();
+                i = Math.max(0, Math.min(i, s.length()));
+                n = Math.max(0, Math.min(n, s.length() - i));
+                return s.substring(i, i + n);
+            }
+            case "replace": return a.length >= 3 ? asStr(a[0]).replace(asStr(a[1]), asStr(a[2])) : (a.length > 0 ? asStr(a[0]) : "");
+            case "split": {
+                if (a.length < 2) return a.length > 0 ? asStr(a[0]) : "";
+                String[] p = asStr(a[0]).split(java.util.regex.Pattern.quote(asStr(a[1])), -1);
+                List<Object> out = new ArrayList<>();
+                for (String q : p) out.add(q);
+                return out;
+            }
+            case "if": return a.length > 0 && truthy(a[0]) ? (a.length > 1 ? a[1] : 0.0) : (a.length > 2 ? a[2] : 0.0);
             case "random": return random01();
+            case "random_range": return a.length >= 2 ? (asNum(a[0]) + random01() * (asNum(a[1]) - asNum(a[0]))) : 0.0;
+            case "random_int": {
+                if (a.length < 1) return 0.0;
+                int n = (int) asNum(a[0]);
+                return n <= 0 ? 0.0 : (double) (int) (random01() * n);
+            }
+            case "asset":
+                try {
+                    Object v = host.call("asset", list(a));
+                    return v == null ? "" : v;
+                } catch (ModException me) {
+                    throw me;
+                }
+            case "api_version":
+                try {
+                    Object v = host.call("api_version", list(a));
+                    return v == null ? 0.0 : v;
+                } catch (ModException me) {
+                    throw me;
+                }
             case "call": {
                 if (a.length == 0) return null;
                 String nm = asStr(a[0]);

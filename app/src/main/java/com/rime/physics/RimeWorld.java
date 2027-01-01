@@ -5,14 +5,30 @@ public final class RimeWorld implements AutoCloseable {
     public static final int STATIC = 1;
     public static final int KINEMATIC = 2;
 
+    public static final int MATERIAL_CUSTOM = 0;
+    public static final int MATERIAL_STEEL = 1;
+    public static final int MATERIAL_ALUMINUM = 2;
+    public static final int MATERIAL_RUBBER = 3;
+    public static final int MATERIAL_WOOD = 4;
+    public static final int MATERIAL_GLASS = 5;
+    public static final int MATERIAL_ICE = 6;
+    public static final int MATERIAL_CONCRETE = 7;
+    public static final int MATERIAL_PLASTIC = 8;
+    public static final int MATERIAL_LEATHER = 9;
+    public static final int MATERIAL_TENNIS_BALL = 10;
+    public static final int MATERIAL_BOWLING_BALL = 11;
+    public static final int MATERIAL_CORK = 12;
+
     private long ptr;
-    private boolean ownsHandle = true;
+    private final boolean ownsHandle;
     private final int[] idBuf = new int[2];
     private final float[] dataBuf = new float[9];
     private final float[] jointDataBuf = new float[2];
+    private final float[] springDataBuf = new float[3];
 
     public RimeWorld() {
         ptr = RimeNative.createWorld();
+        ownsHandle = true;
         if (ptr == 0) {
             throw new IllegalStateException("rime world creation failed");
         }
@@ -23,15 +39,14 @@ public final class RimeWorld implements AutoCloseable {
         setGravity(gx, gy, gz);
     }
 
-    private RimeWorld(long existingPtr, boolean owned) {
-        if (existingPtr == 0) throw new IllegalArgumentException("null rime world pointer");
-        this.ptr = existingPtr;
-        this.ownsHandle = owned;
-    }
-
     /** 包装外部（如 Rust 游戏核心）拥有的 World 指针；close 不会销毁底层物理世界。 */
     public static RimeWorld wrap(long ptr) {
         return new RimeWorld(ptr, false);
+    }
+
+    private RimeWorld(long ptr, boolean ownsHandle) {
+        this.ptr = ptr;
+        this.ownsHandle = ownsHandle;
     }
 
     public static String version() {
@@ -386,6 +401,74 @@ public final class RimeWorld implements AutoCloseable {
     public RimeContact getContact(int index) {
         if (RimeNative.getContact(p(), index, idBuf, dataBuf)) {
             return new RimeContact(idBuf[0], idBuf[1], dataBuf[0], dataBuf[1], dataBuf[2], dataBuf[3], dataBuf[4], dataBuf[5], dataBuf[6], dataBuf[7], dataBuf[8]);
+        }
+        return null;
+    }
+
+    /* 0.7.0: 真实物理场、材料库与弹簧关节 */
+    private float[] worldVec3(int which) {
+        float[] out = new float[3];
+        switch (which) {
+            case 0: RimeNative.getWind(p(), out); break;
+            case 1: RimeNative.getFluidFlow(p(), out); break;
+            case 2: RimeNative.getFrameOmega(p(), out); break;
+            default: RimeNative.getFrameOrigin(p(), out); break;
+        }
+        return out;
+    }
+
+    public void setWind(float x, float y, float z) { RimeNative.setWind(p(), x, y, z); }
+    public float[] getWind() { return worldVec3(0); }
+    public void setAirViscosity(float v) { RimeNative.setAirViscosity(p(), v); }
+    public float getAirViscosity() { return RimeNative.getAirViscosity(p()); }
+    public void setMagnusEnabled(boolean enabled) { RimeNative.setMagnusEnabled(p(), enabled); }
+    public boolean isMagnusEnabled() { return RimeNative.isMagnusEnabled(p()); }
+    public void setMagnusCoefficient(float v) { RimeNative.setMagnusCoefficient(p(), v); }
+    public float getMagnusCoefficient() { return RimeNative.getMagnusCoefficient(p()); }
+    public void setAtmosphereEnabled(boolean enabled) { RimeNative.setAtmosphereEnabled(p(), enabled); }
+    public boolean isAtmosphereEnabled() { return RimeNative.isAtmosphereEnabled(p()); }
+    public void setFluidViscosity(float v) { RimeNative.setFluidViscosity(p(), v); }
+    public float getFluidViscosity() { return RimeNative.getFluidViscosity(p()); }
+    public void setFluidFlow(float x, float y, float z) { RimeNative.setFluidFlow(p(), x, y, z); }
+    public float[] getFluidFlow() { return worldVec3(1); }
+    public void setAddedMassEnabled(boolean enabled) { RimeNative.setAddedMassEnabled(p(), enabled); }
+    public boolean isAddedMassEnabled() { return RimeNative.isAddedMassEnabled(p()); }
+    public void setFrameOmega(float x, float y, float z) { RimeNative.setFrameOmega(p(), x, y, z); }
+    public float[] getFrameOmega() { return worldVec3(2); }
+    public void setFrameOrigin(float x, float y, float z) { RimeNative.setFrameOrigin(p(), x, y, z); }
+    public float[] getFrameOrigin() { return worldVec3(3); }
+    public void setFixedSubsteps(int n) { RimeNative.setFixedSubsteps(p(), n); }
+    public int getFixedSubsteps() { return RimeNative.getFixedSubsteps(p()); }
+
+    public boolean setMaterial(int id, int preset) { return RimeNative.setMaterial(p(), id, preset); }
+    public int getMaterial(int id) { return RimeNative.getMaterial(p(), id); }
+    public void setRestitutionThreshold(int id, float v) { RimeNative.setRestitutionThreshold(p(), id, v); }
+    public float getRestitutionThreshold(int id) { return RimeNative.getRestitutionThreshold(p(), id); }
+    public void setRestitutionDecay(int id, float v) { RimeNative.setRestitutionDecay(p(), id, v); }
+    public float getRestitutionDecay(int id) { return RimeNative.getRestitutionDecay(p(), id); }
+    public void setStribeckVelocity(int id, float v) { RimeNative.setStribeckVelocity(p(), id, v); }
+    public float getStribeckVelocity(int id) { return RimeNative.getStribeckVelocity(p(), id); }
+    public void setMagnusFactor(int id, float v) { RimeNative.setMagnusFactor(p(), id, v); }
+    public float getMagnusFactor(int id) { return RimeNative.getMagnusFactor(p(), id); }
+
+    public int addSpringJoint(int a, int b,
+            float lax, float lay, float laz, float lbx, float lby, float lbz,
+            float length, float stiffness, float damping, float hardening, float breakDistance) {
+        return RimeNative.addSpringJoint(p(), a, b, lax, lay, laz, lbx, lby, lbz,
+                length, stiffness, damping, hardening, breakDistance);
+    }
+
+    public int addSpringJoint(int a, int b, float length, float stiffness, float damping) {
+        return addSpringJoint(a, b, 0f, 0f, 0f, 0f, 0f, 0f, length, stiffness, damping, 0f, 0f);
+    }
+
+    public boolean removeSpringJoint(int handle) { return RimeNative.removeSpringJoint(p(), handle); }
+    public int springCount() { return RimeNative.springCount(p()); }
+
+    public RimeSpringInfo getSpringInfo(int index) {
+        if (RimeNative.getSpringInfo(p(), index, idBuf, springDataBuf)) {
+            return new RimeSpringInfo(idBuf[0], idBuf[1],
+                    springDataBuf[0], springDataBuf[1], springDataBuf[2]);
         }
         return null;
     }

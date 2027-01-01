@@ -164,4 +164,44 @@ final class RimeNative {
     static native int jointCount(long world);
 
     static native boolean getJointInfo(long world, int index, int[] ids, float[] data);
+
+    /* 0.7.0: realism fields, materials, spring joints */
+    static native void setWind(long world, float x, float y, float z);
+    static native void getWind(long world, float[] out3);
+    static native void setAirViscosity(long world, float v);
+    static native float getAirViscosity(long world);
+    static native void setMagnusEnabled(long world, boolean enabled);
+    static native boolean isMagnusEnabled(long world);
+    static native void setMagnusCoefficient(long world, float v);
+    static native float getMagnusCoefficient(long world);
+    static native void setAtmosphereEnabled(long world, boolean enabled);
+    static native boolean isAtmosphereEnabled(long world);
+    static native void setFluidViscosity(long world, float v);
+    static native float getFluidViscosity(long world);
+    static native void setFluidFlow(long world, float x, float y, float z);
+    static native void getFluidFlow(long world, float[] out3);
+    static native void setAddedMassEnabled(long world, boolean enabled);
+    static native boolean isAddedMassEnabled(long world);
+    static native void setFrameOmega(long world, float x, float y, float z);
+    static native void getFrameOmega(long world, float[] out3);
+    static native void setFrameOrigin(long world, float x, float y, float z);
+    static native void getFrameOrigin(long world, float[] out3);
+    static native void setFixedSubsteps(long world, int n);
+    static native int getFixedSubsteps(long world);
+    static native boolean setMaterial(long world, int id, int preset);
+    static native int getMaterial(long world, int id);
+    static native void setRestitutionThreshold(long world, int id, float v);
+    static native float getRestitutionThreshold(long world, int id);
+    static native void setRestitutionDecay(long world, int id, float v);
+    static native float getRestitutionDecay(long world, int id);
+    static native void setStribeckVelocity(long world, int id, float v);
+    static native float getStribeckVelocity(long world, int id);
+    static native void setMagnusFactor(long world, int id, float v);
+    static native float getMagnusFactor(long world, int id);
+    static native int addSpringJoint(long world, int a, int b,
+            float lax, float lay, float laz, float lbx, float lby, float lbz,
+            float length, float stiffness, float damping, float hardening, float breakDistance);
+    static native boolean removeSpringJoint(long world, int handle);
+    static native int springCount(long world);
+    static native boolean getSpringInfo(long world, int index, int[] ids, float[] data);
 }

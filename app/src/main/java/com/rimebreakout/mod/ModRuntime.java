@@ -23,20 +23,30 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
 /**
- * 模组运行时：加载 files/mods 与内置模组、管理开关与设置、执行脚本钩子与场景扩展。
+ * 模组运行时：加载 files/mods 下的模组，管理依赖拓扑、开关、设置、资源与脚本钩子。
  *
  * 模组目录 files/mods/<id>/ 结构：
- *   mod.txt   清单（KV 格式；declare 为静态挂载点声明，hooks 为动作/场景默认属性）
- *   mod.js    自定脚本语言（见 Script）
- *   state.txt mod.get / mod.set 持久化的运行期数据
+ *   mod.txt 或 mod.json  清单（KV / JSON；declare 为静态挂载点，hooks 为默认属性）
+ *   mod.js               自定脚本语言（见 Script）
+ *   assets/*             只读文本资源（由 mod.asset(name) 访问）
+ *   state.txt            mod.get / mod.set 持久化的运行期数据
+ *
+ * 加载流程：扫描目录 → 清单解析与 API/版本校验 → 依赖拓扑排序（检测循环与缺失依赖）→
+ * 冲突检测 → 编译脚本与声明 → 恢复开关与设置 → 派发 mod_enabled。支持 reload() 热重载与
+ * uninstall(id) 卸载；诊断记录由 loadReport() 查询。
  */
 public final class ModRuntime {
     public static final String DIR = "mods";
     public static final String MANIFEST = "mod.txt";
+    public static final String MANIFEST_JSON = "mod.json";
     public static final String SCRIPT = "mod.js";
     public static final String STATE = "state.txt";
+    public static final String ASSETS = "assets";
     public static final int MAX_MODS = 32;
     public static final int MAX_STEPS = 20000;
+    public static final int API_VERSION = ModManifest.API_VERSION;
+    public static final int MAX_ASSET_FILES = 16;
+    public static final int MAX_ASSET_BYTES = 64 * 1024;
 
     public interface ToastSink {
         void onToast(String title, String text);
@@ -48,6 +58,23 @@ public final class ModRuntime {
         Object get(String key, Object def);
 
         Object set(String key, Object value);
+    }
+
+    /** 单个模组的加载诊断记录。 */
+    public static final class LoadRecord {
+        public final String id;
+        public final String stage;
+        public final long elapsedMs;
+        public final String error;
+        public final String warnings;
+
+        LoadRecord(String id, String stage, long elapsedMs, String error, String warnings) {
+            this.id = id;
+            this.stage = stage;
+            this.elapsedMs = elapsedMs;
+            this.error = error;
+            this.warnings = warnings;
+        }
     }
 
     public static final class SettingItem {
@@ -103,6 +130,11 @@ public final class ModRuntime {
         public final ModManifest manifest;
         public final List<String> declared = new ArrayList<>();
         public final Script script;
+        public final Map<String, String> assets = new LinkedHashMap<>();
+        public String manifestFile = "";
+        public String loadStage = "created";
+        public long loadMs;
+        public boolean folded = true;
         final ModHost host;
         public boolean enabled = true;
         public boolean placeholder;
@@ -166,10 +198,13 @@ public final class ModRuntime {
     private final List<Mod> mods = new ArrayList<>();
     private final Map<String, Mod> byId = new LinkedHashMap<>();
     private final List<SettingItem> settings = new ArrayList<>();
+    private final List<LoadRecord> loadReport = new ArrayList<>();
+    private final Map<String, Boolean> foldedState = new LinkedHashMap<>();
     private GameSession session;
     private GameCore core;
     private final Scene scene = new Scene();
     private double sceneTick;
+    private long lastLoadMs;
 
     public ModRuntime(File dataDir) {
         this.dataDir = dataDir;
@@ -219,9 +254,17 @@ public final class ModRuntime {
     // ------------------------------------------------------------------ 加载
 
     public void loadAll() {
+        long t0 = System.currentTimeMillis();
         mods.clear();
         byId.clear();
         settings.clear();
+        loadReport.clear();
+        foldedState.clear();
+        Map<String, String> prefs = readPrefs();
+        for (Map.Entry<String, String> e : prefs.entrySet()) {
+            if (e.getKey().startsWith("fold.")) foldedState.put(e.getKey().substring(5), "1".equals(e.getValue()));
+        }
+        List<Mod> loaded = new ArrayList<>();
         File root = new File(dataDir, DIR);
         if (root.isDirectory()) {
             File[] dirs = root.listFiles();
@@ -235,17 +278,196 @@ public final class ModRuntime {
                 for (File d : dirs) {
                     if (!d.isDirectory()) continue;
                     Mod m = readDir(d);
-                    if (m != null) register(m);
+                    if (m != null) loaded.add(m);
                 }
             }
         }
+        if (loaded.size() > MAX_MODS) warnLimit(loaded);
+        List<Mod> ordered = resolveDependencies(loaded);
+        for (Mod m : ordered) register(m);
         for (Mod m : mods) {
             if (m.placeholder || m.failed) continue;
             Boolean w = whitelisted(m.id);
             if (w != null) m.enabled = w;
+            m.folded = foldedState.containsKey(m.id) ? foldedState.get(m.id) : true;
             if (m.enabled) runOn(m, "mod_enabled", new double[0]);
         }
         rebuildSettings();
+        lastLoadMs = System.currentTimeMillis() - t0;
+    }
+
+    /** 热重载：保留开关与设置偏好，重新扫描目录并编译全部模组。 */
+    public void reload() {
+        loadAll();
+        if (session != null) session.onModsChanged();
+    }
+
+    /** 卸载模组（删除目录并清理偏好），返回是否成功。 */
+    public boolean uninstall(String id) {
+        Mod m = byId.get(id);
+        if (m == null || m.builtin || m.dir.isEmpty()) return false;
+        File dir = new File(m.dir);
+        if (!deleteTree(dir)) return false;
+        Map<String, String> p = readPrefs();
+        boolean changed = false;
+        List<String> drop = new ArrayList<>();
+        for (String k : p.keySet()) {
+            if (k.equals("on." + id) || k.startsWith("fold." + id + ".") || k.equals("fold." + id)
+                    || k.startsWith("set." + id + ".")) drop.add(k);
+        }
+        for (String k : drop) { p.remove(k); changed = true; }
+        if (changed) writePrefs(p);
+        reload();
+        return true;
+    }
+
+    public List<LoadRecord> loadReport() {
+        return new ArrayList<>(loadReport);
+    }
+
+    public long lastLoadMs() {
+        return lastLoadMs;
+    }
+
+    public boolean isFolded(String id) {
+        Boolean v = foldedState.get(id);
+        return v == null ? true : v;
+    }
+
+    public void setFolded(String id, boolean folded) {
+        foldedState.put(id, folded);
+        Mod m = byId.get(id);
+        if (m != null) m.folded = folded;
+        Map<String, String> p = readPrefs();
+        p.put("fold." + id, folded ? "1" : "0");
+        writePrefs(p);
+    }
+
+    public int apiVersion() {
+        return API_VERSION;
+    }
+
+    private void warnLimit(List<Mod> loaded) {
+        for (int i = MAX_MODS; i < loaded.size(); i++) {
+            Mod m = loaded.get(i);
+            m.failed = true;
+            m.loadStage = "limit";
+            m.error = "mod count exceeds " + MAX_MODS;
+        }
+    }
+
+    /** 依赖拓扑排序：先剔除版本/API 不兼容者，再按 requires 与 load_after 拓扑排序，检测循环与冲突。 */
+    private List<Mod> resolveDependencies(List<Mod> loaded) {
+        Map<String, Mod> all = new LinkedHashMap<>();
+        for (Mod m : loaded) all.put(m.id, m);
+        // 1. 清单版本与 API 校验
+        for (Mod m : loaded) {
+            if (m.failed) continue;
+            m.loadStage = "compat";
+            if (m.manifest.apiVersion < 1 || m.manifest.apiVersion > API_VERSION) {
+                fail(m, "unsupported api_version " + m.manifest.apiVersion + " (engine supports 1.." + API_VERSION + ")");
+                continue;
+            }
+            if (!ModManifest.satisfies(ModManifest.CURRENT_ENGINE, m.manifest.engineVersion)) {
+                fail(m, "requires engine " + m.manifest.engineVersion + ", current " + ModManifest.CURRENT_ENGINE);
+                continue;
+            }
+            if (!ModManifest.satisfies(ModManifest.CURRENT_GAME, m.manifest.gameVersion)) {
+                fail(m, "requires game " + m.manifest.gameVersion + ", current " + ModManifest.CURRENT_GAME);
+                continue;
+            }
+        }
+        // 2. 依赖与冲突校验
+        for (Mod m : loaded) {
+            if (m.failed) continue;
+            m.loadStage = "deps";
+            for (String dep : m.manifest.requires) {
+                Mod other = all.get(dep);
+                if (other == null || other.failed) {
+                    fail(m, "missing or failed dependency '" + dep + "'");
+                    break;
+                }
+            }
+            if (m.failed) continue;
+            for (String c : m.manifest.conflicts) {
+                if (all.containsKey(c) && !all.get(c).failed) {
+                    fail(m, "conflicts with '" + c + "'");
+                    break;
+                }
+            }
+        }
+        // 3. Kahn 拓扑排序（依赖先加载，同层按 priority + id）
+        List<Mod> ready = new ArrayList<>();
+        Map<String, Integer> indeg = new LinkedHashMap<>();
+        Map<String, List<String>> edges = new LinkedHashMap<>();
+        for (Mod m : loaded) {
+            if (m.failed) continue;
+            int deg = 0;
+            for (String dep : m.manifest.requires) {
+                if (all.containsKey(dep) && !all.get(dep).failed) { deg++; addEdge(edges, dep, m.id); }
+            }
+            for (String after : m.manifest.loadAfter) {
+                if (all.containsKey(after) && !all.get(after).failed && !m.manifest.requires.contains(after)) {
+                    deg++; addEdge(edges, after, m.id);
+                }
+            }
+            indeg.put(m.id, deg);
+            if (deg == 0) ready.add(m);
+        }
+        Comparator<Mod> order = new Comparator<Mod>() {
+            @Override
+            public int compare(Mod a, Mod b) {
+                if (a.manifest.priority != b.manifest.priority) return a.manifest.priority < b.manifest.priority ? -1 : 1;
+                return a.id.compareTo(b.id);
+            }
+        };
+        Collections.sort(ready, order);
+        List<Mod> result = new ArrayList<>();
+        while (!ready.isEmpty()) {
+            Mod cur = ready.remove(0);
+            result.add(cur);
+            List<String> next = edges.get(cur.id);
+            if (next != null) {
+                for (String nid : next) {
+                    Integer d = indeg.get(nid);
+                    if (d == null) continue;
+                    d = d - 1;
+                    indeg.put(nid, d);
+                    if (d == 0) {
+                        Mod nm = all.get(nid);
+                        if (nm != null) {
+                            ready.add(nm);
+                            Collections.sort(ready, order);
+                        }
+                    }
+                }
+            }
+        }
+        int expected = 0;
+        for (Mod m : loaded) if (!m.failed) expected++;
+        if (result.size() < expected) {
+            for (Mod m : loaded) {
+                if (m.failed || result.contains(m)) continue;
+                fail(m, "circular dependency detected");
+            }
+        }
+        for (Mod m : result) if (!m.failed) m.loadStage = "ready";
+        // 失败模组也保留在列表中，便于设置页显示诊断信息
+        for (Mod m : loaded) if (m.failed) result.add(m);
+        return result;
+    }
+
+    private static void addEdge(Map<String, List<String>> edges, String from, String to) {
+        List<String> l = edges.get(from);
+        if (l == null) { l = new ArrayList<>(); edges.put(from, l); }
+        if (!l.contains(to)) l.add(to);
+    }
+
+    private void fail(Mod m, String msg) {
+        m.failed = true;
+        m.loadStage = "failed";
+        m.error = msg;
+        warn(m, msg);
     }
 
     private void addBroken(String id, String msg) {
@@ -256,6 +478,7 @@ public final class ModRuntime {
         mf.version = "?";
         Mod m = new Mod(this, id, "", false, mf);
         m.failed = true;
+        m.loadStage = "manifest";
         m.error = msg;
         register(m);
     }
@@ -264,26 +487,73 @@ public final class ModRuntime {
         if (mods.size() >= MAX_MODS) return;
         mods.add(m);
         byId.put(m.id, m);
+        loadReport.add(new LoadRecord(m.id, m.loadStage, m.loadMs, m.error, m.warnings.toString()));
     }
 
     private Mod readDir(File dir) {
+        long t0 = System.currentTimeMillis();
         String fallback = sanitize(dir.getName());
         try {
-            File mf = new File(dir, MANIFEST);
+            File mf = new File(dir, MANIFEST_JSON);
+            String mfName = MANIFEST_JSON;
             if (!mf.isFile()) {
-                addBroken(fallback, "missing " + MANIFEST);
-                return null;
+                mf = new File(dir, MANIFEST);
+                mfName = MANIFEST;
+            }
+            if (!mf.isFile()) {
+                return broken(fallback, "missing " + MANIFEST + " / " + MANIFEST_JSON, t0);
             }
             ModManifest m = ModManifest.parse(readText(mf));
             Mod mod = new Mod(this, m.id, dir.getPath(), false, m);
+            mod.manifestFile = mfName;
+            mod.loadStage = "manifest";
             readState(mod, dir);
+            readAssets(mod, dir);
             File js = new File(dir, SCRIPT);
             String script = js.isFile() ? readText(js) : "";
             compileMod(mod, script);
+            mod.loadStage = mod.failed ? "failed" : "ready";
+            mod.loadMs = System.currentTimeMillis() - t0;
             return mod;
         } catch (Exception e) {
-            addBroken(fallback, e.getMessage() == null ? e.toString() : e.getMessage());
-            return null;
+            return broken(fallback, e.getMessage() == null ? e.toString() : e.getMessage(), t0);
+        }
+    }
+
+    private Mod broken(String id, String msg, long t0) {
+        ModManifest mf = new ModManifest();
+        mf.id = id;
+        mf.name = id;
+        mf.nameEn = id;
+        mf.version = "?";
+        Mod m = new Mod(this, id, "", false, mf);
+        m.failed = true;
+        m.loadStage = "manifest";
+        m.error = msg;
+        m.loadMs = System.currentTimeMillis() - t0;
+        return m;
+    }
+
+    private void readAssets(Mod mod, File dir) {
+        File assetsDir = new File(dir, ASSETS);
+        if (!assetsDir.isDirectory()) return;
+        File[] fs = assetsDir.listFiles();
+        if (fs == null) return;
+        Arrays.sort(fs, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) { return a.getName().compareTo(b.getName()); }
+        });
+        int count = 0;
+        for (File f : fs) {
+            if (!f.isFile() || count++ >= MAX_ASSET_FILES) continue;
+            if (f.length() > MAX_ASSET_BYTES) {
+                warn(mod, "asset '" + f.getName() + "' exceeds " + MAX_ASSET_BYTES + " bytes");
+                continue;
+            }
+            try {
+                mod.assets.put(f.getName(), readText(f));
+            } catch (Exception ignored) {
+            }
         }
     }
 
@@ -363,21 +633,24 @@ public final class ModRuntime {
     private void setWhitelisted(String id, boolean on) {
         Map<String, String> p = readPrefs();
         p.put("on." + id, on ? "1" : "0");
-        try {
-            StringBuilder sb = new StringBuilder();
-            for (Map.Entry<String, String> e : p.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-            writeText(prefsFile(), sb.toString());
-        } catch (Exception ignored) {
-        }
+        writePrefs(p);
     }
 
     private void saveSettingPref(String modId, String key, Object v) {
         Map<String, String> p = readPrefs();
         p.put("set." + modId + "." + key, MiniJson.write(v));
+        writePrefs(p);
+    }
+
+    private void writePrefs(Map<String, String> p) {
         try {
             StringBuilder sb = new StringBuilder();
             for (Map.Entry<String, String> e : p.entrySet()) sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
-            writeText(prefsFile(), sb.toString());
+            File target = prefsFile();
+            File tmp = new File(dataDir, ".mod_prefs.tmp");
+            writeText(tmp, sb.toString());
+            if (target.exists() && !target.delete()) return;
+            tmp.renameTo(target);
         } catch (Exception ignored) {
         }
     }
@@ -659,9 +932,8 @@ public final class ModRuntime {
 
     /** 应用所有已启用模组对场景的修改：先写入基础场景数据，再执行 scene 钩子与声明。 */
     public void renderScene(float[] out) {
-        if (session == null) return;
         scene.begin(null, 0, 0);
-        scene.packBase(session);
+        if (session != null) scene.packBase(session);
         for (Mod m : mods) {
             if (!m.enabled || m.failed || m.placeholder) continue;
             try {
@@ -684,10 +956,12 @@ public final class ModRuntime {
     }
 
     private Object hostCall(Mod mod, String name, List<Object> args) {
+        String key;
         switch (name) {
             case "get":
             case "state_get": {
-                Object v = args.size() > 0 ? mod.state.get(String.valueOf(args.get(0))) : null;
+                key = args.size() > 0 ? String.valueOf(args.get(0)) : "";
+                Object v = mod.state.get(key);
                 return v == null ? (args.size() > 1 ? args.get(1) : 0.0) : v;
             }
             case "set":
@@ -699,11 +973,77 @@ public final class ModRuntime {
                 }
                 return 0.0;
             }
+            case "asset": {
+                if (args.isEmpty()) return args.size() > 1 ? args.get(1) : "";
+                String a = mod.assets.get(String.valueOf(args.get(0)));
+                return a == null ? (args.size() > 1 ? args.get(1) : "") : a;
+            }
+            case "assets": {
+                List<Object> out = new ArrayList<>();
+                out.addAll(mod.assets.keySet());
+                return out;
+            }
+            case "setting":
+            case "get_setting": {
+                Object v = args.size() > 0 ? mod.settings.get(String.valueOf(args.get(0))) : null;
+                return v == null ? (args.size() > 1 ? args.get(1) : 0.0) : v;
+            }
+            case "set_setting": {
+                if (args.size() >= 2) {
+                    setSetting(mod.id, String.valueOf(args.get(0)), args.get(1));
+                    return args.get(1);
+                }
+                return 0.0;
+            }
             case "toast":
                 if (args.size() > 0 && toastSink != null) toastSink.onToast(mod.manifest.displayName(1), String.valueOf(args.get(0)));
                 return 0.0;
+            case "log":
+                return 0.0;
+            case "warn":
+            case "error":
+                warn(mod, args.isEmpty() ? "warn" : String.valueOf(args.get(0)));
+                return 0.0;
             case "now":
                 return (double) (System.currentTimeMillis() / 1000L);
+            case "millis":
+                return (double) System.currentTimeMillis();
+            case "random":
+                return Math.random();
+            case "random_int": {
+                int n = args.isEmpty() ? 0 : (int) dbl(args.get(0), 0);
+                return n <= 0 ? 0.0 : (double) (int) (Math.random() * n);
+            }
+            case "id":
+                return mod.id;
+            case "name":
+                return mod.manifest.displayName(1);
+            case "version":
+                return mod.manifest.version;
+            case "enabled":
+                return mod.enabled ? 1.0 : 0.0;
+            case "api_version":
+                return (double) API_VERSION;
+            case "engine_version":
+                return com.rime.physics.RimeWorld.version();
+            case "game_version":
+                return ModManifest.CURRENT_GAME;
+            case "has_mod": {
+                key = args.size() > 0 ? String.valueOf(args.get(0)) : "";
+                return byId.containsKey(key) ? 1.0 : 0.0;
+            }
+            case "mod_enabled": {
+                key = args.size() > 0 ? String.valueOf(args.get(0)) : "";
+                return isEnabled(key) ? 1.0 : 0.0;
+            }
+            case "mod_version": {
+                key = args.size() > 0 ? String.valueOf(args.get(0)) : "";
+                Mod other = byId.get(key);
+                return other == null ? "" : other.manifest.version;
+            }
+            case "reload":
+                reload();
+                return 1.0;
             default:
                 warn(mod, "unknown function '" + name + "'");
                 return 0.0;
@@ -721,13 +1061,15 @@ public final class ModRuntime {
         public boolean ok;
         public String modId = "";
         public String name = "";
+        public int apiVersion = 1;
+        public int assetCount = 0;
         public String error = "";
     }
 
     /**
-     * 导入 zip 模组包。包内根目录（或唯一一层子目录）需包含 mod.txt，可选 mod.js。
-     * 危险路径（绝对路径 / ..）、系统垃圾文件会被忽略，只读取 mod.txt 与 mod.js，
-     * 并通过 ModManifest 与脚本编译器校验后才写入 files/rime/mods/&lt;id&gt;/。
+     * 导入 zip 模组包。包内根目录（或唯一一层子目录）需包含 mod.txt 或 mod.json，
+     * 可选 mod.js 与 assets/* 文本资源。危险路径（绝对路径 / ..）、系统垃圾文件会被忽略；
+     * 清单、API 版本、脚本语法与资源限制全部校验通过后才原子写入 files/rime/mods/&lt;id&gt;/。
      */
     public ImportResult importZip(byte[] zipBytes) {
         ImportResult res = new ImportResult();
@@ -753,20 +1095,24 @@ public final class ModRuntime {
                 }
                 String raw = en.getName().replace('\\', '/');
                 while (raw.startsWith("./")) raw = raw.substring(2);
-                if (raw.isEmpty() || raw.startsWith("/") || raw.contains("../") || raw.endsWith("/..") || raw.equals("..")) {
+                if (raw.isEmpty() || raw.startsWith("/") || raw.contains("../") || raw.endsWith("/..") || raw.equals("..") || raw.indexOf('\0') >= 0) {
                     continue;
                 }
                 if (raw.startsWith("__MACOSX/")) continue;
                 String base = raw.substring(raw.lastIndexOf('/') + 1);
                 if (base.startsWith("._") || base.isEmpty()) continue;
-                boolean wanted = base.equals(MANIFEST) || base.equals(SCRIPT);
+                boolean isManifest = base.equals(MANIFEST) || base.equals(MANIFEST_JSON);
+                boolean isScript = base.equals(SCRIPT);
+                boolean isAsset = (raw.startsWith(ASSETS + "/") || raw.contains("/" + ASSETS + "/")) && base.length() <= 64;
+                boolean wanted = isManifest || isScript || isAsset;
                 ByteArrayOutputStream keep = wanted ? new ByteArrayOutputStream() : null;
                 int fileBytes = 0;
                 int r;
                 while ((r = zin.read(buf)) >= 0) {
                     if (r == 0) continue;
                     fileBytes += r;
-                    if (fileBytes > MAX_FILE_BYTES || totalBytes + fileBytes > MAX_TOTAL_BYTES) {
+                    int limit = isAsset ? MAX_ASSET_BYTES : MAX_FILE_BYTES;
+                    if (fileBytes > limit || totalBytes + fileBytes > MAX_TOTAL_BYTES) {
                         res.error = "package file too large";
                         return res;
                     }
@@ -782,12 +1128,12 @@ public final class ModRuntime {
             res.error = "invalid zip: " + (e.getMessage() == null ? e.toString() : e.getMessage());
             return res;
         }
-        // 选择最浅层且唯一的 mod.txt
+        // 选择最浅层且唯一的清单（mod.txt 或 mod.json）
         List<String> cands = new ArrayList<>();
         int bestDepth = Integer.MAX_VALUE;
         for (String p : files.keySet()) {
             String base = p.substring(p.lastIndexOf('/') + 1);
-            if (!base.equals(MANIFEST)) continue;
+            if (!base.equals(MANIFEST) && !base.equals(MANIFEST_JSON)) continue;
             int depth = p.contains("/") ? p.split("/").length - 1 : 0;
             if (depth < bestDepth) {
                 bestDepth = depth;
@@ -798,21 +1144,30 @@ public final class ModRuntime {
             }
         }
         if (cands.isEmpty()) {
-            res.error = "missing " + MANIFEST + " in package";
+            res.error = "missing " + MANIFEST + " or " + MANIFEST_JSON + " in package";
             return res;
         }
         if (cands.size() > 1) {
-            res.error = "multiple " + MANIFEST + " found in package";
+            res.error = "multiple manifests found in package";
             return res;
         }
         String manifestPath = cands.get(0);
+        String manifestName = manifestPath.substring(manifestPath.lastIndexOf('/') + 1);
         String prefix = manifestPath.contains("/") ? manifestPath.substring(0, manifestPath.lastIndexOf('/') + 1) : "";
         String mfText = new String(files.get(manifestPath), StandardCharsets.UTF_8);
         ModManifest mf;
         try {
             mf = ModManifest.parse(mfText);
         } catch (ModManifest.ParseError e) {
-            res.error = MANIFEST + ": " + e.getMessage();
+            res.error = manifestName + ": " + e.getMessage();
+            return res;
+        }
+        if (!ModManifest.satisfies(ModManifest.CURRENT_ENGINE, mf.engineVersion)) {
+            res.error = "requires engine " + mf.engineVersion + ", current " + ModManifest.CURRENT_ENGINE;
+            return res;
+        }
+        if (!ModManifest.satisfies(ModManifest.CURRENT_GAME, mf.gameVersion)) {
+            res.error = "requires game " + mf.gameVersion + ", current " + ModManifest.CURRENT_GAME;
             return res;
         }
         byte[] scBytes = files.get(prefix + SCRIPT);
@@ -830,6 +1185,17 @@ public final class ModRuntime {
                 return res;
             }
         }
+        List<Map.Entry<String, byte[]>> assetEntries = new ArrayList<>();
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            String p = e.getKey();
+            if (p.startsWith(ASSETS + "/") || p.contains("/" + ASSETS + "/")) {
+                assetEntries.add(e);
+            }
+        }
+        if (assetEntries.size() > MAX_ASSET_FILES) {
+            res.error = "too many assets (limit " + MAX_ASSET_FILES + ")";
+            return res;
+        }
         File modsRoot = new File(dataDir, DIR);
         if (!modsRoot.isDirectory() && !modsRoot.mkdirs()) {
             res.error = "cannot create mods dir";
@@ -838,8 +1204,16 @@ public final class ModRuntime {
         File tmp = new File(modsRoot, "." + mf.id + ".importing");
         deleteTree(tmp);
         try {
-            writeText(new File(tmp, MANIFEST), mfText);
+            writeText(new File(tmp, manifestName), mfText);
             if (scBytes != null) writeText(new File(tmp, SCRIPT), scText);
+            for (Map.Entry<String, byte[]> e : assetEntries) {
+                String rel = e.getKey();
+                int ai = rel.indexOf(ASSETS + "/");
+                String name = rel.substring(ai + ASSETS.length() + 1);
+                if (name.isEmpty() || name.contains("/") || name.contains("..")) continue;
+                writeText(new File(new File(tmp, ASSETS), name), new String(e.getValue(), StandardCharsets.UTF_8));
+                res.assetCount++;
+            }
             File target = new File(modsRoot, mf.id);
             if (target.exists() && !deleteTree(target)) {
                 res.error = "cannot replace existing mod";
@@ -859,6 +1233,7 @@ public final class ModRuntime {
         res.ok = true;
         res.modId = mf.id;
         res.name = mf.displayName(0);
+        res.apiVersion = mf.apiVersion;
         return res;
     }
 

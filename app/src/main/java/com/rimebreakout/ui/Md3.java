@@ -591,6 +591,7 @@ public final class Md3 {
 
     public static TextView chip(Context c, String text, boolean selected, float sp) {
         TextView v = new PressTextView(c);
+        v.setText(text);
         v.setGravity(Gravity.CENTER);
         v.setIncludeFontPadding(false);
         v.setClickable(true);
