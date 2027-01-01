@@ -467,6 +467,7 @@ public final class Md3 {
         row.setClickable(true);
         row.setFocusable(true);
         noFocusHighlight(row);
+        row.setBackground(new RippleDrawable(rippleTint(), null, null));
         row.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -926,12 +927,13 @@ public final class Md3 {
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             Context c = getContext();
+            // 视觉轨道保持规范尺寸，View 扩展到 48dp 最小触摸目标。
             if (STYLE == Theme.STYLE_HYPER) {
-                setMeasuredDimension(dp(c, 48), dp(c, 36));
+                setMeasuredDimension(dp(c, 52), dp(c, 48));
             } else if (STYLE == Theme.STYLE_COMIC) {
-                setMeasuredDimension(dp(c, 56), dp(c, 40));
+                setMeasuredDimension(dp(c, 60), dp(c, 48));
             } else {
-                setMeasuredDimension(dp(c, 52), dp(c, 40));
+                setMeasuredDimension(dp(c, 56), dp(c, 48));
             }
         }
 
@@ -959,27 +961,30 @@ public final class Md3 {
                 trackPath.addRoundRect(trackRect, r, r, Path.Direction.CW);
                 track.setColor(Theme.mix(0xFFE5E7EB, PRIMARY, t));
                 canvas.drawPath(trackPath, track);
+                stroke.setStrokeWidth(dp(c, 1));
+                stroke.setColor((OUTLINE_VARIANT & 0x00FFFFFF) | 0x38000000);
+                canvas.drawPath(trackPath, stroke);
                 if (isPressed()) {
-                    // 按压态层裁剪在轨道内，避免越界灰圆与 thumb 染色。
-                    pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x24000000);
+                    // 以 thumb 为中心的柔和态层，裁剪在 View 内，不越界、不染灰 thumb。
+                    pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x1F000000);
                     canvas.save();
-                    canvas.clipPath(trackPath);
-                    canvas.drawCircle(cx, top + r, dp(c, 14), pressBg);
+                    canvas.clipRect(0, 0, w, h);
+                    canvas.drawCircle(cx, top + r, dp(c, 16), pressBg);
                     canvas.restore();
                 }
                 thumb.setColor(0xFFFFFFFF);
                 canvas.drawCircle(cx, top + r, dp(c, 10), thumb);
                 stroke.setStrokeWidth(dp(c, 1));
-                stroke.setColor(0x33000000);
+                stroke.setColor(0x2B000000);
                 canvas.drawCircle(cx, top + r, dp(c, 10), stroke);
                 return;
             }
             if (STYLE == Theme.STYLE_COMIC) {
                 float tw = dp(c, 50);
                 float th = dp(c, 28);
-                float left = 0;
-                float top = dp(c, 2);
                 float sh = dp(c, 3);
+                float left = (w - tw - sh) * 0.5f;
+                float top = (h - th - sh) * 0.5f;
                 // 硬阴影
                 track.setColor(CARD_SHADOW_COLOR);
                 canvas.drawRect(left + sh, top + sh, left + tw + sh, top + th + sh, track);
@@ -1007,7 +1012,7 @@ public final class Md3 {
                 }
                 return;
             }
-            // Material 3：完整圆角轨道 + 始终保留的描边 + 平滑色彩插值与 thumb 位移
+            // Material 3：52×32 规范轨道、24→28 thumb；开态无描边，关态 1dp outline 平滑淡出
             float tw = dp(c, 52);
             float th = dp(c, 32);
             float left = (w - tw) * 0.5f;
@@ -1020,20 +1025,30 @@ public final class Md3 {
             trackPath.addRoundRect(trackRect, r, r, Path.Direction.CW);
             track.setColor(Theme.mix(SURFACE_CONTAINER_HIGHEST, PRIMARY, t));
             canvas.drawPath(trackPath, track);
+            if (t < 0.999f) {
+                stroke.setStrokeWidth(dp(c, 1));
+                stroke.setColor((OUTLINE & 0x00FFFFFF) | (((int) ((1f - t) * 255)) << 24));
+                canvas.drawPath(trackPath, stroke);
+            }
             if (isPressed()) {
-                // 以 thumb 为中心的 M3 state layer，限制在轨道内且位于 thumb 下方。
-                pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x26000000);
+                // M3 state layer：以 thumb 为中心的 40dp 圆，裁剪在 View 内、位于 thumb 下方。
+                pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x1F000000);
                 canvas.save();
-                canvas.clipPath(trackPath);
-                canvas.drawCircle(tx, cy, dp(c, 18), pressBg);
+                canvas.clipRect(0, 0, w, h);
+                canvas.drawCircle(tx, cy, dp(c, 20), pressBg);
                 canvas.restore();
             }
-            stroke.setStrokeWidth(dp(c, 1.2f));
-            stroke.setColor(Theme.mix(OUTLINE, PRIMARY, t));
-            canvas.drawPath(trackPath, stroke);
             float td = dp(c, 24) + dp(c, 4) * t;
             thumb.setColor(Theme.mix(OUTLINE, ON_PRIMARY, t));
+            // M3 规范 thumb 1dp elevation，让白色滑块温和浮起而非硬贴在轨道上。
+            if (t > 0.5f) {
+                thumb.setShadowLayer(dp(c, 1.4f), 0, dp(c, 0.6f),
+                        (ON_SURFACE & 0x00FFFFFF) | 0x2E000000);
+            } else {
+                thumb.setShadowLayer(0, 0, 0, 0);
+            }
             canvas.drawCircle(tx, cy, td * 0.5f, thumb);
+            thumb.setShadowLayer(0, 0, 0, 0);
         }
     }
 
