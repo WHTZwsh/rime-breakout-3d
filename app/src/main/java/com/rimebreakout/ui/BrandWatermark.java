@@ -23,20 +23,17 @@ import java.io.InputStream;
  * 以独立顶层面板窗口（TYPE_APPLICATION_PANEL）挂载，层级高于 Activity 及所有
  * 应用内 Dialog（设置、关于、提示、弹窗与 dim 遮罩），因此不会被任何界面覆盖遮挡；
  * 同时设置 FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE，完全穿透触摸与焦点。
- * 无关闭按钮、不读任何设置开关、不参与动效，应用打开即一直显示。
+ * 透明背景、无卡片底衬，无关闭按钮、不读任何设置开关、不参与动效，应用打开即一直显示。
  */
 public final class BrandWatermark extends View {
     private static final String ASSET = "rime_logo.png";
     private static final float ASPECT = 240f / 640f; // 原版 SVG 640x240
     private static Bitmap cachedLogo;
 
-    private final Paint backing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint logoPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint fallbackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF cardRect = new RectF();
     private final RectF logoRect = new RectF();
     private final Bitmap logo;
-    private final float pad;
     private final float logoW;
     private final float logoH;
 
@@ -47,14 +44,10 @@ public final class BrandWatermark extends View {
         super(c);
         float d = c.getResources().getDisplayMetrics().density;
         int screenW = c.getResources().getDisplayMetrics().widthPixels;
-        pad = 5f * d;
-        // 基准 176dp 宽，窄屏按比例收敛，避免遮挡游戏交互区
-        float maxW = Math.min(176f * d, screenW * 0.46f);
-        logoW = Math.round(maxW);
+        // 基准 108dp 宽，窄屏按比例收敛，透明背景不遮挡游戏画面
+        logoW = Math.round(Math.min(108f * d, screenW * 0.30f));
         logoH = Math.round(logoW * ASPECT);
 
-        backing.setColor(0xD4050812);
-        backing.setStyle(Paint.Style.FILL);
         logoPaint.setStyle(Paint.Style.FILL);
         fallbackPaint.setStyle(Paint.Style.FILL);
 
@@ -96,8 +89,8 @@ public final class BrandWatermark extends View {
         int margin = Math.round(10f * d);
         try {
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
-                    Math.round(wm.logoW + wm.pad * 2f),
-                    Math.round(wm.logoH + wm.pad * 2f),
+                    Math.round(wm.logoW),
+                    Math.round(wm.logoH),
                     WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -137,18 +130,13 @@ public final class BrandWatermark extends View {
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        setMeasuredDimension(Math.round(logoW + pad * 2f), Math.round(logoH + pad * 2f));
+        setMeasuredDimension(Math.round(logoW), Math.round(logoH));
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         float d = getResources().getDisplayMetrics().density;
-        float w = getWidth();
-        float h = getHeight();
-        cardRect.set(0f, 0f, w, h);
-        canvas.drawRoundRect(cardRect, 9f * d, 9f * d, backing);
-
-        logoRect.set(pad, pad, pad + logoW, pad + logoH);
+        logoRect.set(0f, 0f, getWidth(), getHeight());
         if (logo != null) {
             canvas.drawBitmap(logo, null, logoRect, logoPaint);
         } else {
