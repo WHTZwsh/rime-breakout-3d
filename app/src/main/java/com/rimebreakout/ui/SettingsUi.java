@@ -924,13 +924,9 @@ public final class SettingsUi {
 
         dlgPopupFontLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, false);
         dlgPopupFontPills = new TextView[3];
-        LinearLayout fontRow = new LinearLayout(ctx);
-        fontRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < 3; i++) {
             final int idx = i;
             TextView pill = Md3.chip(ctx, fontName(i), host.popupFont() == idx, 11.5f);
-            pill.setMinWidth(dp(48));
-            pill.setPadding(dp(8), dp(7), dp(8), dp(7));
             pill.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -941,13 +937,9 @@ public final class SettingsUi {
                 }
             });
             dlgPopupFontPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            if (i > 0) lp.leftMargin = dp(5);
-            fontRow.addView(pill, lp);
         }
         popupCard.addView(dlgPopupFontLabel, Md3.cardLp(ctx, 10));
-        popupCard.addView(scrollable(fontRow), Md3.cardLp(ctx, 6));
+        popupCard.addView(evenChipRow(dlgPopupFontPills), Md3.cardLp(ctx, 6));
 
         LinearLayout strokeHead = new LinearLayout(ctx);
         strokeHead.setOrientation(LinearLayout.HORIZONTAL);
@@ -982,14 +974,9 @@ public final class SettingsUi {
 
         dlgPopupColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, false);
         dlgPopupColorPills = new TextView[STROKE_COLORS.length];
-        LinearLayout colorRow = new LinearLayout(ctx);
-        colorRow.setOrientation(LinearLayout.HORIZONTAL);
         for (int i = 0; i < STROKE_COLORS.length; i++) {
             final int idx = i;
             TextView pill = Md3.chip(ctx, colorName(i), host.popupStrokeColor() == STROKE_COLORS[idx], 9.5f);
-            pill.setMinWidth(dp(28));
-            int sh = dp(Md3.CHIP_SHADOW_DP);
-            pill.setPadding(dp(4), dp(6), dp(4) + sh, dp(6) + sh);
             pill.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1000,13 +987,9 @@ public final class SettingsUi {
                 }
             });
             dlgPopupColorPills[i] = pill;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(3);
-            colorRow.addView(pill, lp);
         }
         popupCard.addView(dlgPopupColorLabel, Md3.cardLp(ctx, 10));
-        popupCard.addView(scrollable(colorRow), Md3.cardLp(ctx, 6));
+        popupCard.addView(evenChipRow(dlgPopupColorPills), Md3.cardLp(ctx, 6));
         return popupCard;
     }
 
@@ -1057,20 +1040,26 @@ public final class SettingsUi {
         return row;
     }
 
-    /** 四等分紧凑 chip 行：覆盖 Md3.chip 默认大内边距，保证窄栏下四档均完整可见。 */
-    private LinearLayout chipRow4(TextView... chips) {
+    /** 等分紧凑 chip 行：覆盖 Md3.chip 默认大内边距并强制单行，保证窄栏下文案不换行/裁切。 */
+    private LinearLayout evenChipRow(TextView... chips) {
         LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        int sh = dp(Md3.CHIP_SHADOW_DP);
         for (int i = 0; i < chips.length; i++) {
             chips[i].setMinWidth(0);
-            chips[i].setPadding(dp(4), dp(6), dp(4), dp(6));
+            chips[i].setSingleLine(true);
+            chips[i].setPadding(dp(3), dp(6), dp(3) + sh, dp(6) + sh);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = dp(4);
+            if (i > 0) lp.leftMargin = dp(3);
             row.addView(chips[i], lp);
         }
         return row;
+    }
+
+    private LinearLayout chipRow4(TextView... chips) {
+        return evenChipRow(chips);
     }
 
     private String fpsLimitLabel(int i) {

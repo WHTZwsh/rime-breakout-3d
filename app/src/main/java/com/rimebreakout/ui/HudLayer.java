@@ -126,6 +126,7 @@ public final class HudLayer {
         fpsView.setTextSize(12f);
         fpsView.setIncludeFontPadding(false);
         fpsView.setGravity(Gravity.CENTER);
+        fpsView.setText("-- FPS");
         fpsView.setVisibility(View.GONE);
         restyle();
     }

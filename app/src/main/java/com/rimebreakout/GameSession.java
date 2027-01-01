@@ -91,7 +91,10 @@ public final class GameSession {
     private final String[] hudTmp = new String[3];
     private long fpsLastNano = 0L;
     private int fpsFrames = 0;
-    private long lastRenderNano = 0L;
+    private volatile long lastRenderNano = 0L;
+    private final Object frameLock = new Object();
+    /** 帧槽容差：兼容 60/120Hz 显示刷新相位，避免 45fps 在 60Hz 屏退化为 30fps。 */
+    private static final long FRAME_SLOT_TOLERANCE_NANOS = 6_000_000L;
 
     public GameSession(HudSink sink) {
         this.sink = sink;
@@ -195,16 +198,16 @@ public final class GameSession {
 
     public void setShowFps(boolean value) {
         showFps = value;
-        if (!value) {
-            fpsFrames = 0;
-            fpsLastNano = 0L;
-            sink.postFps(0);
-        }
+        fpsFrames = 0;
+        fpsLastNano = 0L;
+        if (!value) sink.postFps(0);
     }
 
     public void setFpsLimit(int value) {
-        fpsLimit = value >= 0 ? value : 60;
-        lastRenderNano = 0L;
+        synchronized (frameLock) {
+            fpsLimit = value >= 0 ? value : 60;
+            lastRenderNano = 0L;
+        }
     }
 
     /** 帧率上限对应的最小帧间隔（纳秒）；0 表示不限制。 */
@@ -212,21 +215,37 @@ public final class GameSession {
         return fpsLimit > 0 ? 1_000_000_000L / fpsLimit : 0L;
     }
 
+    /**
+     * 计算下一帧许可时刻，返回 -1 表示未到帧槽应跳过。
+     * 以目标帧时刻推进相位并配合 6ms 容差，使 45 / 60 档位在 60Hz / 120Hz 屏上准确生效。
+     */
+    static long nextFrameSlotNanos(long lastRenderNano, long now, int fpsLimit) {
+        long interval = frameIntervalNanos(fpsLimit);
+        if (interval <= 0L || lastRenderNano == 0L) return now;
+        long due = lastRenderNano + interval;
+        if (now + FRAME_SLOT_TOLERANCE_NANOS < due) return -1L;
+        return now - due > interval ? now : due;
+    }
+
     /** 渲染线程按帧率上限放行一帧；返回 false 时跳过绘制与物理推进。 */
     public boolean takeFrameSlot() {
         long now = System.nanoTime();
-        long interval = frameIntervalNanos(fpsLimit);
-        if (interval > 0 && lastRenderNano != 0L && now - lastRenderNano < interval) return false;
-        lastRenderNano = now;
-        return true;
+        synchronized (frameLock) {
+            long next = nextFrameSlotNanos(lastRenderNano, now, fpsLimit);
+            if (next < 0L) return false;
+            lastRenderNano = next;
+            return true;
+        }
     }
 
     /** 自驱动渲染线程在下一帧许可前需要等待的纳秒数，避免忙等耗电。 */
     public long frameWaitNanos() {
-        long interval = frameIntervalNanos(fpsLimit);
-        if (interval <= 0 || lastRenderNano == 0L) return 0L;
-        long wait = lastRenderNano + interval - System.nanoTime();
-        return wait > 0 ? wait : 0L;
+        synchronized (frameLock) {
+            long interval = frameIntervalNanos(fpsLimit);
+            if (interval <= 0L || lastRenderNano == 0L) return 0L;
+            long wait = lastRenderNano + interval - System.nanoTime() - FRAME_SLOT_TOLERANCE_NANOS;
+            return wait > 0L ? wait : 0L;
+        }
     }
 
     public void tick(float dt) {

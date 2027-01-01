@@ -114,12 +114,12 @@ public final class BrandWatermark extends View {
                     Math.round(wm.logoH),
                     WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.BOTTOM | Gravity.END;
-            lp.x = -margin;
-            lp.y = -margin;
+            // Gravity.BOTTOM|END 下 x/y 为相对右下边的内缩量，正值向内、负值会把窗口推出屏幕
+            lp.x = margin;
+            lp.y = margin;
             lp.token = activity.getWindow().getDecorView().getWindowToken();
             if (lp.token == null) return null; // DecorView 尚未 attach，稍后重试
             WindowManager service = (WindowManager) activity.getSystemService(Context.WINDOW_SERVICE);
