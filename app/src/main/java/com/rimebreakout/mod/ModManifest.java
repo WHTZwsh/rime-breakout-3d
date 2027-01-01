@@ -21,7 +21,7 @@ import java.util.Map;
 public final class ModManifest {
     public static final int FORMAT = 2;
     public static final int API_VERSION = 2;
-    public static final String CURRENT_ENGINE = "0.7.1";
+    public static final String CURRENT_ENGINE = "0.8.0";
     public static final String CURRENT_GAME = "5.5";
 
     public String id = "";

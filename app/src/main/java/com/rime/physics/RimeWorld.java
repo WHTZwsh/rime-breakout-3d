@@ -412,7 +412,8 @@ public final class RimeWorld implements AutoCloseable {
             case 0: RimeNative.getWind(p(), out); break;
             case 1: RimeNative.getFluidFlow(p(), out); break;
             case 2: RimeNative.getFrameOmega(p(), out); break;
-            default: RimeNative.getFrameOrigin(p(), out); break;
+            case 3: RimeNative.getFrameOrigin(p(), out); break;
+            default: RimeNative.getFlowGradient(p(), out); break;
         }
         return out;
     }
@@ -472,6 +473,35 @@ public final class RimeWorld implements AutoCloseable {
         }
         return null;
     }
+
+    /* 0.8.0: motion optimization, 5 physical laws and thermal state */
+    public void setMotionOptimizationEnabled(boolean enabled) { RimeNative.setMotionOptimizationEnabled(p(), enabled); }
+    public boolean isMotionOptimizationEnabled() { return RimeNative.isMotionOptimizationEnabled(p()); }
+    public void setMaxSpeed(float speed) { RimeNative.setMaxSpeed(p(), speed); }
+    public float getMaxSpeed() { return RimeNative.getMaxSpeed(p()); }
+    public void setGyroscopicEnabled(boolean enabled) { RimeNative.setGyroscopicEnabled(p(), enabled); }
+    public boolean isGyroscopicEnabled() { return RimeNative.isGyroscopicEnabled(p()); }
+    public void setBernoulliEnabled(boolean enabled) { RimeNative.setBernoulliEnabled(p(), enabled); }
+    public boolean isBernoulliEnabled() { return RimeNative.isBernoulliEnabled(p()); }
+    public void setFlowGradient(float x, float y, float z) { RimeNative.setFlowGradient(p(), x, y, z); }
+    public float[] getFlowGradient() { return worldVec3(4); }
+    public void setGasTemperature(float kelvin) { RimeNative.setGasTemperature(p(), kelvin); }
+    public float getGasTemperature() { return RimeNative.getGasTemperature(p()); }
+    public void setThermalEnabled(boolean enabled) { RimeNative.setThermalEnabled(p(), enabled); }
+    public boolean isThermalEnabled() { return RimeNative.isThermalEnabled(p()); }
+    public void setAmbientTemperature(float kelvin) { RimeNative.setAmbientTemperature(p(), kelvin); }
+    public float getAmbientTemperature() { return RimeNative.getAmbientTemperature(p()); }
+    public void setRadiationEnabled(boolean enabled) { RimeNative.setRadiationEnabled(p(), enabled); }
+    public boolean isRadiationEnabled() { return RimeNative.isRadiationEnabled(p()); }
+    public void setTemperature(int id, float kelvin) { RimeNative.setTemperature(p(), id, kelvin); }
+    public float getTemperature(int id) { return RimeNative.getTemperature(p(), id); }
+    public void setHeatCapacity(int id, float capacity) { RimeNative.setHeatCapacity(p(), id, capacity); }
+    public float getHeatCapacity(int id) { return RimeNative.getHeatCapacity(p(), id); }
+    public void setHeatTransfer(int id, float coeff) { RimeNative.setHeatTransfer(p(), id, coeff); }
+    public float getHeatTransfer(int id) { return RimeNative.getHeatTransfer(p(), id); }
+    public void setEmissivity(int id, float eps) { RimeNative.setEmissivity(p(), id, eps); }
+    public float getEmissivity(int id) { return RimeNative.getEmissivity(p(), id); }
+    public float getKineticEnergy(int id) { return RimeNative.getKineticEnergy(p(), id); }
 
     @Override
     public void close() {

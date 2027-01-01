@@ -204,4 +204,33 @@ final class RimeNative {
     static native boolean removeSpringJoint(long world, int handle);
     static native int springCount(long world);
     static native boolean getSpringInfo(long world, int index, int[] ids, float[] data);
+
+    /* 0.8.0: motion optimization, 5 physical laws and thermal state */
+    static native void setMotionOptimizationEnabled(long world, boolean enabled);
+    static native boolean isMotionOptimizationEnabled(long world);
+    static native void setMaxSpeed(long world, float speed);
+    static native float getMaxSpeed(long world);
+    static native void setGyroscopicEnabled(long world, boolean enabled);
+    static native boolean isGyroscopicEnabled(long world);
+    static native void setBernoulliEnabled(long world, boolean enabled);
+    static native boolean isBernoulliEnabled(long world);
+    static native void setFlowGradient(long world, float x, float y, float z);
+    static native void getFlowGradient(long world, float[] out3);
+    static native void setGasTemperature(long world, float kelvin);
+    static native float getGasTemperature(long world);
+    static native void setThermalEnabled(long world, boolean enabled);
+    static native boolean isThermalEnabled(long world);
+    static native void setAmbientTemperature(long world, float kelvin);
+    static native float getAmbientTemperature(long world);
+    static native void setRadiationEnabled(long world, boolean enabled);
+    static native boolean isRadiationEnabled(long world);
+    static native void setTemperature(long world, int id, float kelvin);
+    static native float getTemperature(long world, int id);
+    static native void setHeatCapacity(long world, int id, float capacity);
+    static native float getHeatCapacity(long world, int id);
+    static native void setHeatTransfer(long world, int id, float coeff);
+    static native float getHeatTransfer(long world, int id);
+    static native void setEmissivity(long world, int id, float eps);
+    static native float getEmissivity(long world, int id);
+    static native float getKineticEnergy(long world, int id);
 }
