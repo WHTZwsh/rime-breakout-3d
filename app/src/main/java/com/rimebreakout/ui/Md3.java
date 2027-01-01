@@ -3,10 +3,13 @@ package com.rimebreakout.ui;
 import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
@@ -15,8 +18,10 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
-import android.util.AttributeSet;import android.view.Gravity;
+import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -26,58 +31,92 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import java.util.Locale;
+
 /**
- * 界面设计令牌与原生组件。v4.3 起令牌由 {@link Theme} 按当前风格
- * （Hyper UI / Clean Material 3 / Inked comic panels）与强调色在运行时写入，
- * 组件全部数据驱动；无第三方依赖，API 24+。
+ * 主题化界面组件与令牌（由 {@link Theme} 在运行时按当前风格写入）。
+ * 三套风格：0 Hyper UI（Tailwind 浅色）、1 Clean Material 3（浅色 Material You）、
+ * 2 Inked comic panels（印刷漫画）。全部组件由令牌驱动，无第三方依赖。
  */
 public final class Md3 {
-    // ---- 色彩令牌（由 Theme.apply() 写入） ----
-    public static int SURFACE = 0xFF141218;
-    public static int SURFACE_CONTAINER_LOWEST = 0xFF0F0D13;
-    public static int SURFACE_CONTAINER_LOW = 0xFF1D1B20;
-    public static int SURFACE_CONTAINER = 0xFF211F26;
-    public static int SURFACE_CONTAINER_HIGH = 0xFF2B2930;
-    public static int SURFACE_CONTAINER_HIGHEST = 0xFF36343B;
-    public static int OUTLINE = 0xFF938F99;
-    public static int OUTLINE_VARIANT = 0xFF49454F;
-    public static int ON_SURFACE = 0xFFE6E0E9;
-    public static int ON_SURFACE_VARIANT = 0xFFCAC4D0;
-    public static int PRIMARY = 0xFFD0BCFF;
-    public static int ON_PRIMARY = 0xFF381E72;
-    public static int PRIMARY_CONTAINER = 0xFF4F378B;
-    public static int ON_PRIMARY_CONTAINER = 0xFFEADDFF;
-    public static int SECONDARY = 0xFFCCC2DC;
-    public static int ON_SECONDARY = 0xFF332D41;
-    public static int SECONDARY_CONTAINER = 0xFF4A4458;
-    public static int ON_SECONDARY_CONTAINER = 0xFFE8DEF8;
-    public static int TERTIARY = 0xFFEFB8C8;
-    public static int ON_TERTIARY = 0xFF492532;
-    public static int TERTIARY_CONTAINER = 0xFF633B48;
-    public static int ON_TERTIARY_CONTAINER = 0xFFFFD8E4;
-    public static int ERROR = 0xFFF2B8B5;
-    public static int ON_ERROR = 0xFF601410;
-    public static int ERROR_CONTAINER = 0xFF8C1D18;
-    public static int ON_ERROR_CONTAINER = 0xFFF9DEDC;
+    public static int STYLE = Theme.STYLE_MD3;
 
-    // ---- HUD 胶囊令牌 ----
+    // ---- 色彩令牌（由 Theme.apply() 写入） ----
+    public static int SURFACE = 0xFFFFFFFF;
+    public static int SURFACE_CONTAINER_LOWEST = 0xFFFFFFFF;
+    public static int SURFACE_CONTAINER_LOW = 0xFFF7F2F2;
+    public static int SURFACE_CONTAINER = 0xFFFDE8E5;
+    public static int SURFACE_CONTAINER_HIGH = 0xFFFCEEEB;
+    public static int SURFACE_CONTAINER_HIGHEST = 0xFFF8E2DF;
+    public static int OUTLINE = 0xFF8A817D;
+    public static int OUTLINE_VARIANT = 0xFFD9C4C0;
+    public static int ON_SURFACE = 0xFF2A2422;
+    public static int ON_SURFACE_VARIANT = 0xFF5D5652;
+    public static int PRIMARY = 0xFF8E4A44;
+    public static int ON_PRIMARY = 0xFFFFFFFF;
+    public static int PRIMARY_CONTAINER = 0xFFF5DDDA;
+    public static int ON_PRIMARY_CONTAINER = 0xFF3D1F1C;
+    public static int SECONDARY = 0xFF6E6660;
+    public static int ON_SECONDARY = 0xFFFFFFFF;
+    public static int SECONDARY_CONTAINER = 0xFFF6DAD6;
+    public static int ON_SECONDARY_CONTAINER = 0xFF3D2C29;
+    public static int TERTIARY = 0xFF7D5260;
+    public static int ON_TERTIARY = 0xFFFFFFFF;
+    public static int TERTIARY_CONTAINER = 0xFFFFD8E4;
+    public static int ON_TERTIARY_CONTAINER = 0xFF31111D;
+    public static int ERROR = 0xFFB3261E;
+    public static int ON_ERROR = 0xFFFFFFFF;
+    public static int ERROR_CONTAINER = 0xFFF9DEDC;
+    public static int ON_ERROR_CONTAINER = 0xFF410E0B;
+
+    // ---- HUD ----
     public static int HUD_LABEL_BG = SURFACE_CONTAINER;
     public static int HUD_VALUE_BG = SECONDARY_CONTAINER;
     public static int HUD_SCORE_BG = SURFACE_CONTAINER_HIGHEST;
+    public static int HUD_LABEL_FG = ON_SURFACE;
+    public static int HUD_VALUE_FG = ON_SECONDARY_CONTAINER;
+    public static int HUD_SCORE_FG = ON_SURFACE;
+    public static int HUD_BORDER_DP = 0;
+    public static int HUD_BORDER_COLOR = 0;
+    public static int HUD_SHADOW_DP = 0;
 
-    // ---- 形状令牌（dp） ----
-    public static int RADIUS_CARD = 16;
-    public static int RADIUS_CHIP = 8;
+    // ---- 形状与装饰令牌 ----
+    public static int RADIUS_CARD = 20;
+    public static int RADIUS_CHIP = 20;
     public static int RADIUS_BUTTON = 20;
     public static int RADIUS_DIALOG = 28;
-    public static int RADIUS_INPUT = 8;
+    public static int RADIUS_INPUT = 12;
     public static int RADIUS_PREVIEW = 12;
-    public static int CARD_STROKE_DP = 0;
-    public static int CARD_STROKE_COLOR = 0;
+
+    public static int CARD_BORDER_DP = 0;
+    public static int CARD_BORDER_COLOR = 0;
     public static int CARD_SHADOW_DP = 0;
     public static int CARD_SHADOW_COLOR = 0;
-    public static int CHIP_SELECTED_STROKE_DP = 0;
-    public static boolean TITLE_UPPERCASE = false;
+
+    public static int CHIP_SEL_BG = PRIMARY;
+    public static int CHIP_SEL_FG = ON_PRIMARY;
+    public static int CHIP_UNSEL_BG = 0xFFF6DAD6;
+    public static int CHIP_UNSEL_FG = ON_SURFACE_VARIANT;
+    public static int CHIP_BORDER_COLOR = 0;
+    public static int CHIP_SEL_BORDER_DP = 0;
+    public static int CHIP_UNSEL_BORDER_DP = 0;
+    public static int CHIP_SHADOW_DP = 0;
+
+    public static int BUTTON_BORDER_DP = 0;
+    public static int BUTTON_BORDER_COLOR = 0;
+    public static int BUTTON_SHADOW_DP = 0;
+
+    public static int DIALOG_BORDER_DP = 0;
+    public static int DIALOG_BORDER_COLOR = 0;
+    public static int DIALOG_SHADOW_DP = 0;
+
+    public static int PAPER_DOT_COLOR = 0;
+    public static int PAPER_DOT_PITCH_DP = 9;
+    public static boolean HEADER_SLASH = false;
+    public static boolean HEADER_UPPER = false;
+    public static int HEADER_RULE_COLOR = 0xFFD9C4C0;
+    public static float DIALOG_TITLE_SP = 22f;
+    public static float SECTION_TITLE_SP = 19f;
 
     public static final int BUTTON_FILLED = 0;
     public static final int BUTTON_TONAL = 1;
@@ -85,12 +124,17 @@ public final class Md3 {
     public static final int BUTTON_TEXT = 3;
 
     private static Typeface mediumTypeface;
+    private static Typeface displayTypeface;
     private static int cachedDialogStyle = -1;
 
     private Md3() {
     }
 
     public static int dp(Context c, int v) {
+        return Math.round(v * c.getResources().getDisplayMetrics().density);
+    }
+
+    public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
@@ -101,14 +145,37 @@ public final class Md3 {
         return mediumTypeface;
     }
 
+    /** 漫画展示字体：窄体粗黑（替代 Bangers 的手写感，中文自动回退系统字体）。 */
+    public static Typeface display(Context c) {
+        if (displayTypeface == null) {
+            displayTypeface = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+        }
+        return displayTypeface;
+    }
+
     public static void noFocusHighlight(View v) {
         if (Build.VERSION.SDK_INT >= 26) {
             v.setDefaultFocusHighlightEnabled(false);
         }
     }
 
-    private static android.content.res.ColorStateList rippleTint() {
-        return android.content.res.ColorStateList.valueOf((PRIMARY & 0x00FFFFFF) | 0x33000000);
+    private static ColorStateList rippleTint() {
+        return ColorStateList.valueOf((ON_SURFACE & 0x00FFFFFF) | 0x22000000);
+    }
+
+    /** 通用背景：填充 + 圆角 + 描边 + 可选右下硬阴影（LayerDrawable 分层偏移）。 */
+    public static Drawable layeredBg(Context c, int fill, int radiusDp, int borderDp, int borderColor,
+                                     int shadowDp, int shadowColor) {
+        GradientDrawable content = rounded(c, fill, radiusDp, borderDp > 0 ? borderColor : 0, borderDp);
+        if (shadowDp <= 0) {
+            return content;
+        }
+        GradientDrawable shadow = rounded(c, shadowColor, radiusDp);
+        int s = dp(c, shadowDp);
+        LayerDrawable layers = new LayerDrawable(new Drawable[]{shadow, content});
+        layers.setLayerInset(0, s, s, 0, 0);
+        layers.setLayerInset(1, 0, 0, s, s);
+        return layers;
     }
 
     public static GradientDrawable rounded(Context c, int color, int radiusDp) {
@@ -131,12 +198,15 @@ public final class Md3 {
         return g;
     }
 
-    public static void applyRoundedRipple(View v, int bgColor, int strokeColor, int strokeDp, int radiusDp) {
-        GradientDrawable content = rounded(v.getContext(), bgColor, radiusDp, strokeColor, strokeDp);
-        GradientDrawable mask = rounded(v.getContext(), Color.WHITE, radiusDp);
+    public static void applyRippleBg(View v, Drawable content, int radiusDp) {
+        Drawable mask = rounded(v.getContext(), Color.WHITE, radiusDp);
         v.setBackground(new RippleDrawable(rippleTint(), content, mask));
         v.setForeground(null);
         noFocusHighlight(v);
+    }
+
+    public static void applyRoundedRipple(View v, int bgColor, int strokeColor, int strokeDp, int radiusDp) {
+        applyRippleBg(v, rounded(v.getContext(), bgColor, radiusDp, strokeColor, strokeDp), radiusDp);
     }
 
     public static void applyCircleRipple(View v, int bgColor, int strokeColor, float strokePx) {
@@ -163,6 +233,34 @@ public final class Md3 {
         return cachedDialogStyle;
     }
 
+    /** 窗口/对话框壳背景：M3 圆角浅色表面；Hyper 白卡片 + 1px 灰边；Comic 纸张 + 网点 + 墨线 + 硬阴影。 */
+    public static Drawable shellBackground(Context c) {
+        if (STYLE == Theme.STYLE_COMIC) {
+            PaperDrawable content = new PaperDrawable(SURFACE, PAPER_DOT_COLOR, dp(c, RADIUS_DIALOG),
+                    dp(c, PAPER_DOT_PITCH_DP), false, dp(c, DIALOG_BORDER_DP), DIALOG_BORDER_COLOR);
+            GradientDrawable shadow = rounded(c, CARD_SHADOW_COLOR, RADIUS_DIALOG);
+            int s = dp(c, DIALOG_SHADOW_DP);
+            LayerDrawable layers = new LayerDrawable(new Drawable[]{shadow, content});
+            layers.setLayerInset(0, s, s, 0, 0);
+            layers.setLayerInset(1, 0, 0, s, s);
+            return layers;
+        }
+        return layeredBg(c, SURFACE, RADIUS_DIALOG, DIALOG_BORDER_DP, DIALOG_BORDER_COLOR,
+                DIALOG_SHADOW_DP, CARD_SHADOW_COLOR);
+    }
+
+    public static int dialogShadowPadPx(Context c) {
+        return dp(c, DIALOG_SHADOW_DP);
+    }
+
+    public static Drawable hudBg(Context c, int bgColor) {
+        return layeredBg(c, bgColor, RADIUS_CARD, HUD_BORDER_DP, HUD_BORDER_COLOR, HUD_SHADOW_DP, CARD_SHADOW_COLOR);
+    }
+
+    public static int hudShadowPadPx(Context c) {
+        return dp(c, HUD_SHADOW_DP);
+    }
+
     public static final class MaxHeightScrollView extends ScrollView {
         private int maxHeightPx;
 
@@ -184,16 +282,14 @@ public final class Md3 {
         }
     }
 
-    public static void finishDialog(Context c, Dialog d, View shell, int widthDp, float widthFraction) {
-        d.setContentView(shell);
-        d.setCanceledOnTouchOutside(true);
-        d.show();
+    /** 应用对话框窗口尺寸（不调用 show）。 */
+    public static void updateDialogLayout(Context c, Dialog d, int widthDp, float widthFraction) {
         Window w = d.getWindow();
         if (w == null) return;
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         WindowManager.LayoutParams lp = w.getAttributes();
-        lp.dimAmount = 0.55f;
+        lp.dimAmount = STYLE == Theme.STYLE_COMIC ? 0.45f : 0.32f;
         lp.gravity = Gravity.CENTER;
         lp.width = Math.min(dp(c, widthDp),
                 (int) (c.getResources().getDisplayMetrics().widthPixels * widthFraction));
@@ -203,45 +299,94 @@ public final class Md3 {
         w.setLayout(lp.width, WindowManager.LayoutParams.WRAP_CONTENT);
     }
 
+    public static void showDialog(Context c, Dialog d, int widthDp, float widthFraction) {
+        d.setCanceledOnTouchOutside(true);
+        d.show();
+        updateDialogLayout(c, d, widthDp, widthFraction);
+    }
+
+    public static void finishDialog(Context c, Dialog d, View shell, int widthDp, float widthFraction) {
+        d.setContentView(shell);
+        showDialog(c, d, widthDp, widthFraction);
+    }
+
     public static TextView label(Context c, String text, float sp, int color, boolean medium) {
         TextView v = new TextView(c);
         v.setText(text);
         v.setTextSize(sp);
         v.setTextColor(color);
-        v.setTypeface(medium ? medium(c) : Typeface.DEFAULT);
+        if (medium) {
+            v.setTypeface(medium(c));
+        } else if (STYLE == Theme.STYLE_COMIC) {
+            v.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        } else {
+            v.setTypeface(Typeface.DEFAULT);
+        }
         v.setIncludeFontPadding(false);
         v.setFocusable(false);
         return v;
     }
 
+    public static String headerText(String s) {
+        return HEADER_UPPER && s != null ? s.toUpperCase(Locale.getDefault()) : (s == null ? "" : s);
+    }
+
     public static TextView sectionTitle(Context c) {
-        TextView v = label(c, "", 12.5f, ON_SURFACE_VARIANT, true);
-        v.setLetterSpacing(0.04f);
+        TextView v = label(c, "", SECTION_TITLE_SP, ON_SURFACE, true);
+        if (STYLE == Theme.STYLE_COMIC) {
+            v.setTypeface(display(c));
+            v.setLetterSpacing(0.02f);
+        } else if (STYLE == Theme.STYLE_HYPER) {
+            v.setTypeface(medium(c));
+            v.setLetterSpacing(-0.01f);
+        } else {
+            v.setTypeface(medium(c));
+        }
         return v;
     }
 
-    /** 分区卡片：按当前风格应用圆角 / 描边 / 硬阴影（comic）。 */
-    public static LinearLayout card(Context c, TextView title) {
+    /** 分区标题行：左侧可选漫画 "//" 前缀，右侧延伸横线（M3 / Comic）。 */
+    public static LinearLayout sectionHeader(Context c, TextView title) {
+        LinearLayout row = new LinearLayout(c);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        if (HEADER_SLASH) {
+            TextView slash = label(c, "//", SECTION_TITLE_SP + 1f, PRIMARY, true);
+            slash.setTypeface(display(c));
+            slash.setLetterSpacing(-0.04f);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.rightMargin = dp(c, 8);
+            row.addView(slash, slp);
+        }
+        row.addView(title, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        View rule = new View(c);
+        rule.setBackgroundColor(HEADER_RULE_COLOR);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                0, Math.max(dp(c, 1), 1), 1f);
+        rlp.leftMargin = dp(c, 12);
+        rule.setLayoutParams(rlp);
+        row.addView(rule);
+        return row;
+    }
+
+    public static LinearLayout.LayoutParams headerLp(Context c, int topDp) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(c, topDp);
+        lp.bottomMargin = dp(c, 2);
+        return lp;
+    }
+
+    /** 卡片内容器（按风格填充 / 描边 / 硬阴影）。 */
+    public static LinearLayout card(Context c) {
         LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 16));
-        if (CARD_SHADOW_DP > 0) {
-            GradientDrawable content = rounded(c, SURFACE_CONTAINER, RADIUS_CARD, CARD_STROKE_COLOR, CARD_STROKE_DP);
-            GradientDrawable shadow = rounded(c, CARD_SHADOW_COLOR, RADIUS_CARD);
-            LayerDrawable layers = new LayerDrawable(new Drawable[]{shadow, content});
-            int s = dp(c, CARD_SHADOW_DP);
-            layers.setLayerInset(0, s, s, 0, 0);
-            layers.setLayerInset(1, 0, 0, s, s);
-            card.setBackground(layers);
-        } else {
-            card.setBackground(rounded(c, SURFACE_CONTAINER, RADIUS_CARD, CARD_STROKE_COLOR, CARD_STROKE_DP));
-        }
-        title.setTextSize(12.5f);
-        title.setTextColor(ON_SURFACE_VARIANT);
-        title.setTypeface(medium(c));
-        title.setLetterSpacing(0.04f);
-        title.setIncludeFontPadding(false);
-        card.addView(title);
+        card.setBackground(layeredBg(c, SURFACE_CONTAINER, RADIUS_CARD, CARD_BORDER_DP, CARD_BORDER_COLOR,
+                CARD_SHADOW_DP, CARD_SHADOW_COLOR));
+        int s = dp(c, CARD_SHADOW_DP);
+        card.setPadding(dp(c, 16), dp(c, 14), dp(c, 16) + s, dp(c, 16) + s);
         return card;
     }
 
@@ -256,7 +401,7 @@ public final class Md3 {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(c, 48));
+        row.setMinimumHeight(dp(c, STYLE == Theme.STYLE_HYPER ? 44 : 48));
         row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -265,28 +410,78 @@ public final class Md3 {
         return row;
     }
 
+    /** 小字段标签（Personality / Accent 等）。 */
+    public static TextView fieldLabel(Context c) {
+        TextView v = label(c, "", STYLE == Theme.STYLE_MD3 ? 13f : 12.5f, ON_SURFACE_VARIANT, true);
+        if (STYLE == Theme.STYLE_COMIC) {
+            v.setTypeface(display(c));
+            v.setLetterSpacing(0.05f);
+        } else if (STYLE == Theme.STYLE_HYPER) {
+            v.setTypeface(medium(c));
+        } else {
+            v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        }
+        return v;
+    }
+
+    /** 风格选择卡片背景（选中：主色描边；Comic 带硬阴影）。 */
+    public static Drawable optionCardBg(Context c, boolean selected) {
+        int fill = SURFACE_CONTAINER_LOWEST;
+        int bd = selected ? 2 : 1;
+        int borderColor = selected ? PRIMARY : OUTLINE_VARIANT;
+        int shadow = 0;
+        if (STYLE == Theme.STYLE_COMIC) {
+            fill = SURFACE_CONTAINER_LOW;
+            bd = selected ? 3 : 2;
+            borderColor = selected ? PRIMARY : 0xFFB8B0A0;
+            shadow = selected ? 4 : 2;
+        }
+        return layeredBg(c, fill, RADIUS_CARD, bd, borderColor, shadow, CARD_SHADOW_COLOR);
+    }
+
+    public static int optionCardShadowPadPx(Context c) {
+        return STYLE == Theme.STYLE_COMIC ? dp(c, 4) : 0;
+    }
+
     public static TextView chip(Context c, String text, boolean selected, float sp) {
         TextView v = new TextView(c);
         v.setGravity(Gravity.CENTER);
         v.setIncludeFontPadding(false);
         v.setClickable(true);
         v.setFocusable(true);
-        v.setMinHeight(dp(c, 32));
-        v.setPadding(dp(c, 12), dp(c, 6), dp(c, 12), dp(c, 6));
+        int sh = dp(c, CHIP_SHADOW_DP);
+        if (STYLE == Theme.STYLE_HYPER) {
+            v.setMinHeight(dp(c, 32));
+            v.setPadding(dp(c, 12), dp(c, 6), dp(c, 12) + sh, dp(c, 6) + sh);
+        } else if (STYLE == Theme.STYLE_COMIC) {
+            v.setMinHeight(dp(c, 36));
+            v.setPadding(dp(c, 14), dp(c, 7), dp(c, 14) + sh, dp(c, 7) + sh);
+        } else {
+            v.setMinHeight(dp(c, 40));
+            v.setPadding(dp(c, 18), dp(c, 9), dp(c, 18) + sh, dp(c, 9) + sh);
+        }
         styleChip(v, selected, sp);
         return v;
     }
 
     public static void styleChip(TextView v, boolean selected, float sp) {
         if (v == null) return;
-        if (selected) {
-            applyRoundedRipple(v, SECONDARY_CONTAINER, PRIMARY, CHIP_SELECTED_STROKE_DP, RADIUS_CHIP);
-            v.setTextColor(ON_SECONDARY_CONTAINER);
+        Context c = v.getContext();
+        int fill = selected ? CHIP_SEL_BG : CHIP_UNSEL_BG;
+        int fg = selected ? CHIP_SEL_FG : CHIP_UNSEL_FG;
+        int bd = selected ? CHIP_SEL_BORDER_DP : CHIP_UNSEL_BORDER_DP;
+        Drawable bg = layeredBg(c, fill, RADIUS_CHIP, bd, CHIP_BORDER_COLOR, CHIP_SHADOW_DP, CARD_SHADOW_COLOR);
+        applyRippleBg(v, bg, RADIUS_CHIP);
+        v.setTextColor(fg);
+        if (STYLE == Theme.STYLE_COMIC) {
+            v.setTypeface(display(c));
+            v.setAllCaps(true);
+            v.setLetterSpacing(0.03f);
         } else {
-            applyRoundedRipple(v, Color.TRANSPARENT, OUTLINE, 1, RADIUS_CHIP);
-            v.setTextColor(ON_SURFACE_VARIANT);
+            v.setTypeface(medium(c));
+            v.setAllCaps(false);
+            v.setLetterSpacing(0f);
         }
-        v.setTypeface(medium(v.getContext()));
         v.setTextSize(sp);
     }
 
@@ -295,37 +490,82 @@ public final class Md3 {
         v.setText(text);
         v.setGravity(Gravity.CENTER);
         v.setIncludeFontPadding(false);
-        v.setMinHeight(dp(c, 40));
-        v.setPadding(dp(c, 16), dp(c, 9), dp(c, 16), dp(c, 9));
         v.setClickable(true);
         v.setFocusable(true);
+        int sh = dp(c, BUTTON_SHADOW_DP);
+        if (STYLE == Theme.STYLE_HYPER) {
+            v.setMinHeight(dp(c, 36));
+            v.setPadding(dp(c, 14), dp(c, 8), dp(c, 14) + sh, dp(c, 8) + sh);
+        } else if (STYLE == Theme.STYLE_COMIC) {
+            v.setMinHeight(dp(c, 38));
+            v.setPadding(dp(c, 16), dp(c, 9), dp(c, 16) + sh, dp(c, 9) + sh);
+        } else {
+            v.setMinHeight(dp(c, 40));
+            v.setPadding(dp(c, 22), dp(c, 10), dp(c, 22) + sh, dp(c, 10) + sh);
+        }
         styleButton(v, style, sp);
         return v;
     }
 
     public static void styleButton(TextView v, int style, float sp) {
         if (v == null) return;
+        Context c = v.getContext();
+        int fill;
+        int fg;
+        int bd = 0;
+        int sh = 0;
+        int borderColor = BUTTON_BORDER_COLOR;
         if (style == BUTTON_FILLED) {
-            applyRoundedRipple(v, PRIMARY, 0, 0, RADIUS_BUTTON);
-            v.setTextColor(ON_PRIMARY);
+            fill = PRIMARY;
+            fg = ON_PRIMARY;
+            if (STYLE == Theme.STYLE_COMIC) {
+                bd = BUTTON_BORDER_DP;
+                sh = BUTTON_SHADOW_DP;
+            }
         } else if (style == BUTTON_TONAL) {
-            applyRoundedRipple(v, SECONDARY_CONTAINER, 0, 0, RADIUS_BUTTON);
-            v.setTextColor(ON_SECONDARY_CONTAINER);
+            fill = SECONDARY_CONTAINER;
+            fg = ON_SECONDARY_CONTAINER;
+            if (STYLE == Theme.STYLE_COMIC) {
+                bd = BUTTON_BORDER_DP;
+                sh = BUTTON_SHADOW_DP;
+            }
         } else if (style == BUTTON_OUTLINED) {
-            applyRoundedRipple(v, Color.TRANSPARENT, PRIMARY, 1, RADIUS_BUTTON);
-            v.setTextColor(PRIMARY);
+            fill = STYLE == Theme.STYLE_HYPER ? 0xFFFFFFFF : Color.TRANSPARENT;
+            fg = STYLE == Theme.STYLE_COMIC ? ON_SURFACE : PRIMARY;
+            bd = STYLE == Theme.STYLE_COMIC ? BUTTON_BORDER_DP : 1;
+            sh = STYLE == Theme.STYLE_COMIC ? BUTTON_SHADOW_DP : 0;
         } else {
-            applyRoundedRipple(v, Color.TRANSPARENT, 0, 0, RADIUS_BUTTON);
-            v.setTextColor(PRIMARY);
+            fill = Color.TRANSPARENT;
+            fg = PRIMARY;
         }
-        v.setTypeface(medium(v.getContext()));
+        Drawable bg;
+        if (bd == 0 && sh == 0 && fill == Color.TRANSPARENT) {
+            bg = null;
+        } else {
+            bg = layeredBg(c, fill, RADIUS_BUTTON, bd, borderColor, sh, CARD_SHADOW_COLOR);
+        }
+        applyRippleBg(v, bg, RADIUS_BUTTON);
+        v.setTextColor(fg);
+        if (STYLE == Theme.STYLE_COMIC) {
+            v.setTypeface(display(c));
+            v.setAllCaps(true);
+            v.setLetterSpacing(0.04f);
+        } else {
+            v.setTypeface(medium(c));
+            v.setAllCaps(false);
+            v.setLetterSpacing(0f);
+        }
         v.setTextSize(sp);
     }
 
     public static Drawable editTextBg(Context c) {
-        android.graphics.drawable.StateListDrawable s = new android.graphics.drawable.StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, rounded(c, SURFACE_CONTAINER_LOWEST, RADIUS_INPUT, PRIMARY, 2));
-        s.addState(new int[]{}, rounded(c, SURFACE_CONTAINER_LOWEST, RADIUS_INPUT, OUTLINE_VARIANT, 1));
+        StateListDrawable s = new StateListDrawable();
+        int bd = STYLE == Theme.STYLE_MD3 ? 0 : 1;
+        s.addState(new int[]{android.R.attr.state_focused},
+                layeredBg(c, SURFACE_CONTAINER_LOWEST, RADIUS_INPUT, 2, PRIMARY, 0, 0));
+        s.addState(new int[]{},
+                layeredBg(c, STYLE == Theme.STYLE_MD3 ? SURFACE_CONTAINER_HIGHEST : SURFACE_CONTAINER_LOWEST,
+                        RADIUS_INPUT, bd, OUTLINE_VARIANT, 0, 0));
         return s;
     }
 
@@ -333,7 +573,8 @@ public final class Md3 {
         SeekBar bar = new SeekBar(c);
         bar.setMax(max);
         bar.setSplitTrack(false);
-        GradientDrawable trackBg = rounded(c, OUTLINE_VARIANT, 2);
+        int trackColor = STYLE == Theme.STYLE_HYPER ? 0xFFE5E7EB : OUTLINE_VARIANT;
+        GradientDrawable trackBg = rounded(c, trackColor, 2);
         GradientDrawable trackFill = rounded(c, PRIMARY, 2);
         ClipDrawable clip = new ClipDrawable(trackFill, Gravity.START, ClipDrawable.HORIZONTAL);
         LayerDrawable layers = new LayerDrawable(new Drawable[]{trackBg, clip});
@@ -343,15 +584,29 @@ public final class Md3 {
         layers.setLayerInset(0, 0, insetV, 0, insetV);
         layers.setLayerInset(1, 0, insetV, 0, insetV);
         bar.setProgressDrawable(layers);
-        GradientDrawable thumb = oval(c, PRIMARY);
-        thumb.setSize(dp(c, 20), dp(c, 20));
+        int thumbSize;
+        GradientDrawable thumb;
+        if (STYLE == Theme.STYLE_COMIC) {
+            thumbSize = 18;
+            thumb = rounded(c, SURFACE_CONTAINER_LOWEST, 1, OUTLINE, 2);
+        } else if (STYLE == Theme.STYLE_HYPER) {
+            thumbSize = 18;
+            thumb = oval(c, 0xFFFFFFFF);
+            thumb.setStroke(dp(c, 2), PRIMARY);
+        } else {
+            thumbSize = 20;
+            thumb = oval(c, PRIMARY);
+        }
+        thumb.setSize(dp(c, thumbSize), dp(c, thumbSize));
         bar.setThumb(thumb);
-        bar.setThumbOffset(-dp(c, 10));
+        bar.setThumbOffset(-dp(c, thumbSize / 2));
         bar.setProgress(progress);
         bar.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
         noFocusHighlight(bar);
         return bar;
     }
+
+    // ------------------------------------------------------------------ 自绘控件
 
     public static final class CloseIconView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -362,16 +617,22 @@ public final class Md3 {
             setFocusable(true);
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeCap(Paint.Cap.ROUND);
-            p.setStrokeWidth(dp(c, 2));
-            p.setColor(ON_SURFACE_VARIANT);
-            applyCircleRipple(this, 0x00000000, 0, 0f);
+            p.setStrokeWidth(dp(c, STYLE == Theme.STYLE_COMIC ? 2.5f : 2f));
+            p.setColor(STYLE == Theme.STYLE_COMIC ? ON_SURFACE : ON_SURFACE_VARIANT);
+            if (STYLE == Theme.STYLE_COMIC) {
+                setBackground(layeredBg(c, SURFACE_CONTAINER, RADIUS_CHIP, 2, OUTLINE, 2, CARD_SHADOW_COLOR));
+                setPadding(0, 0, dp(c, 2), dp(c, 2));
+            } else {
+                applyCircleRipple(this, 0x00000000, 0, 0f);
+            }
             setContentDescription("Close");
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float cx = getWidth() * 0.5f;
-            float cy = getHeight() * 0.5f;
+            float sh = STYLE == Theme.STYLE_COMIC ? dp(getContext(), 2) : 0;
+            float cx = (getWidth() - sh) * 0.5f;
+            float cy = (getHeight() - sh) * 0.5f;
             float r = dp(getContext(), 8);
             canvas.drawLine(cx - r, cy - r, cx + r, cy + r, p);
             canvas.drawLine(cx - r, cy + r, cx + r, cy - r, p);
@@ -380,15 +641,20 @@ public final class Md3 {
         @Override
         protected void drawableStateChanged() {
             super.drawableStateChanged();
-            p.setColor(isPressed() ? ON_SURFACE : ON_SURFACE_VARIANT);
-            invalidate();
+            if (STYLE != Theme.STYLE_COMIC) {
+                p.setColor(isPressed() ? ON_SURFACE : ON_SURFACE_VARIANT);
+                invalidate();
+            }
         }
     }
 
+    /** 三种风格各自的开关：M3 胶囊 / Hyper Tailwind 小开关 / Comic 墨线方开关（带硬阴影）。 */
     public static final class Switch extends View {
         private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint thumb = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pressBg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint check = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean checked;
         private float anim;
         private ValueAnimator animator;
@@ -404,9 +670,11 @@ public final class Md3 {
             this.anim = checked ? 1f : 0f;
             setClickable(true);
             setFocusable(true);
-            setMinimumWidth(dp(c, 52));
-            setMinimumHeight(dp(c, 40));
-            pressBg.setColor(0x00000000);
+            pressBg.setColor(0);
+            stroke.setStyle(Paint.Style.STROKE);
+            check.setStyle(Paint.Style.STROKE);
+            check.setStrokeCap(Paint.Cap.ROUND);
+            check.setStrokeWidth(dp(c, 1.8f));
             setOnClickListener(new OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -465,7 +733,14 @@ public final class Md3 {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(dp(getContext(), 52), dp(getContext(), 40));
+            Context c = getContext();
+            if (STYLE == Theme.STYLE_HYPER) {
+                setMeasuredDimension(dp(c, 48), dp(c, 36));
+            } else if (STYLE == Theme.STYLE_COMIC) {
+                setMeasuredDimension(dp(c, 56), dp(c, 40));
+            } else {
+                setMeasuredDimension(dp(c, 52), dp(c, 40));
+            }
         }
 
         @Override
@@ -478,27 +753,80 @@ public final class Md3 {
         protected void onDraw(Canvas canvas) {
             Context c = getContext();
             float w = getWidth();
-            float cy = getHeight() * 0.5f;
+            float h = getHeight();
+            float t = Math.max(0f, Math.min(1f, anim));
+            if (STYLE == Theme.STYLE_HYPER) {
+                float tw = dp(c, 44);
+                float th = dp(c, 24);
+                float left = (w - tw) * 0.5f;
+                float top = (h - th) * 0.5f;
+                float r = th * 0.5f;
+                if (isPressed()) {
+                    pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x22000000);
+                    float px = left + dp(c, 12) + dp(c, 20) * t;
+                    canvas.drawCircle(px, top + r, dp(c, 18), pressBg);
+                }
+                int trackColor = Theme.mix(0xFFE5E7EB, PRIMARY, t);
+                track.setColor(trackColor);
+                canvas.drawRoundRect(left, top, left + tw, top + th, r, r, track);
+                float cx = left + dp(c, 12) + dp(c, 20) * t;
+                thumb.setColor(0xFFFFFFFF);
+                canvas.drawCircle(cx, top + r, dp(c, 10), thumb);
+                stroke.setStrokeWidth(dp(c, 1));
+                stroke.setColor(0x33000000);
+                canvas.drawCircle(cx, top + r, dp(c, 10), stroke);
+                return;
+            }
+            if (STYLE == Theme.STYLE_COMIC) {
+                float tw = dp(c, 50);
+                float th = dp(c, 28);
+                float left = 0;
+                float top = dp(c, 2);
+                float sh = dp(c, 3);
+                // 硬阴影
+                track.setColor(CARD_SHADOW_COLOR);
+                canvas.drawRect(left + sh, top + sh, left + tw + sh, top + th + sh, track);
+                // 轨道
+                int trackColor = Theme.mix(SURFACE_CONTAINER_LOWEST, PRIMARY, t);
+                track.setColor(trackColor);
+                canvas.drawRect(left, top, left + tw, top + th, track);
+                stroke.setStrokeWidth(dp(c, 2.2f));
+                stroke.setColor(ON_SURFACE);
+                canvas.drawRect(left, top, left + tw, top + th, stroke);
+                // 方形滑块
+                float ks = dp(c, 18);
+                float kx = left + dp(c, 4) + (tw - dp(c, 8) - ks) * t;
+                float ky = top + (th - ks) * 0.5f;
+                thumb.setColor(t >= 0.5f ? 0xFFFFFFFF : SURFACE_CONTAINER);
+                canvas.drawRect(kx, ky, kx + ks, ky + ks, thumb);
+                stroke.setStrokeWidth(dp(c, 2f));
+                stroke.setColor(ON_SURFACE);
+                canvas.drawRect(kx, ky, kx + ks, ky + ks, stroke);
+                if (t > 0.5f) {
+                    check.setColor(ON_SURFACE);
+                    canvas.drawLine(kx + ks * 0.26f, ky + ks * 0.52f, kx + ks * 0.44f, ky + ks * 0.70f, check);
+                    canvas.drawLine(kx + ks * 0.44f, ky + ks * 0.70f, kx + ks * 0.76f, ky + ks * 0.30f, check);
+                }
+                return;
+            }
+            // Material 3
             float tw = dp(c, 52);
             float th = dp(c, 32);
             float left = (w - tw) * 0.5f;
+            float cy = h * 0.5f;
             float r = th * 0.5f;
-            float t = Math.max(0f, Math.min(1f, anim));
-            int pressTint = (PRIMARY & 0x00FFFFFF) | 0x33000000;
             if (isPressed()) {
                 float px = left + dp(c, 16) + (dp(c, 20) * t);
-                pressBg.setColor(checked ? pressTint : 0x1F000000 | (ON_SURFACE & 0x00FFFFFF));
+                pressBg.setColor((ON_SURFACE & 0x00FFFFFF) | 0x1F000000);
                 canvas.drawCircle(px, cy, dp(c, 20), pressBg);
             }
             if (t <= 0.001f) {
-                track.setStyle(Paint.Style.FILL);
                 track.setColor(SURFACE_CONTAINER_HIGHEST);
                 canvas.drawRoundRect(left, cy - r, left + tw, cy + r, r, r, track);
-                track.setStyle(Paint.Style.STROKE);
-                track.setStrokeWidth(dp(c, 2));
-                track.setColor(OUTLINE);
-                canvas.drawRoundRect(left + dp(c, 1), cy - r + dp(c, 1), left + tw - dp(c, 1), cy + r - dp(c, 1), r - dp(c, 1), r - dp(c, 1), track);
-                track.setStyle(Paint.Style.FILL);
+                stroke.setStrokeWidth(dp(c, 2));
+                stroke.setColor(OUTLINE);
+                canvas.drawRoundRect(left + dp(c, 1), cy - r + dp(c, 1), left + tw - dp(c, 1), cy + r - dp(c, 1),
+                        r - dp(c, 1), r - dp(c, 1), stroke);
             } else {
                 track.setColor(OUTLINE_VARIANT);
                 canvas.drawRoundRect(left, cy - r, left + tw, cy + r, r, r, track);
@@ -512,245 +840,80 @@ public final class Md3 {
         }
     }
 
-    /** 风格预览缩略图：按传入风格程序化绘制迷你设置面板示意（三套风格构图与配色明显不同）。 */
-    public static final class StylePreviewView extends View {
-        private final int style;
-        private final int accent;
+    /** 选中卡片左上角角标：M3 圆形 / Comic 红方章（墨线 + 硬阴影）/ Hyper 圆形。 */
+    public static final class CheckBadgeView extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path clip = new Path();
-        private final RectF rect = new RectF();
+        private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        public StylePreviewView(Context c, int style, int accent) {
+        public CheckBadgeView(Context c) {
             super(c);
-            this.style = style;
-            this.accent = accent;
-            setFocusable(false);
             stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeJoin(Paint.Join.ROUND);
             stroke.setStrokeCap(Paint.Cap.ROUND);
-            text.setStyle(Paint.Style.FILL);
+            mark.setStyle(Paint.Style.STROKE);
+            mark.setStrokeCap(Paint.Cap.ROUND);
         }
 
         private float d(float v) {
             return v * getResources().getDisplayMetrics().density;
         }
 
-        private int bg() {
-            if (style == Theme.STYLE_HYPER) return 0xFF111827;
-            if (style == Theme.STYLE_COMIC) return 0xFF241F19;
-            return 0xFF2B2930;
-        }
-
-        private int cardColor() {
-            if (style == Theme.STYLE_HYPER) return 0xFF1D2536;
-            if (style == Theme.STYLE_COMIC) return 0xFFEFE6D4;
-            return 0xFF211F26;
-        }
-
-        private int textColor() {
-            if (style == Theme.STYLE_HYPER) return 0xFFF8FAFC;
-            if (style == Theme.STYLE_COMIC) return 0xFF191512;
-            return 0xFFE6E0E9;
-        }
-
-        private int subColor() {
-            if (style == Theme.STYLE_HYPER) return 0xFF94A3B8;
-            if (style == Theme.STYLE_COMIC) return 0xFF5C5142;
-            return 0xFF9CA3AF;
-        }
-
-        private int lineColor() {
-            if (style == Theme.STYLE_HYPER) return 0xFF334155;
-            if (style == Theme.STYLE_COMIC) return 0xFF191512;
-            return 0;
-        }
-
-        private float radius() {
-            if (style == Theme.STYLE_HYPER) return d(6);
-            if (style == Theme.STYLE_COMIC) return d(4);
-            return d(12);
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (STYLE == Theme.STYLE_COMIC) {
+                setMeasuredDimension(Math.round(d(28)), Math.round(d(28)));
+            } else {
+                setMeasuredDimension(Math.round(d(26)), Math.round(d(26)));
+            }
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) return;
-            float pad = d(8);
-            float r = radius();
-            // 圆角裁剪背景
-            clip.reset();
-            clip.addRoundRect(new RectF(0, 0, w, h), r, r, Path.Direction.CW);
-            canvas.save();
-            canvas.clipPath(clip);
-            fill.setColor(bg());
-            canvas.drawRect(0, 0, w, h, fill);
-
-            // 顶部标题行
-            float titleTop = d(8);
-            float titleH = d(4);
-            float titleW = w * 0.34f;
-            if (style == Theme.STYLE_COMIC) {
-                fill.setColor(textColor());
-                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, fill);
-                stroke.setColor(0xFFF2EDE4);
-                stroke.setStrokeWidth(d(1.4f));
-                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, stroke);
-            } else if (style == Theme.STYLE_HYPER) {
-                fill.setColor(textColor());
-                canvas.drawRect(pad, titleTop, pad + titleW, titleTop + titleH, fill);
-                fill.setColor(subColor());
-                canvas.drawRect(pad, titleTop + d(6), pad + w * 0.22f, titleTop + d(7.4f), fill);
+            float w = getWidth();
+            float cx = w * 0.5f;
+            float cy = w * 0.5f;
+            int accent = PRIMARY;
+            int fg = ON_PRIMARY;
+            if (STYLE == Theme.STYLE_COMIC) {
+                float s = d(20);
+                float sh = d(3);
+                float left = d(1);
+                float top = d(1);
+                fill.setColor(0xFF141414);
+                canvas.drawRect(left + sh, top + sh, left + s + sh, top + s + sh, fill);
+                fill.setColor(accent);
+                canvas.drawRect(left, top, left + s, top + s, fill);
+                stroke.setColor(0xFF141414);
+                stroke.setStrokeWidth(d(2));
+                canvas.drawRect(left, top, left + s, top + s, stroke);
+                mark.setColor(fg);
+                mark.setStrokeWidth(d(2));
+                cx = left + s * 0.5f;
+                cy = top + s * 0.5f;
             } else {
-                fill.setColor(subColor());
-                canvas.drawRoundRect(pad, titleTop, pad + titleW, titleTop + titleH, d(2), d(2), fill);
-            }
-
-            // 两张并排迷你卡片（右侧为选中态）
-            float cardTop = titleTop + d(12);
-            float cardH = d(24);
-            float gap = d(5);
-            float cardW = (w - pad * 2 - gap) * 0.5f;
-            drawCard(canvas, pad, cardTop, pad + cardW, cardTop + cardH, false);
-            float c2L = pad + cardW + gap;
-            float c2R = w - pad;
-            drawCard(canvas, c2L, cardTop, c2R, cardTop + cardH, true);
-            // 选中角标（右侧卡片右上角）
-            float bx = c2R - d(1);
-            float by = cardTop + d(1);
-            fill.setColor(accent);
-            canvas.drawCircle(bx, by, d(6.5f), fill);
-            stroke.setColor(Theme.luminance(accent) > 0.42f ? 0xFF16130E : 0xFFFFFFFF);
-            stroke.setStrokeWidth(d(1.6f));
-            canvas.drawLine(bx - d(3.2f), by + d(0.2f), bx - d(1.0f), by + d(2.4f), stroke);
-            canvas.drawLine(bx - d(1.0f), by + d(2.4f), bx + d(3.2f), by - d(2.2f), stroke);
-
-            // 底部：按钮 + 开关
-            float btnTop = cardTop + cardH + d(8);
-            float btnH = d(11);
-            float btnW = w * 0.40f;
-            if (style == Theme.STYLE_MD3) {
                 fill.setColor(accent);
-                canvas.drawRoundRect(pad, btnTop, pad + btnW, btnTop + btnH, btnH * 0.5f, btnH * 0.5f, fill);
-                fill.setColor(0xFF4A4458);
-                canvas.drawRoundRect(pad + btnW + d(5), btnTop, pad + btnW + d(5) + w * 0.16f, btnTop + btnH, btnH * 0.5f, btnH * 0.5f, fill);
-            } else if (style == Theme.STYLE_HYPER) {
-                fill.setColor(accent);
-                canvas.drawRoundRect(pad, btnTop, pad + btnW, btnTop + btnH, d(3), d(3), fill);
-                stroke.setColor(lineColor());
-                stroke.setStrokeWidth(d(1));
-                canvas.drawRoundRect(pad + btnW + d(5), btnTop, pad + btnW + d(5) + w * 0.16f, btnTop + btnH, d(3), d(3), stroke);
-            } else {
-                fill.setColor(0x990F0C09);
-                canvas.drawRect(pad + d(2), btnTop + d(2), pad + btnW + d(2), btnTop + btnH + d(2), fill);
-                fill.setColor(accent);
-                canvas.drawRect(pad, btnTop, pad + btnW, btnTop + btnH, fill);
-                stroke.setColor(0xFFF2EDE4);
-                stroke.setStrokeWidth(d(1.8f));
-                canvas.drawRect(pad, btnTop, pad + btnW, btnTop + btnH, stroke);
-            }
-            // 右侧迷你开关
-            float swW = d(20);
-            float swH = d(10);
-            float swL = w - pad - swW;
-            float swT = btnTop + (btnH - swH) * 0.5f;
-            if (style == Theme.STYLE_MD3) {
-                fill.setColor(accent);
-                canvas.drawRoundRect(swL, swT, swL + swW, swT + swH, swH * 0.5f, swH * 0.5f, fill);
-                fill.setColor(0xFF141218);
-                canvas.drawCircle(swL + swW - swH * 0.5f, swT + swH * 0.5f, swH * 0.5f - d(1.5f), fill);
-            } else if (style == Theme.STYLE_HYPER) {
-                fill.setColor(accent);
-                canvas.drawRoundRect(swL, swT, swL + swW, swT + swH, d(2), d(2), fill);
-                fill.setColor(0xFFF8FAFC);
-                canvas.drawRoundRect(swL + swW - swH + d(1.5f), swT + d(1.5f), swL + swW - d(1.5f), swT + swH - d(1.5f), d(1.5f), d(1.5f), fill);
-            } else {
-                fill.setColor(0xFFEFE6D4);
-                canvas.drawRect(swL, swT, swL + swW, swT + swH, fill);
-                stroke.setColor(0xFFF2EDE4);
-                stroke.setStrokeWidth(d(1.6f));
-                canvas.drawRect(swL, swT, swL + swW, swT + swH, stroke);
-                fill.setColor(accent);
-                canvas.drawCircle(swL + swW - swH * 0.5f, swT + swH * 0.5f, swH * 0.5f - d(1.2f), fill);
-            }
-
-            // Comic 专属：右上角斜线排线
-            if (style == Theme.STYLE_COMIC) {
-                stroke.setColor(0x55F2EDE4);
-                stroke.setStrokeWidth(d(1.2f));
-                for (int k = 0; k < 3; k++) {
-                    float x0 = w - d(26) + k * d(4);
-                    canvas.drawLine(x0, d(4), x0 + d(6), d(10), stroke);
+                canvas.drawCircle(cx, cy, d(12), fill);
+                if (STYLE == Theme.STYLE_HYPER) {
+                    stroke.setColor(0xFFFFFFFF);
+                    stroke.setStrokeWidth(d(2));
+                    canvas.drawCircle(cx, cy, d(12), stroke);
                 }
+                mark.setColor(fg);
+                mark.setStrokeWidth(d(2));
             }
-            canvas.restore();
-
-            // 外框（M3 无描边，Hyper 1dp，Comic 2dp 米白）
-            if (style == Theme.STYLE_HYPER) {
-                stroke.setColor(lineColor());
-                stroke.setStrokeWidth(d(1));
-                canvas.drawRoundRect(d(0.5f), d(0.5f), w - d(0.5f), h - d(0.5f), r, r, stroke);
-            } else if (style == Theme.STYLE_COMIC) {
-                stroke.setColor(0xFFF2EDE4);
-                stroke.setStrokeWidth(d(2));
-                canvas.drawRoundRect(d(1), d(1), w - d(1), h - d(1), r, r, stroke);
-            }
-        }
-
-        private void drawCard(Canvas canvas, float l, float t, float r, float b, boolean selected) {
-            float rad = radius();
-            if (style == Theme.STYLE_COMIC) {
-                // 硬阴影 + 纸面 + 粗墨描边 + 内部色块
-                fill.setColor(0x990F0C09);
-                rect.set(l + d(2), t + d(2), r + d(2), b + d(2));
-                canvas.drawRect(rect, fill);
-                fill.setColor(cardColor());
-                rect.set(l, t, r, b);
-                canvas.drawRect(rect, fill);
-                stroke.setColor(0xFFF2EDE4);
-                stroke.setStrokeWidth(d(2));
-                canvas.drawRect(rect, stroke);
-                fill.setColor(accent);
-                canvas.drawRect(l + d(3), t + d(3), l + d(9), t + d(9), fill);
-                fill.setColor(0xFF191512);
-                canvas.drawRect(l + d(11), t + d(4), r - d(3), t + d(6), fill);
-                canvas.drawRect(l + d(3), b - d(6), r - d(3), b - d(4.5f), fill);
-                return;
-            }
-            fill.setColor(cardColor());
-            rect.set(l, t, r, b);
-            if (style == Theme.STYLE_HYPER) {
-                canvas.drawRoundRect(rect, d(4), d(4), fill);
-                stroke.setColor(lineColor());
-                stroke.setStrokeWidth(d(1));
-                canvas.drawRoundRect(rect, d(4), d(4), stroke);
-            } else {
-                canvas.drawRoundRect(rect, d(8), d(8), fill);
-            }
-            // 内部：accent 小方块 + 文字条 + 副文字条
-            fill.setColor(accent);
-            canvas.drawRoundRect(l + d(4), t + d(4), l + d(10), t + d(10), d(2), d(2), fill);
-            fill.setColor(textColor());
-            canvas.drawRoundRect(l + d(12), t + d(5), r - d(4), t + d(7), d(1), d(1), fill);
-            fill.setColor(subColor());
-            canvas.drawRoundRect(l + d(4), b - d(6.5f), r - d(4), b - d(5), d(1), d(1), fill);
-            if (selected) {
-                stroke.setColor(accent);
-                stroke.setStrokeWidth(d(1.8f));
-                canvas.drawRoundRect(rect, style == Theme.STYLE_HYPER ? d(4) : d(8), style == Theme.STYLE_HYPER ? d(4) : d(8), stroke);
-            }
+            canvas.drawLine(cx - d(4.5f), cy, cx - d(1.2f), cy + d(3.2f), mark);
+            canvas.drawLine(cx - d(1.2f), cy + d(3.2f), cx + d(4.5f), cy - d(3.2f), mark);
         }
     }
 
-    /** 主题强调色圆点，选中时带对勾与描边。 */
+    /** 强调色选择：M3 圆形色球 / Hyper 小圆点 / Comic 方块（墨线 + 硬阴影，墨色为斜切半黑）。 */
     public static final class AccentDotView extends View {
         private final int color;
         private final boolean selected;
-        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint check = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint mark = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
 
         public AccentDotView(Context c, int color, boolean selected) {
             super(c);
@@ -759,10 +922,9 @@ public final class Md3 {
             setClickable(true);
             setFocusable(true);
             stroke.setStyle(Paint.Style.STROKE);
-            stroke.setStrokeWidth(d(1.5f));
-            check.setStyle(Paint.Style.STROKE);
-            check.setStrokeCap(Paint.Cap.ROUND);
-            check.setStrokeWidth(d(1.6f));
+            mark.setStyle(Paint.Style.STROKE);
+            mark.setStrokeCap(Paint.Cap.ROUND);
+            mark.setStrokeWidth(d(2.2f));
             noFocusHighlight(this);
         }
 
@@ -772,23 +934,313 @@ public final class Md3 {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            setMeasuredDimension(Math.round(d(32)), Math.round(d(32)));
+            int sx = STYLE == Theme.STYLE_COMIC ? 48 : (STYLE == Theme.STYLE_HYPER ? 40 : 46);
+            setMeasuredDimension(Math.round(d(sx)), Math.round(d(sx)));
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float cx = getWidth() * 0.5f;
-            float cy = getHeight() * 0.5f;
-            float r = d(11);
-            p.setColor(color);
-            canvas.drawCircle(cx, cy, r, p);
-            stroke.setColor(selected ? ON_SURFACE : SURFACE_CONTAINER_HIGHEST);
-            canvas.drawCircle(cx, cy, r - d(1), stroke);
-            if (selected) {
-                check.setColor(Theme.luminance(color) > 0.42f ? 0xFF16130E : 0xFFF2EDE4);
-                canvas.drawLine(cx - d(4.5f), cy, cx - d(1.2f), cy + d(3.2f), check);
-                canvas.drawLine(cx - d(1.2f), cy + d(3.2f), cx + d(4.5f), cy - d(3.2f), check);
+            float w = getWidth();
+            if (STYLE == Theme.STYLE_COMIC) {
+                float s = d(38);
+                float left = d(1);
+                float top = d(1);
+                float sh = d(4);
+                fill.setColor(0xFF141414);
+                canvas.drawRect(left + sh, top + sh, left + s + sh, top + s + sh, fill);
+                boolean ink = color == 0xFF141414;
+                if (ink) {
+                    fill.setColor(0xFFFDF9EF);
+                    canvas.drawRect(left, top, left + s, top + s, fill);
+                    fill.setColor(0xFF141414);
+                    path.reset();
+                    path.moveTo(left, top);
+                    path.lineTo(left + s, top);
+                    path.lineTo(left, top + s);
+                    path.close();
+                    canvas.drawPath(path, fill);
+                } else {
+                    fill.setColor(color);
+                    canvas.drawRect(left, top, left + s, top + s, fill);
+                }
+                stroke.setColor(0xFF141414);
+                stroke.setStrokeWidth(d(2.5f));
+                canvas.drawRect(left, top, left + s, top + s, stroke);
+                if (selected) {
+                    float cx = left + s * 0.5f;
+                    float cy = top + s * 0.5f;
+                    if (ink) {
+                        // 半黑半纸底：先画墨色光晕再画白色对勾，保证两半都清晰
+                        mark.setColor(0xFF141414);
+                        mark.setStrokeWidth(d(4.6f));
+                        canvas.drawLine(cx - d(6), cy, cx - d(1.5f), cy + d(4.5f), mark);
+                        canvas.drawLine(cx - d(1.5f), cy + d(4.5f), cx + d(6.5f), cy - d(4.5f), mark);
+                    }
+                    mark.setColor(ink ? 0xFFFFFFFF : Theme.contrastOn(color));
+                    mark.setStrokeWidth(d(2.2f));
+                    canvas.drawLine(cx - d(6), cy, cx - d(1.5f), cy + d(4.5f), mark);
+                    canvas.drawLine(cx - d(1.5f), cy + d(4.5f), cx + d(6.5f), cy - d(4.5f), mark);
+                }
+                return;
             }
+            float cx = w * 0.5f;
+            float cy = w * 0.5f;
+            float r = STYLE == Theme.STYLE_HYPER ? d(15) : d(20);
+            fill.setColor(color);
+            canvas.drawCircle(cx, cy, r, fill);
+            stroke.setStrokeWidth(d(1.5f));
+            stroke.setColor(Theme.mix(color, 0xFF000000, 0.35f));
+            canvas.drawCircle(cx, cy, r, stroke);
+            if (selected) {
+                mark.setColor(Theme.contrastOn(color));
+                canvas.drawLine(cx - d(6), cy, cx - d(1.5f), cy + d(4.5f), mark);
+                canvas.drawLine(cx - d(1.5f), cy + d(4.5f), cx + d(6.5f), cy - d(4.5f), mark);
+            }
+        }
+    }
+
+    /**
+     * 风格预览缩略图（按参考图重绘）：
+     * - Classic / Clean Material 3：浅蓝底 + 白色圆角卡片（柔阴影）+ 蓝色方块 + 深蓝 / 灰蓝条
+     * - Manga / Inked comic panels：米色方格纸 + 墨线粗框面板（黑硬阴影）+ 砖红方块 + 黑/灰条 + 红色 /// 笔触
+     * - Hyper UI：浅灰底 + 白色细边卡片 + accent 方块 + 深灰/浅灰条 + accent 小按钮
+     */
+    public static final class StylePreviewView extends View {
+        private final int style;
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint soft = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Path clip = new Path();
+
+        public StylePreviewView(Context c, int style) {
+            super(c);
+            this.style = style;
+            setFocusable(false);
+            stroke.setStyle(Paint.Style.STROKE);
+            stroke.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        private float d(float v) {
+            return v * getResources().getDisplayMetrics().density;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            rect.set(0, 0, w, h);
+            clip.reset();
+            clip.addRect(rect, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(clip);
+            if (style == Theme.STYLE_COMIC) {
+                drawComic(canvas, w, h);
+            } else if (style == Theme.STYLE_HYPER) {
+                drawHyper(canvas, w, h);
+            } else {
+                drawMaterial(canvas, w, h);
+            }
+            canvas.restore();
+        }
+
+        private void drawMaterial(Canvas canvas, int w, int h) {
+            fill.setColor(0xFFE6EDF5);
+            canvas.drawRect(0, 0, w, h, fill);
+            float l = w * 0.13f, r = w * 0.87f;
+            float t = h * 0.20f, b = h * 0.72f;
+            float rad = d(10);
+            // 柔阴影（两层半透明圆角矩形）
+            soft.setColor(0x140F172A);
+            canvas.drawRoundRect(l, t + d(1), r, b + d(3), rad, rad, soft);
+            soft.setColor(0x1F0F172A);
+            canvas.drawRoundRect(l + d(1), t + d(2), r - d(1), b + d(2), rad, rad, soft);
+            fill.setColor(0xFFFFFFFF);
+            canvas.drawRoundRect(l, t, r, b, rad, rad, fill);
+            float sq = Math.min(w * 0.19f, h * 0.34f);
+            float sx = l + w * 0.07f;
+            float sy = t + (b - t - sq) * 0.5f;
+            fill.setColor(0xFF5B7CFA);
+            canvas.drawRoundRect(sx, sy, sx + sq, sy + sq, d(4), d(4), fill);
+            float bx = sx + sq + w * 0.06f;
+            float bw = r - w * 0.06f - bx;
+            float by = t + (b - t) * 0.34f;
+            fill.setColor(0xFF28324A);
+            canvas.drawRoundRect(bx, by, bx + bw, by + d(4.5f), d(2), d(2), fill);
+            fill.setColor(0xFFA9B6D3);
+            canvas.drawRoundRect(bx, by + d(9), bx + bw * 0.78f, by + d(12.5f), d(2), d(2), fill);
+        }
+
+        private void drawComic(Canvas canvas, int w, int h) {
+            fill.setColor(0xFFF6F0E3);
+            canvas.drawRect(0, 0, w, h, fill);
+            // 方格纸
+            stroke.setColor(0xFFE8DFCB);
+            stroke.setStrokeWidth(Math.max(1f, d(0.6f)));
+            float step = d(9);
+            for (float x = step; x < w; x += step) {
+                canvas.drawLine(x, 0, x, h, stroke);
+            }
+            for (float y = step; y < h; y += step) {
+                canvas.drawLine(0, y, w, y, stroke);
+            }
+            float l = w * 0.11f, r = w * 0.89f;
+            float t = h * 0.18f, b = h * 0.70f;
+            float off = d(3);
+            // 硬阴影
+            fill.setColor(0xFF141414);
+            canvas.drawRect(l + off, t + off, r + off, b + off, fill);
+            // 纸面板
+            fill.setColor(0xFFFFFDF6);
+            canvas.drawRect(l, t, r, b, fill);
+            stroke.setColor(0xFF141414);
+            stroke.setStrokeWidth(d(2.4f));
+            canvas.drawRect(l, t, r, b, stroke);
+            // 砖红方块（墨线）
+            float sq = Math.min(w * 0.17f, h * 0.30f);
+            float sx = l + d(8);
+            float sy = t + d(8);
+            fill.setColor(0xFF9C4B45);
+            canvas.drawRect(sx, sy, sx + sq, sy + sq, fill);
+            stroke.setStrokeWidth(d(1.8f));
+            stroke.setColor(0xFF141414);
+            canvas.drawRect(sx, sy, sx + sq, sy + sq, stroke);
+            // 黑条 / 灰条
+            float bx = sx + sq + d(7);
+            float bw = Math.max(d(10), r - d(8) - bx);
+            fill.setColor(0xFF141414);
+            canvas.drawRect(bx, sy + d(2), bx + bw, sy + d(6.5f), fill);
+            fill.setColor(0xFF8E8E8E);
+            canvas.drawRect(bx, sy + d(11), bx + bw * 0.82f, sy + d(14.5f), fill);
+            // 红色 /// 笔触
+            stroke.setColor(0xFFD8202A);
+            stroke.setStrokeWidth(d(1.8f));
+            float mx = r - d(16);
+            float my = t + d(4);
+            for (int i = 0; i < 3; i++) {
+                float ox = mx + i * d(4);
+                canvas.drawLine(ox, my + d(5), ox + d(3.5f), my, stroke);
+            }
+        }
+
+        private void drawHyper(Canvas canvas, int w, int h) {
+            fill.setColor(0xFFF3F4F6);
+            canvas.drawRect(0, 0, w, h, fill);
+            float l = w * 0.12f, r = w * 0.88f;
+            float t = h * 0.16f, b = h * 0.78f;
+            soft.setColor(0x14000000);
+            canvas.drawRoundRect(l, t + d(1.5f), r, b + d(2), d(6), d(6), soft);
+            fill.setColor(0xFFFFFFFF);
+            canvas.drawRoundRect(l, t, r, b, d(6), d(6), fill);
+            stroke.setColor(0xFFE5E7EB);
+            stroke.setStrokeWidth(d(1));
+            canvas.drawRoundRect(l, t, r, b, d(6), d(6), stroke);
+            float sq = Math.min(w * 0.17f, h * 0.28f);
+            float sx = l + d(8);
+            float sy = t + d(7);
+            fill.setColor(accentOfHyper());
+            canvas.drawRoundRect(sx, sy, sx + sq, sy + sq, d(4), d(4), fill);
+            float bx = sx + sq + d(7);
+            float bw = Math.max(d(10), r - d(8) - bx);
+            fill.setColor(0xFF111827);
+            canvas.drawRoundRect(bx, sy + d(2), bx + bw, sy + d(6), d(1.5f), d(1.5f), fill);
+            fill.setColor(0xFF9CA3AF);
+            canvas.drawRoundRect(bx, sy + d(10), bx + bw * 0.8f, sy + d(13.5f), d(1.5f), d(1.5f), fill);
+            // 底部按钮条
+            float by = b - d(14);
+            fill.setColor(accentOfHyper());
+            canvas.drawRoundRect(l + d(7), by, l + d(7) + w * 0.26f, by + d(8), d(4), d(4), fill);
+            stroke.setColor(0xFFD1D5DB);
+            stroke.setStrokeWidth(d(1));
+            canvas.drawRoundRect(l + d(7) + w * 0.26f + d(5), by, l + d(7) + w * 0.42f, by + d(8), d(4), d(4), stroke);
+        }
+
+        private int accentOfHyper() {
+            return Theme.accentColor(Theme.STYLE_HYPER, Theme.accentIndex());
+        }
+    }
+
+    /** 纸张 Drawable：底色 + 网点（halftone）/ 方格 + 圆角裁剪 + 可叠加描边。 */
+    public static final class PaperDrawable extends Drawable {
+        private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float radius;
+        private final float pitch;
+        private final float borderWidth;
+        private final int bgColor;
+        private final int dotColor;
+        private final int borderColor;
+        private final boolean grid;
+        private final Path path = new Path();
+        private final RectF rect = new RectF();
+
+        public PaperDrawable(int bgColor, int dotColor, float radiusPx, float pitchPx, boolean grid,
+                             float borderWidth, int borderColor) {
+            this.bgColor = bgColor;
+            this.dotColor = dotColor;
+            this.radius = radiusPx;
+            this.pitch = pitchPx;
+            this.grid = grid;
+            this.borderWidth = borderWidth;
+            this.borderColor = borderColor;
+            border.setStyle(Paint.Style.STROKE);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            rect.set(getBounds());
+            path.reset();
+            path.addRoundRect(rect, radius, radius, Path.Direction.CW);
+            canvas.save();
+            canvas.clipPath(path);
+            bg.setColor(bgColor);
+            canvas.drawRect(rect, bg);
+            if (dotColor != 0 && pitch > 0f) {
+                dot.setColor(dotColor);
+                if (grid) {
+                    dot.setStyle(Paint.Style.STROKE);
+                    dot.setStrokeWidth(Math.max(1f, pitch * 0.06f));
+                    for (float x = pitch; x < rect.width(); x += pitch) {
+                        canvas.drawLine(rect.left + x, rect.top, rect.left + x, rect.bottom, dot);
+                    }
+                    for (float y = pitch; y < rect.height(); y += pitch) {
+                        canvas.drawLine(rect.left, rect.top + y, rect.right, rect.top + y, dot);
+                    }
+                } else {
+                    dot.setStyle(Paint.Style.FILL);
+                    float r = Math.max(1f, pitch * 0.09f);
+                    int row = 0;
+                    for (float y = pitch * 0.5f; y < rect.height(); y += pitch, row++) {
+                        float x0 = pitch * 0.5f + ((row % 2 == 0) ? 0f : pitch * 0.5f);
+                        for (float x = x0; x < rect.width(); x += pitch) {
+                            canvas.drawCircle(rect.left + x, rect.top + y, r, dot);
+                        }
+                    }
+                }
+            }
+            canvas.restore();
+            if (borderWidth > 0f) {
+                border.setColor(borderColor);
+                border.setStrokeWidth(borderWidth);
+                canvas.drawRoundRect(rect, radius, radius, border);
+            }
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            bg.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            bg.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
         }
     }
 }

@@ -103,6 +103,7 @@ public final class HudLayer {
         statusView.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGHEST, 16));
         statusView.setPadding(Md3.dp(ctx, 18), Md3.dp(ctx, 10), Md3.dp(ctx, 18), Md3.dp(ctx, 10));
         statusView.setVisibility(View.INVISIBLE);
+        restyle();
     }
 
     public void attachTo(FrameLayout root) {
@@ -133,12 +134,16 @@ public final class HudLayer {
 
     /** 主题切换后按新令牌刷新 HUD 胶囊样式。 */
     public void restyle() {
-        hudView.setTextColor(Md3.ON_SURFACE);
-        hudView.setBackground(Md3.rounded(ctx, Md3.HUD_LABEL_BG, Md3.RADIUS_CARD));
-        sideHudView.setTextColor(Md3.ON_SECONDARY_CONTAINER);
-        sideHudView.setBackground(Md3.rounded(ctx, Md3.HUD_VALUE_BG, Md3.RADIUS_CARD));
-        statusView.setTextColor(Md3.ON_SURFACE);
-        statusView.setBackground(Md3.rounded(ctx, Md3.HUD_SCORE_BG, Md3.RADIUS_CARD));
+        int sh = Md3.hudShadowPadPx(ctx);
+        hudView.setTextColor(Md3.HUD_LABEL_FG);
+        hudView.setBackground(Md3.hudBg(ctx, Md3.HUD_LABEL_BG));
+        hudView.setPadding(Md3.dp(ctx, 16), Md3.dp(ctx, 8), Md3.dp(ctx, 16) + sh, Md3.dp(ctx, 8) + sh);
+        sideHudView.setTextColor(Md3.HUD_VALUE_FG);
+        sideHudView.setBackground(Md3.hudBg(ctx, Md3.HUD_VALUE_BG));
+        sideHudView.setPadding(Md3.dp(ctx, 14), Md3.dp(ctx, 8), Md3.dp(ctx, 14) + sh, Md3.dp(ctx, 8) + sh);
+        statusView.setTextColor(Md3.HUD_SCORE_FG);
+        statusView.setBackground(Md3.hudBg(ctx, Md3.HUD_SCORE_BG));
+        statusView.setPadding(Md3.dp(ctx, 18), Md3.dp(ctx, 10), Md3.dp(ctx, 18) + sh, Md3.dp(ctx, 10) + sh);
         popupStyleDirty = true;
     }
 

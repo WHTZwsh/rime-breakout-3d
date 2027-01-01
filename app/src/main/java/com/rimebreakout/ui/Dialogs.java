@@ -48,8 +48,9 @@ public final class Dialogs {
     private LinearLayout shell() {
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Md3.rounded(ctx, Md3.SURFACE_CONTAINER_HIGH, Md3.RADIUS_DIALOG));
-        box.setClipToOutline(true);
+        box.setBackground(Md3.shellBackground(ctx));
+        int sh = Md3.dialogShadowPadPx(ctx);
+        if (sh > 0) box.setPadding(0, 0, sh, sh);
         return box;
     }
 
@@ -78,7 +79,8 @@ public final class Dialogs {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(24), dp(20), dp(24), dp(8));
-        TextView title = Md3.label(ctx, t("关于", "About"), 22f, Md3.ON_SURFACE, true);
+        TextView title = Md3.label(ctx, t("关于", "About"), Md3.DIALOG_TITLE_SP, Md3.ON_SURFACE, true);
+        if (Md3.STYLE == Theme.STYLE_COMIC) title.setTypeface(Md3.display(ctx));
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         header.addView(title, tlp);
         TextView checkBtn = Md3.button(ctx, t("检测新版本", "Check for updates"), Md3.BUTTON_FILLED, 14f);
@@ -208,7 +210,9 @@ public final class Dialogs {
             msgText = t("当前版本 v" + result.currentVersion + " 已是最新版本，没有新版本。",
                     "Version v" + result.currentVersion + " is up to date. No new version is available.");
         }
-        content.addView(Md3.label(ctx, titleText, 22f, Md3.ON_SURFACE, true));
+        TextView dlgHead = Md3.label(ctx, titleText, Md3.DIALOG_TITLE_SP, Md3.ON_SURFACE, true);
+        if (Md3.STYLE == Theme.STYLE_COMIC) dlgHead.setTypeface(Md3.display(ctx));
+        content.addView(dlgHead);
         TextView msg = Md3.label(ctx, msgText, 14.5f, Md3.ON_SURFACE_VARIANT, false);
         msg.setLineSpacing(dp(4), 1.0f);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(

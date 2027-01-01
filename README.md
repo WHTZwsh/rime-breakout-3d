@@ -1,6 +1,6 @@
 # Rime Breakout 3D
 
-使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）。**
+使用 [Rime Physics Engine](https://github.com/WHTZwsh/rime-physics-engine) 开发的 Android 3D 打砖块游戏。球体在真实重力下沿桌面滚动，与砖块、运动学挡板、侧壁及后壁发生带库仑摩擦、恢复系数与角动量传递的碰撞；引擎内部以 120 Hz 子步 + 顺序冲量求解。渲染支持 **OpenGL ES 3.0** 与 **Vulkan 1.0** 两套后端，可在游戏设置中即时切换。v2.0 起支持**扩展模组**，模组可改写场景、玩法、计分、HUD 与设置界面；v2.1 起支持在设置中直接**导入模组包**，并新增**积分跳字**与图标式设置按钮；v2.2 增加跳字圆体与可调配描边样式、优化连击机制并提升 Vulkan 渲染性能；v2.3 改为打包圆润字体文件（真正生效）并加入实时预览，Vulkan 改为实例化批量绘制大幅消除卡顿；v2.4 修复积分跳字文字偏右与首帧错位问题；v3.0 将 UI 重做为标准原生 Material Design 3（MD3 / Material You）风格并模块化拆分，同时为 GLES 路径引入实例化合批、消除每帧 Java 分配；v3.1 修复 GLES 3.0 实例化建模消失、按钮黄色轮廓与设置弹窗错位问题；v3.2 同步 Rime Physics Engine 0.3.0（连续碰撞检测、静/动摩擦分离与滚动阻力、距离关节）；v3.3 / v3.4 新增挡板滑动残影与程序化无尽关卡，修复「关于」页「检测新版本」按钮被裁剪隐藏的问题、恢复并增强进入游戏自动检测更新，并新增 GitHub API 限流时的网页自动回退；**v4.0 使用 Rust 重写游戏核心（物理状态机、无尽关卡生成、挡板残影、粒子特效与场景打包），物理求解直接在 Rust 内部调用 Rime Physics Engine 0.4.0 实例，不再逐次跨 JNI 操作物理刚体**；v4.1 同步 Rime Physics Engine 0.4.0，`RimeWorld` 新增运行时休眠 / 热启动开关，关闭休眠时立即唤醒已休眠刚体；v4.2 同步 Rime Physics Engine 0.5.0（经典物理定律套件），并按 Clean Material 3 重构全部界面；**v4.3 同步 Rime Physics Engine 0.6.0（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤），移除全部内置模组（仅保留 zip / 目录导入），新增界面主题系统（Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色）、进入游戏时检测更新开关，并更新光影模型；v4.4 修复主题切换：重做三套风格预览缩略图绘制、修复强调色对比色计算（onFor 两分支同色导致按钮文字发黑）、主题切换改为先断开旧面板引用再同步重建（不再依赖 dismiss 异步回调时序，修复切换后设置面板无法打开/界面打不开）；**v4.5 按三套设计规范重做界面并修复点击无响应：上网研究 Hyper UI（Tailwind 组件风格）、Clean Material 3（浅色 Material You）与 Inked comic panels（印刷漫画）的视觉规范，重写 Theme/Md3/SettingsUi 全部令牌与组件（M3 按 accent 生成粉调表面与胶囊控件；Comic 新闻纸网点 + 3px 墨线 + 硬阴影 + 红/黄/蓝油墨 + 方形 Segmented/Switch；Hyper 白卡片 1px 灰边 8px 圆角），风格卡片改为两列网格；主题切换改为同一 Dialog 内重建内容（不再 dismiss/show，post 到下一帧），并用 Robolectric 原生渲染逐项验证点击 / 触摸分发 / 重新打开。**
 
 ![opengl preview](screenshot_preview.png)
 
@@ -8,8 +8,8 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v4.4](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.4/RimeBreakout3D.apk)（SHA-256：`9fc162a6f49fc6161a0e4fe8e97396157a031f0e59d23d1c42abdd09bbd27d4d`）
-- **源码归档**：[RimeBreakout3D-v4.4-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.4/RimeBreakout3D-v4.4-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v4.5](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.5/RimeBreakout3D.apk)（SHA-256：`dd408ad30b7b02394d3e525962176a83b7dbe78c228a4b3e965fe011131e99c7`）
+- **源码归档**：[RimeBreakout3D-v4.5-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v4.5/RimeBreakout3D-v4.5-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角设置按钮与模组绘制的场景表面。
@@ -55,15 +55,15 @@
   - 粒子颜色取被击中 / 击碎砖块自身的随机颜色；`GameSession` 场景数据含结构区（2512 float）与模组扩展区（`SURFACES_COUNT/SURFACES_OFF` 96×16 表面缓冲 + 16 float tail），`SCENE_FLOATS = 4080`。
 - **表现**：程序化网格（立方体 / 球 / 地面 / 圆盘），网格地面着色器、聚光与边缘光、球体双色极冠贴图、软阴影圆盘、砖块击碎粒子（两套后端一致）；**动态光影**：球体（青白）、挡板（暖橙）与最多 4 个最大粒子组成最多 6 盏点光源，线性衰减后平方衰减并叠加高光，同时照亮地面与物体；**悬浮平台**：地面改为 10.8 × 13.2 m 的网格平台，边缘羽化透明并带青色描边光；**模组表面**：GLES 与 Vulkan 共用同一场景布局，支持盒子 / 球 / 平面 / 圆盘，带自发光、高光、边缘光与透明度，受场景辉光强度调制。
 
-## 界面主题系统（v4.3）
+## 界面主题系统（v4.5）
 
-v4.3 在 Clean Material 3 之上引入完整主题系统：设置 →「外观与显示」可切换 **Hyper UI / Clean Material 3 / Inked comic panels** 三种风格与 5 种主题强调色，全部令牌在运行时写入 `Md3` 并驱动所有组件，切换即时重建界面并持久化。Clean Material 3 仍是默认风格（M3 深色基线，原生 Android View 实现，无第三方依赖）：
+设置 →「外观与显示」可在三种完整界面主题间切换，并各配 5 个强调色（酒红 / 靛蓝 / 橄榄金 / 青绿 / 墨）。三套风格按各自设计规范实现（v4.5 参考公开设计资料重写，原生 Android View，无第三方依赖）：
 
-v4.2 将全部游戏内界面统一为 **Clean Material 3**（Material 3 深色基线方案，原生 Android View 实现，无第三方依赖）：
+- **Clean Material 3（Classic，默认）**：浅色 Material You。以当前 accent 为种子生成整套粉调 tonal 表面（SURFACE / surface-container 五级）、20dp 圆角 tonal 卡片、无边框；选项卡片为两列网格（缩略图 + 名称/副标题），选中态 2dp accent 描边 + 左上角圆形对勾；选项 chip / Segmented 为胶囊（选中 accent 填底白字、未选浅粉底）；M3 Switch（52×32 轨道 + 160ms 动画）、4dp 轨道 + 20dp 圆形滑块；HUD 为 tonal 胶囊。
+- **Inked comic panels（Manga）**：印刷漫画。新闻纸背景带灰色网点（`PaperDrawable`）+ 3px 墨线边框 + 右下 6dp 硬阴影；选项卡/按钮/chip 均为直角方框 + 2-3px 墨线 + 硬阴影；选项卡选中态为 accent 粗描边 + 左上角红底白勾方章；标题与分区头采用 `//` 红色双斜线 + 粗体大写/窄体展示字体 + 墨线横线；强调色为方形墨线色块（墨色为斜切半黑/半纸）；Switch 为方形墨线开关（带勾）；HUD 为纸底描边硬阴影字框；缩略图复刻参考图（方格纸 + 墨线分镜 + 砖红方块 + 红 /// 笔触）。
+- **Hyper UI**：Tailwind CSS 组件风格。gray-50 背景、白色卡片 + 1px `#E5E7EB` 边框 + 12dp 圆角；按钮 `rounded-lg` 实心 accent / 白底描边；chip 小圆角 8dp；Tailwind 风格开关（44×24，灰/accen 轨道 + 白色滑块）；浅灰分隔线分区标题；HUD 为白底细边胶囊；缩略图为白卡片 + accent 按钮条。
 
-- **色彩**：`surface #141218`、`surface-container-low #1D1B20`、`surface-container #211F26`、`surface-container-high #2B2930`、`surface-container-highest #36343B`、`primary #D0BCFF`、`on-primary #381E72`、`secondary-container #4A4458`、`error #F2B8B5` 等 M3 基线令牌；`colors.xml` / `themes.xml` 同步更新，去除旧青色霓虹强调色。
-- **形状与排版**：卡片 16dp 圆角无描边；对话框 28dp 圆角、surface-container-high；按钮 40dp 高 / 20dp 圆角；filter chip 32dp 高 / 8dp 圆角；slider 4dp 轨道 + 20dp 滑块；Switch 52×32dp 轨道、24 / 28dp 滑块并带 160ms 减速动画；标题 22sp、分组 12.5sp medium、正文 14–15sp。
-- **组件**：`Md3` 提供 Filled / Tonal / Outlined / Text 四种按钮、filter chip、卡片、48dp 列表行、M3 Switch、Slider、outlined 输入框与关闭图标按钮；设置对话框采用 22sp 标题 + 48dp 关闭按钮、右对齐 Text「关于」+ Filled「关闭」；关于 / 更新对话框操作按钮右对齐；HUD 使用 surface-container / secondary-container / surface-container-highest 无描边胶囊。
+每套风格均有独立强调色矩阵（Hyper: Tailwind-600；M3: 低饱和 tonal spot；Comic: 油墨红/蓝/琥珀/钢蓝/墨），`Theme.contrastOn` 按亮度自动选深/白前景。v4.5 起切换风格/强调色只在同一 Dialog 内重建内容（不关闭重开），并在下一帧执行，修复按钮点击无响应与界面打不开。
 
 ## 操作
 
@@ -379,27 +379,28 @@ java -Djava.library.path="$PWD/core-rs/target/release:$PWD/../rime-physics-engin
 
 ---
 
-## APK 信息（v4.4）
+## APK 信息（v4.5）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 26 / 4.4 |
+| versionCode / versionName | 27 / 4.5 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
-| 文件大小 | 2,028,814 字节（约 1.93 MB） |
-| APK SHA-256 | `9fc162a6f49fc6161a0e4fe8e97396157a031f0e59d23d1c42abdd09bbd27d4d` |
+| 文件大小 | 2,032,910 字节（约 1.94 MB） |
+| APK SHA-256 | `dd408ad30b7b02394d3e525962176a83b7dbe78c228a4b3e965fe011131e99c7` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
-| 原生库 | `librime_game.so`（v4.0 Rust 游戏核心，含物理内核）450,120 / 510,816 字节；`librime_jni.so` 1,167,464 / 1,210,240 字节；`libgame_vk.so` 352,904 / 344,064 字节（arm64 / x86_64） |
+| 原生库 | `librime_game.so`（v4.0 Rust 游戏核心，含物理内核）453,512 / 514,496 字节；`librime_jni.so` 1,176,712 / 1,221,328 字节；`libgame_vk.so` 354,632 / 345,792 字节（arm64 / x86_64） |
 | 原生库依赖 | `librime_game.so` 仅需 `libc.so`、`libm.so`、`libdl.so`；其余库需 `liblog.so`，Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET` |
 
-APK 不提交到 Git 仓库，已作为 [v4.4 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v4.4) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v4.5 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v4.5) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
 已执行并通过：
 
+- **v4.5 三套界面重做与点击修复**：用 Robolectric 4.11.1（SDK 34，原生 Skia 渲染）编写界面测试 `UiThemeTest`——① 渲染三套风格完整设置面板与「关于」对话框核对视觉（两列选项卡片、预览缩略图、勾选角标、胶囊/方框控件、纸张网点与硬阴影）；② 实际点击风格卡片 / accent 色块 / Vulkan chip / 中文 chip / 开关 / 关闭按钮，断言 host 回调被触发且对话框保持同一实例并显示中；关闭后重新 `show()` 可再次打开，风格卡片继续可点；③ 向 shell 分发真实 MotionEvent DOWN/UP（点在卡片标题与 chip 上），验证触摸命中与冒泡有效；④ 三种风格 × 5 个强调色共 15 组，断言 ON_PRIMARY/PRIMARY、正文/卡片、chip、HUD、secondary container 等对比度 ≥ 3.0–4.5；⑤ HUD 与齿轮按钮在深色场景上渲染检查；全部通过。
 - **v4.4 主题切换修复**：三套风格预览缩略图重写（Hyper UI 小圆角描边卡片 + 锐利实心按钮；Clean Material 3 大圆角无描边卡片 + 胶囊按钮 + 圆形开关；Inked comic panels 纸面粗描边 + 右下硬阴影 + 排线 + 粗描边按钮，选中卡片右上角 accent 圆底对勾）；修复 `Theme.onFor` 对比色两分支同为深色导致 accent 按钮文字发黑（改为亮度 > 0.42 深字、否则白字，勾选对勾同步）；`SettingsUi.reopen()` 先 `dialog = null` 断开引用、dismiss 旧面板、`closeDialogRefs()` 清理后再同步 `show()` 重建，`MainActivity.onThemeChanged` 改调 `reopen()`，不再依赖 `dismiss()` 的异步 OnDismiss 回调时序（修复切换后旧面板已关、新面板不显示/设置打不开）；`Md3.card()` 去掉会污染分区标题的大写化副作用；`RimeGameTest` 全部通过；APK `apksigner verify`（v2 / v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 26 / versionName 4.4、仅 INTERNET 权限）。
 - **v4.3 引擎 0.6.0 同步、主题系统与模组移除**：复制引擎 0.6.0 Java 绑定（保留 `RimeWorld.wrap` 非拥有句柄扩展），`RimeWorld` 新增 `setSensor/isSensor/setFilter/getFilterGroup/getFilterMask/getAabb/raycast/pointQuery`；`RimeWorld.version()` 返回 `0.6.0`；`RimeGameTest` 全部通过（模组测试改为磁盘安装方式验证外部模组加载、设置持久化与 zip 导入，断言内置模组列表为空）；`LongRun` 307.3 秒进入第 6 关 3 条命未丢；主题系统三风格 + 5 色 accent 桌面冒烟验证（令牌写入、卡片/圆点选择器、界面重建）；光影模型更新后 GLES 与 Vulkan 着色器一致（半球环境光 + 补光 + 双瓣高光 + 背景抖动），Vulkan SPIR-V 重新编译；APK `apksigner verify`（v2 / v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 25 / versionName 4.3、仅 INTERNET 权限）。
 - **v4.2 引擎同步、Clean Material 3 与回归**：复制引擎 0.5.0 Java 绑定（保留 `RimeWorld.wrap` 非拥有句柄扩展）；`RimeWorld.version()` 返回 `0.5.0`，69 个 JNI native 方法双 ABI 符号匹配；`RimeGameTest` 全部通过、`LongRun` 307.3 秒进入第 6 关 3 条命未丢；APK `apksigner verify`（v2 / v3）、`zipalign -c -p 4`、`aapt2 dump badging`（versionCode 24 / versionName 4.2、仅 INTERNET 权限）；APK 内两 ABI `librime_jni.so` SHA-256 与引擎 `build/android` 一致（arm64-v8a `ed9847bdaa573732fc029b29b430901a7e16d5bed7ea110fde6561dca4656f91`、x86_64 `447c10a4f8b0ae3e9c39bb5da2716e90bbb037c54fb314dda588a7d305d2be0f`）；UI 代码已切换为 M3 深色基线令牌与组件，旧青色 UI 令牌无残留（积分跳字描边可选色保留青色）。
@@ -443,6 +444,7 @@ APK 不提交到 Git 仓库，已作为 [v4.4 Release](https://github.com/WHTZws
 
 ## 更新记录
 
+- **v4.5（versionCode 27）**：按公开设计规范重做三套界面主题并修复点击无响应——① 参考 Hyper UI（Tailwind 组件：灰底白卡 1px 灰边、8dp 圆角、实心 accent 按钮）、Clean Material 3（浅色 Material You：accent 种子生成粉调表面、20dp 圆角卡片、胶囊 chip/按钮、选项卡片 2dp accent 描边 + 圆形勾选角标）、Inked comic panels（印刷漫画：新闻纸 + 网点、3px 墨线、硬阴影、方形控件、红 // 分区头、方形墨线开关与 accent 色块、半黑墨色块、方格纸分镜缩略图）重写 Theme / Md3 / SettingsUi；② 风格卡片改为两列网格（此前三列导致缩略图与文字被截断）；③ 主题切换改为在同一 Dialog 内重建内容并 post 到下一帧（不再 dismiss + show），修复按钮点击无响应 / 界面打不开；④ 新增 Robolectric 渲染与点击/触摸分发/对比度测试全部通过；APK 2,032,910 字节，SHA-256 `dd408ad30b7b02394d3e525962176a83b7dbe78c228a4b3e965fe011131e99c7`。
 - **v4.4（versionCode 26）**：修复 v4.3 主题切换的 bug——① 重写 `Md3.StylePreviewView`：三套风格预览图按各自视觉语言正确绘制（此前阴影用描边画笔、卡片填充与描边顺序错乱导致贴图错误）；② 修复 `Theme.onFor` 对比色计算两分支同为深色（accent 按钮 / 开关滑块文字对比错误），改为亮度 > 0.42 用深字、否则白字；③ 主题切换不再在点击回调里直接 `dismiss()` + `show()`（依赖 dismiss 异步回调时序，旧面板异步清理可能覆盖新面板状态导致 UI 打不开），新增 `SettingsUi.reopen()`：先置空引用、dismiss 旧面板、清理引用、再同步重建；④ `Md3.card()` 去掉大写化标题的副作用。APK 2,028,814 字节，SHA-256 `9fc162a6f49fc6161a0e4fe8e97396157a031f0e59d23d1c42abdd09bbd27d4d`。
 - **v4.3（versionCode 25）**：同步 Rime Physics Engine **0.6.0**（射线投射 / 点查询 / 传感器刚体 / 碰撞过滤 / AABB 查询，JNI 绑定新增 8 个 native 方法；引擎侧修复 step 后 AABB 滞后、槽位复用事件丢失、TOI 空子步、关节热启动开关与 record_events 性能）；**移除全部内置模组**（极光竞技场 / 连击霓虹改为文档示例，模组系统保留）；新增**界面主题系统**（设置 →「外观与显示」：Hyper UI / Clean Material 3 / Inked comic panels 三种风格 + 5 种主题色，程序化预览卡片与勾选角标，切换即时重建并持久化）；设置新增**进入游戏时检测更新**开关（默认开）；光影模型更新（半球环境光、反向补光、双瓣高光，GLES 与 Vulkan 一致，背景加抖动去 banding）；APK 2,024,718 字节，SHA-256 `b6091c09e214723d633f427361afe960a171cd7a79abe6952dd78d64e4553119`。
 - **v4.2（versionCode 24）**：同步 Rime Physics Engine 0.5.0（经典物理定律套件：万有引力、库仑力 / 洛伦兹力、二次空气阻力、阿基米德浮力，默认关闭，游戏物理参数与玩法不变）；Java 绑定新增对应 API，JNI 69 个 native 方法；按 **Clean Material 3** 重构全部界面（M3 深色基线色彩、无描边 tonal 卡片、filter chip 8dp 圆角、M3 Switch / Slider、四类按钮、28dp 对话框与右对齐操作按钮、Clean HUD 胶囊）；APK 2,008,334 字节，SHA-256 `9b7f9fd2fa038fd847163bbb932bd1e59615a1d147dc292bcfedc86032677dd9`。

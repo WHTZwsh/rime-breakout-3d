@@ -431,12 +431,25 @@ public final class MainActivity extends Activity
         prefs.edit().putBoolean("update_check_on_start", updateCheckOnStart).apply();
     }
 
-    /** 主题切换后刷新所有已挂载界面的令牌并重建设置面板。 */
+    /** 主题切换后刷新所有已挂载界面的令牌，并在同一对话框内重建设置内容。 */
     private void onThemeChanged() {
         if (themeRoot != null) themeRoot.setBackgroundColor(Md3.SURFACE);
         if (hud != null) hud.restyle();
         if (settingsButton != null) settingsButton.restyle();
-        if (settingsUi != null) settingsUi.reopen();
+        if (settingsUi != null) {
+            // post 到下一帧重建，避免在按钮点击事件分发过程中移除当前视图树
+            final View anchor = themeRoot;
+            if (anchor != null) {
+                anchor.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (settingsUi != null) settingsUi.refreshTheme();
+                    }
+                });
+            } else {
+                settingsUi.refreshTheme();
+            }
+        }
     }
 
     private void refreshUi() {

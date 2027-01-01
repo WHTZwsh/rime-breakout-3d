@@ -7,6 +7,7 @@ import android.graphics.RectF;
 import android.view.View;
 
 import com.rimebreakout.ui.Md3;
+import com.rimebreakout.ui.Theme;
 
 /** MD3 圆形图标按钮：圆角/圆形波纹背景（background）+ 自绘齿轮（onDraw 位于波纹之上，绝不被遮盖）。 */
 public final class GearView extends View {
@@ -23,10 +24,20 @@ public final class GearView extends View {
         restyle();
     }
 
-    /** 主题切换后按新令牌刷新按钮背景。 */
+    /** 主题切换后按新令牌刷新按钮背景：M3 圆形 / Hyper 白圆角 / Comic 方框硬阴影。 */
     public void restyle() {
-        Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, Md3.CARD_STROKE_COLOR,
-                Md3.CARD_STROKE_DP > 0 ? Md3.dp(getContext(), Md3.CARD_STROKE_DP) : 0f);
+        Context c = getContext();
+        if (Md3.STYLE == Theme.STYLE_COMIC) {
+            setBackground(Md3.layeredBg(c, Md3.SURFACE_CONTAINER, Md3.RADIUS_CARD, 2, Md3.OUTLINE, 3,
+                    Md3.CARD_SHADOW_COLOR));
+            setPadding(0, 0, Md3.dp(c, 3), Md3.dp(c, 3));
+        } else if (Md3.STYLE == Theme.STYLE_HYPER) {
+            setBackground(Md3.layeredBg(c, 0xFFFFFFFF, 10, 1, Md3.OUTLINE_VARIANT, 0, 0));
+            setPadding(0, 0, 0, 0);
+        } else {
+            Md3.applyCircleRipple(this, Md3.SURFACE_CONTAINER_HIGH, 0, 0f);
+            setPadding(0, 0, 0, 0);
+        }
         invalidate();
     }
 
@@ -35,12 +46,14 @@ public final class GearView extends View {
         float w = getWidth();
         float h = getHeight();
         if (w <= 0f || h <= 0f) return;
-        float cx = w * 0.5f;
-        float cy = h * 0.5f;
-        float r = Math.min(w, h) * 0.5f;
+        float sh = Md3.STYLE == Theme.STYLE_COMIC ? Md3.dp(getContext(), 3) : 0;
+        float cx = (w - sh) * 0.5f;
+        float cy = (h - sh) * 0.5f;
+        float r = Math.min(w - sh, h - sh) * 0.5f;
         fill.setStyle(Paint.Style.FILL);
 
-        int iconColor = isPressed() ? Md3.PRIMARY : Md3.ON_SURFACE_VARIANT;
+        int iconColor = isPressed() ? Md3.PRIMARY
+                : (Md3.STYLE == Theme.STYLE_COMIC ? Md3.ON_SURFACE : Md3.ON_SURFACE_VARIANT);
         fill.setColor(iconColor);
         float body = r * 0.37f;
         float toothLen = r * 0.21f;
