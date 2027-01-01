@@ -461,6 +461,21 @@ public final class Md3 {
         return row;
     }
 
+    /** 标签 + 开关行：点击标签或空白区域也能切换开关，符合 Material 3 设置行规范。 */
+    public static LinearLayout rowToggle(Context c, TextView name, final Switch sw) {
+        LinearLayout row = row(c, name, sw);
+        row.setClickable(true);
+        row.setFocusable(true);
+        noFocusHighlight(row);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                sw.performClick();
+            }
+        });
+        return row;
+    }
+
     /** 标签 + 横向可滚动选项行：固定比例分配宽度，避免滚动容器把标签挤成竖排。 */
     public static LinearLayout rowScrollable(Context c, TextView name, View control) {
         LinearLayout row = new LinearLayout(c);
@@ -808,6 +823,8 @@ public final class Md3 {
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint pressBg = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint check = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path trackPath = new Path();
+        private final RectF trackRect = new RectF();
         private boolean checked;
         private float anim;
         private ValueAnimator animator;
@@ -874,14 +891,15 @@ public final class Md3 {
             float start = anim;
             if (animator != null) animator.cancel();
             anim = start;
-            if (!Motion.enabled() || !isLaidOut()) {
+            // 开关滑动是基础交互反馈，不受「灵动视效」开关影响；未布局时直接落位。
+            if (!isLaidOut()) {
                 anim = target;
                 invalidate();
                 return;
             }
             animator = ValueAnimator.ofFloat(start, target);
-            animator.setDuration(240L);
-            animator.setInterpolator(new OvershootInterpolator(0.9f));
+            animator.setDuration(210L);
+            animator.setInterpolator(new DecelerateInterpolator(1.25f));
             animator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator a) {
@@ -935,15 +953,20 @@ public final class Md3 {
                 float left = (w - tw) * 0.5f;
                 float top = (h - th) * 0.5f;
                 float r = th * 0.5f;
-                if (isPressed()) {
-                    pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x22000000);
-                    float px = left + dp(c, 12) + dp(c, 20) * t;
-                    canvas.drawCircle(px, top + r, dp(c, 18), pressBg);
-                }
-                int trackColor = Theme.mix(0xFFE5E7EB, PRIMARY, t);
-                track.setColor(trackColor);
-                canvas.drawRoundRect(left, top, left + tw, top + th, r, r, track);
                 float cx = left + dp(c, 12) + dp(c, 20) * t;
+                trackRect.set(left, top, left + tw, top + th);
+                trackPath.reset();
+                trackPath.addRoundRect(trackRect, r, r, Path.Direction.CW);
+                track.setColor(Theme.mix(0xFFE5E7EB, PRIMARY, t));
+                canvas.drawPath(trackPath, track);
+                if (isPressed()) {
+                    // 按压态层裁剪在轨道内，避免越界灰圆与 thumb 染色。
+                    pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x24000000);
+                    canvas.save();
+                    canvas.clipPath(trackPath);
+                    canvas.drawCircle(cx, top + r, dp(c, 14), pressBg);
+                    canvas.restore();
+                }
                 thumb.setColor(0xFFFFFFFF);
                 canvas.drawCircle(cx, top + r, dp(c, 10), thumb);
                 stroke.setStrokeWidth(dp(c, 1));
@@ -960,7 +983,7 @@ public final class Md3 {
                 // 硬阴影
                 track.setColor(CARD_SHADOW_COLOR);
                 canvas.drawRect(left + sh, top + sh, left + tw + sh, top + th + sh, track);
-                // 轨道
+                // 轨道：整体颜色插值，无中途跳变
                 int trackColor = Theme.mix(SURFACE_CONTAINER_LOWEST, PRIMARY, t);
                 track.setColor(trackColor);
                 canvas.drawRect(left, top, left + tw, top + th, track);
@@ -971,45 +994,45 @@ public final class Md3 {
                 float ks = dp(c, 18);
                 float kx = left + dp(c, 4) + (tw - dp(c, 8) - ks) * t;
                 float ky = top + (th - ks) * 0.5f;
-                thumb.setColor(t >= 0.5f ? 0xFFFFFFFF : SURFACE_CONTAINER);
+                thumb.setColor(Theme.mix(SURFACE_CONTAINER, 0xFFFFFFFF, t));
                 canvas.drawRect(kx, ky, kx + ks, ky + ks, thumb);
                 stroke.setStrokeWidth(dp(c, 2f));
                 stroke.setColor(ON_SURFACE);
                 canvas.drawRect(kx, ky, kx + ks, ky + ks, stroke);
                 if (t > 0.5f) {
-                    check.setColor(ON_SURFACE);
+                    check.setColor((ON_SURFACE & 0x00FFFFFF)
+                            | (((int) ((t - 0.5f) * 2f * 255)) << 24));
                     canvas.drawLine(kx + ks * 0.26f, ky + ks * 0.52f, kx + ks * 0.44f, ky + ks * 0.70f, check);
                     canvas.drawLine(kx + ks * 0.44f, ky + ks * 0.70f, kx + ks * 0.76f, ky + ks * 0.30f, check);
                 }
                 return;
             }
-            // Material 3
+            // Material 3：完整圆角轨道 + 始终保留的描边 + 平滑色彩插值与 thumb 位移
             float tw = dp(c, 52);
             float th = dp(c, 32);
             float left = (w - tw) * 0.5f;
             float cy = h * 0.5f;
             float r = th * 0.5f;
+            float top = cy - r;
+            float tx = left + dp(c, 16) + dp(c, 20) * t;
+            trackRect.set(left, top, left + tw, top + th);
+            trackPath.reset();
+            trackPath.addRoundRect(trackRect, r, r, Path.Direction.CW);
+            track.setColor(Theme.mix(SURFACE_CONTAINER_HIGHEST, PRIMARY, t));
+            canvas.drawPath(trackPath, track);
             if (isPressed()) {
-                float px = left + dp(c, 16) + (dp(c, 20) * t);
-                pressBg.setColor((ON_SURFACE & 0x00FFFFFF) | 0x1F000000);
-                canvas.drawCircle(px, cy, dp(c, 20), pressBg);
+                // 以 thumb 为中心的 M3 state layer，限制在轨道内且位于 thumb 下方。
+                pressBg.setColor((PRIMARY & 0x00FFFFFF) | 0x26000000);
+                canvas.save();
+                canvas.clipPath(trackPath);
+                canvas.drawCircle(tx, cy, dp(c, 18), pressBg);
+                canvas.restore();
             }
-            if (t <= 0.001f) {
-                track.setColor(SURFACE_CONTAINER_HIGHEST);
-                canvas.drawRoundRect(left, cy - r, left + tw, cy + r, r, r, track);
-                stroke.setStrokeWidth(dp(c, 2));
-                stroke.setColor(OUTLINE);
-                canvas.drawRoundRect(left + dp(c, 1), cy - r + dp(c, 1), left + tw - dp(c, 1), cy + r - dp(c, 1),
-                        r - dp(c, 1), r - dp(c, 1), stroke);
-            } else {
-                track.setColor(OUTLINE_VARIANT);
-                canvas.drawRoundRect(left, cy - r, left + tw, cy + r, r, r, track);
-                track.setColor(PRIMARY);
-                canvas.drawRoundRect(left, cy - r, left + tw * t, cy + r, r, r, track);
-            }
+            stroke.setStrokeWidth(dp(c, 1.2f));
+            stroke.setColor(Theme.mix(OUTLINE, PRIMARY, t));
+            canvas.drawPath(trackPath, stroke);
             float td = dp(c, 24) + dp(c, 4) * t;
-            float tx = left + dp(c, 16) + (dp(c, 20) * t);
-            thumb.setColor(t < 0.5f ? OUTLINE : ON_PRIMARY);
+            thumb.setColor(Theme.mix(OUTLINE, ON_PRIMARY, t));
             canvas.drawCircle(tx, cy, td * 0.5f, thumb);
         }
     }

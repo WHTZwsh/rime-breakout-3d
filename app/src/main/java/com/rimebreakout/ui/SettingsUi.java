@@ -728,7 +728,7 @@ public final class SettingsUi {
                 if (isChecked) Motion.celebrate(dlgLivelyLabel);
             }
         });
-        appearanceCard.addView(Md3.row(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
+        appearanceCard.addView(Md3.rowToggle(ctx, dlgLivelyLabel, dlgLivelySwitch), Md3.cardLp(ctx, 12));
         return appearanceCard;
     }
 
@@ -765,7 +765,7 @@ public final class SettingsUi {
                 host.applyLighting(isChecked);
             }
         });
-        displayCard.addView(Md3.row(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 6));
+        displayCard.addView(Md3.rowToggle(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 6));
 
         dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
@@ -776,7 +776,7 @@ public final class SettingsUi {
                 host.applyPaddleTrail(isChecked);
             }
         });
-        displayCard.addView(Md3.row(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
+        displayCard.addView(Md3.rowToggle(ctx, dlgTrailLabel, dlgTrailSwitch), Md3.cardLp(ctx, 6));
 
         dlgShowFpsLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgShowFpsSwitch = new Md3.Switch(ctx, host.showFps());
@@ -787,7 +787,7 @@ public final class SettingsUi {
                 host.applyShowFps(isChecked);
             }
         });
-        displayCard.addView(Md3.row(ctx, dlgShowFpsLabel, dlgShowFpsSwitch), Md3.cardLp(ctx, 6));
+        displayCard.addView(Md3.rowToggle(ctx, dlgShowFpsLabel, dlgShowFpsSwitch), Md3.cardLp(ctx, 6));
 
         dlgFpsLimitLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgFpsLimitPills = new TextView[FPS_LIMITS.length];
@@ -971,7 +971,7 @@ public final class SettingsUi {
                 host.applyUpdateCheckOnStart(isChecked);
             }
         });
-        generalCard.addView(Md3.row(ctx, dlgUpdateLabel, dlgUpdateSwitch), Md3.cardLp(ctx, 6));
+        generalCard.addView(Md3.rowToggle(ctx, dlgUpdateLabel, dlgUpdateSwitch), Md3.cardLp(ctx, 6));
         return generalCard;
     }
 
