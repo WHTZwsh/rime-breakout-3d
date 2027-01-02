@@ -325,8 +325,13 @@ impl GameCore {
                 1.0 / inertia.z.max(1e-12),
             );
             b.ccd_enabled = self.ball_ccd && matches!(b.shape, Shape::Sphere { .. });
+            b.gravity_scale = 0.0;
+            b.angular_damping = 0.0;
+            b.ang_vel = Vec3::ZERO;
+            b.rot = Quat::IDENTITY;
             b.update_inertia();
-            if b.pos.y < half_y { b.pos.y = half_y; }
+            b.pos.y = half_y;
+            b.vel.y = 0.0;
             b.sleeping = false;
             b.sleep_time = 0.0;
             b.update_aabb();
@@ -597,7 +602,10 @@ impl GameCore {
             b.restitution = 0.05;
             b.friction = 0.03;
             b.linear_damping = 0.0;
-            b.angular_damping = 0.005;
+            b.angular_damping = 0.0;
+            b.gravity_scale = 0.0;
+            b.rot = Quat::IDENTITY;
+            b.ang_vel = Vec3::ZERO;
             b.ccd_enabled = self.ball_ccd && matches!(b.shape, Shape::Sphere { .. });
         }
 
@@ -691,6 +699,7 @@ impl GameCore {
             b.set_velocity(Vec3::new(vx, 0.0, 0.0));
         }
         self.world.step(dt);
+        self.lock_ball_pose();
         if let Some(idx) = self.world.body_index(self.paddle_id) {
             self.paddle_x = self.world.bodies[idx].pos.x;
         }
@@ -705,12 +714,29 @@ impl GameCore {
         }
     }
 
+    fn lock_ball_pose(&mut self) {
+        let by = self.ball_half_y;
+        if let Some(idx) = self.world.body_index(self.ball_id) {
+            let b = &mut self.world.bodies[idx];
+            b.pos.y = by;
+            b.vel.y = 0.0;
+            b.ang_vel = Vec3::ZERO;
+            b.rot = Quat::IDENTITY;
+            b.force.y = 0.0;
+            b.torque = Vec3::ZERO;
+            b.gravity_scale = 0.0;
+            b.update_inertia();
+            b.update_aabb();
+        }
+    }
+
     fn hold_ball(&mut self) {
         let (px, bid, by) = (self.paddle_x, self.ball_id, self.ball_half_y);
         if let Some(b) = self.body_mut(bid) {
             b.set_position(Vec3::new(px, by, PADDLE_Z - 0.5));
             b.set_velocity(Vec3::ZERO);
             b.set_angular_velocity(Vec3::ZERO);
+            b.rot = Quat::IDENTITY;
         }
         self.sync_ball();
     }
@@ -752,8 +778,9 @@ impl GameCore {
         if self.dispatch_hook(hooks, "launch_pos", 0.0, 0.0, 0.0) {
             let req = self.num;
             if !req[0].is_nan() && !req[1].is_nan() && !req[2].is_nan() {
+                let by = self.ball_half_y;
                 if let Some(b) = self.body_mut(self.ball_id) {
-                    b.set_position(Vec3::new(req[0], req[1], req[2]));
+                    b.set_position(Vec3::new(req[0], by, req[2]));
                 }
             }
         } else {
@@ -762,10 +789,10 @@ impl GameCore {
                 b.set_position(Vec3::new(px, by, PADDLE_Z - 0.5));
             }
         }
-        let br = self.ball_radius;
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_velocity(Vec3::new(vx, 0.0, vz));
-            b.set_angular_velocity(Vec3::new(-vz / br, 0.0, vx / br));
+            b.set_angular_velocity(Vec3::ZERO);
+            b.rot = Quat::IDENTITY;
         }
         self.launch_count += 1;
         self.state = STATE_PLAYING;
@@ -832,31 +859,31 @@ impl GameCore {
     }
 
     fn regulate_ball(&mut self, hooks: &mut dyn HookBridge) {
-        let (mut vx, mut vy, mut vz) = match self.world.body_index(self.ball_id) {
+        let (mut vx, mut vz) = match self.world.body_index(self.ball_id) {
             Some(i) => {
                 let v = self.world.bodies[i].vel;
-                (v.x, v.y, v.z)
+                (v.x, v.z)
             }
             None => return,
         };
-        let cur = (vx * vx + vy * vy + vz * vz).sqrt();
+        let cur = (vx * vx + vz * vz).sqrt();
         let s = self.target_speed;
         // 球被墙角/挡板夹住或速度归零时不再直接放弃，主动恢复到可继续游玩的轨道
         if !cur.is_finite() || cur < 0.25 * s {
             self.rescue_ball();
             return;
         }
-        if self.dispatch_hook(hooks, "ball", vx as f64, vy as f64, vz as f64) {
+        if self.dispatch_hook(hooks, "ball", vx as f64, 0.0, vz as f64) {
             let req = self.num;
             if !req[0].is_nan() && !req[1].is_nan() && !req[2].is_nan() {
                 if let Some(b) = self.body_mut(self.ball_id) {
-                    b.set_velocity(Vec3::new(req[0], req[1], req[2]));
+                    b.set_velocity(Vec3::new(req[0], 0.0, req[2]));
                 }
             }
             return;
         }
         let k = s / cur;
-        vx *= k; vy *= k; vz *= k;
+        vx *= k; vz *= k;
         let min_vz = 0.32 * s;
         let min_vx = 0.16 * s;
         if vz.abs() < min_vz {
@@ -869,14 +896,9 @@ impl GameCore {
                       else if self.ball_pos[0] > 0.0 { -1.0 } else { 1.0 };
             vx = sgn * min_vx;
         }
-        let mut max_vy2 = s * s - vx * vx - vz * vz;
-        if max_vy2 < 0.0 { max_vy2 = 0.0; }
-        if vy * vy > max_vy2 {
-            let max_vy = max_vy2.sqrt();
-            vy = if vy >= 0.0 { max_vy } else { -max_vy };
-        }
         if let Some(b) = self.body_mut(self.ball_id) {
-            b.set_velocity(Vec3::new(vx, vy, vz));
+            b.set_velocity(Vec3::new(vx, 0.0, vz));
+            b.set_angular_velocity(Vec3::ZERO);
         }
     }
 
@@ -903,20 +925,19 @@ impl GameCore {
         }
     }
 
-    /// 将球从角落/低速夹缝中释放到安全区域并重新朝砖块场发射，不消耗生命。
+    /// 将球从角落/低速夹缝中释放并重新朝砖块场发射，不改变球的位置，不消耗生命。
     fn rescue_ball(&mut self) {
         let s = self.target_speed.max(8.0);
-        let x = clampf(self.ball_pos[0] * 0.55, -2.6, 2.6);
-        let z = clampf(self.ball_pos[2].min(-1.85), -9.6, -1.85);
-        let y = self.ball_half_y + 0.02;
+        let x = clampf(self.ball_pos[0], -3.6, 3.6);
         let bias = if x >= 0.0 { -1.0 } else { 1.0 };
         let vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
         let vz = -((s * s - vx * vx).max(1.0)).sqrt();
-        let br = self.ball_radius;
+        let (bx, bz, y) = (self.ball_pos[0], self.ball_pos[2], self.ball_half_y);
         if let Some(b) = self.body_mut(self.ball_id) {
-            b.set_position(Vec3::new(x, y, z));
+            b.set_position(Vec3::new(bx, y, bz));
             b.set_velocity(Vec3::new(vx, 0.0, vz));
-            b.set_angular_velocity(Vec3::new(-vz / br, 0.0, vx / br));
+            b.set_angular_velocity(Vec3::ZERO);
+            b.rot = Quat::IDENTITY;
         }
         self.stagnation_time = 0.0;
         self.rescue_count += 1;

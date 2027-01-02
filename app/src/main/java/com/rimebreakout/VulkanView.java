@@ -1,6 +1,7 @@
 package com.rimebreakout;
 
 import android.content.Context;
+import android.os.Build;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -27,6 +28,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
     public void surfaceCreated(SurfaceHolder holder) {
         width = holder.getSurfaceFrame().width();
         height = holder.getSurfaceFrame().height();
+        applyFrameRate();
         startLoop();
     }
 
@@ -34,6 +36,19 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
     public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
         width = w;
         height = h;
+        applyFrameRate();
+    }
+
+    void applyFrameRate() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            Surface s = getHolder().getSurface();
+            if (s != null && s.isValid()) {
+                float rate = session.fpsLimit <= 0 ? 120f : Math.max(60f, (float) session.fpsLimit);
+                s.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override

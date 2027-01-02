@@ -45,7 +45,7 @@ fn launch_play_gameover_and_restart_works() {
         }
         let bid = c.ball_id();
         if let Some(idx) = c.world.body_index(bid) {
-            c.world.bodies[idx].pos = rime::Vec3::new(0.0, -2.0, 0.0);
+            c.world.bodies[idx].pos = rime::Vec3::new(0.0, c.ball_pos[1], 2.0);
         }
         c.update(1.0 / 60.0, 0.0, false, &mut NullHooks);
     }

@@ -102,9 +102,9 @@ public final class SettingsUi {
     private static final String[] COLOR_NAMES_EN = {"Navy", "Black", "Cyan", "Pink", "Gold"};
     private static final String[] STYLE_TITLES = {"Hyper", "Classic", "Manga"};
     private static final String[] STYLE_SUBS = {"Hyper UI", "Clean Material 3", "Inked comic panels"};
-    private static final int[] FPS_LIMITS = {30, 45, 60, 0}; // 0 = 不限制
-    private static final String[] FPS_LABELS_ZH = {"30", "45", "60", "不限"};
-    private static final String[] FPS_LABELS_EN = {"30", "45", "60", "Max"};
+    private static final int[] FPS_LIMITS = {30, 45, 60, 120, 0}; // 0 = 不限制
+    private static final String[] FPS_LABELS_ZH = {"30", "45", "60", "120", "不限"};
+    private static final String[] FPS_LABELS_EN = {"30", "45", "60", "120", "Max"};
     private static final String[] QUALITY_LABELS_ZH = {"流畅", "均衡", "高清", "超清"};
     private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
     private static final String[] PADDLE_COLOR_NAMES_ZH = {"青", "白", "粉", "金", "绿", "紫"};

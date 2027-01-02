@@ -27,10 +27,11 @@ fn stagnant_ball_in_corner_is_rescued_without_losing_life() {
         if s.core.rescue_count() > before {
             let i = s.core.world.body_index(s.core.ball_id()).unwrap();
             let v = s.core.world.bodies[i].vel;
-            let sp = (v.x * v.x + v.y * v.y + v.z * v.z).sqrt();
+            let sp = (v.x * v.x + v.z * v.z).sqrt();
             assert!(sp > 6.0, "rescued ball should recover playable speed, got {}", sp);
             assert!(v.z < -1.0, "rescued ball should head towards bricks");
-            assert!(s.core.ball_pos[0].abs() < 3.2, "rescued ball should leave wall corner");
+            assert!((s.core.ball_pos[0] - 3.70).abs() < 0.01 && (s.core.ball_pos[2] + 1.05).abs() < 0.01,
+                "rescue must not teleport the ball");
             rescued = true;
             break;
         }
@@ -42,7 +43,8 @@ fn stagnant_ball_in_corner_is_rescued_without_losing_life() {
     }
     let i = s.core.world.body_index(s.core.ball_id()).unwrap();
     let v = s.core.world.bodies[i].vel;
-    assert!((v.x * v.x + v.y * v.y + v.z * v.z).sqrt() > 4.0, "ball should keep moving after rescue");
+    assert!((v.x * v.x + v.z * v.z).sqrt() > 4.0, "ball should keep moving after rescue");
+    assert!(s.core.ball_pos[0].abs() < 3.5, "ball should move away from wall corner after rescue");
 }
 
 #[test]

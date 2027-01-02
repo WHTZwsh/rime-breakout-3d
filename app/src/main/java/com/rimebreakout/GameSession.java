@@ -113,7 +113,7 @@ public final class GameSession {
     private int fpsFrames = 0;
     private volatile long lastRenderNano = 0L;
     private final Object frameLock = new Object();
-    /** 帧槽容差：兼容 60/120Hz 显示刷新相位，避免 45fps 在 60Hz 屏退化为 30fps。 */
+    /** 帧槽容差上限：兼容 60Hz 显示刷新相位，同时按刷新间隔收缩以适配 120Hz。 */
     private static final long FRAME_SLOT_TOLERANCE_NANOS = 6_000_000L;
 
     public GameSession(HudSink sink) {
@@ -328,15 +328,23 @@ public final class GameSession {
         return fpsLimit > 0 ? 1_000_000_000L / fpsLimit : 0L;
     }
 
+    /** 帧槽容差：随帧间隔收缩，120fps 下不会早于上一帧 1/4 间隔而误放行。 */
+    static long frameSlotToleranceNanos(int fpsLimit) {
+        long interval = frameIntervalNanos(fpsLimit);
+        if (interval <= 0L) return 0L;
+        return Math.min(FRAME_SLOT_TOLERANCE_NANOS, interval / 3);
+    }
+
     /**
      * 计算下一帧许可时刻，返回 -1 表示未到帧槽应跳过。
-     * 以目标帧时刻推进相位并配合 6ms 容差，使 45 / 60 档位在 60Hz / 120Hz 屏上准确生效。
+     * 以目标帧时刻推进相位并配合动态容差，使 30 / 45 / 60 / 120 档位在 60Hz / 120Hz 屏上准确生效。
      */
     static long nextFrameSlotNanos(long lastRenderNano, long now, int fpsLimit) {
         long interval = frameIntervalNanos(fpsLimit);
         if (interval <= 0L || lastRenderNano == 0L) return now;
         long due = lastRenderNano + interval;
-        if (now + FRAME_SLOT_TOLERANCE_NANOS < due) return -1L;
+        long tolerance = frameSlotToleranceNanos(fpsLimit);
+        if (now + tolerance < due) return -1L;
         return now - due > interval ? now : due;
     }
 
@@ -351,12 +359,12 @@ public final class GameSession {
         }
     }
 
-    /** 自驱动渲染线程在下一帧许可前需要等待的纳秒数，避免忙等耗电。 */
+    /** 自驱动渲染线程在下一帧许可前需要等待的纳秒数，避免忙等耗电并保持 120fps 帧间隔准确。 */
     public long frameWaitNanos() {
         synchronized (frameLock) {
             long interval = frameIntervalNanos(fpsLimit);
             if (interval <= 0L || lastRenderNano == 0L) return 0L;
-            long wait = lastRenderNano + interval - System.nanoTime() - FRAME_SLOT_TOLERANCE_NANOS;
+            long wait = lastRenderNano + interval - System.nanoTime();
             return wait > 0L ? wait : 0L;
         }
     }

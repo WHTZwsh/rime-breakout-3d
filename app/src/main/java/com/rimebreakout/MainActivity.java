@@ -14,8 +14,11 @@ import android.net.Uri;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
@@ -387,7 +390,69 @@ public final class MainActivity extends Activity
     }
 
     private static int clampFpsLimit(int v) {
-        return v == 0 || v == 30 || v == 45 || v == 60 || v == 90 ? v : 60;
+        return v == 0 || v == 30 || v == 45 || v == 60 || v == 90 || v == 120 ? v : 60;
+    }
+
+    private float preferredSurfaceRate() {
+        float max = 60f;
+        if (Build.VERSION.SDK_INT >= 23) {
+            try {
+                for (Display.Mode m : getWindowManager().getDefaultDisplay().getSupportedModes()) {
+                    if (m.getRefreshRate() > max) max = m.getRefreshRate();
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        float want = fpsLimit == 0 ? 120f : (float) fpsLimit;
+        if (want < 60f) want = 60f;
+        return Math.min(want, max);
+    }
+
+    private void applyDisplayMode() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            Display display = getWindowManager().getDefaultDisplay();
+            float want = preferredSurfaceRate();
+            Display.Mode best = null;
+            for (Display.Mode m : display.getSupportedModes()) {
+                if (best == null) { best = m; continue; }
+                float dr = Math.abs(m.getRefreshRate() - want);
+                float br = Math.abs(best.getRefreshRate() - want);
+                if (dr < br - 0.01f || (Math.abs(dr - br) <= 0.01f
+                        && (long) m.getPhysicalWidth() * m.getPhysicalHeight() > (long) best.getPhysicalWidth() * best.getPhysicalHeight())) {
+                    best = m;
+                }
+            }
+            if (best != null) {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                if (lp.preferredDisplayModeId != best.getModeId()) {
+                    lp.preferredDisplayModeId = best.getModeId();
+                    getWindow().setAttributes(lp);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void requestSurfaceFrameRate(Surface surface) {
+        if (surface == null || !surface.isValid() || Build.VERSION.SDK_INT < 30) return;
+        try {
+            surface.setFrameRate(preferredSurfaceRate(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applySurfaceFrameRate() {
+        if (currentGameView instanceof VulkanView) {
+            ((VulkanView) currentGameView).applyFrameRate();
+        } else if (currentGameView instanceof GLSurfaceView) {
+            try {
+                SurfaceHolder h = ((GLSurfaceView) currentGameView).getHolder();
+                if (h != null) requestSurfaceFrameRate(h.getSurface());
+            } catch (Throwable ignored) {
+            }
+        }
+        applyDisplayMode();
     }
 
     private static int clampQuality(int v) {
@@ -454,6 +519,21 @@ public final class MainActivity extends Activity
             gl.setRenderer(new GameRenderer(session));
             gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
             gl.setPreserveEGLContextOnPause(true);
+            gl.getHolder().addCallback(new SurfaceHolder.Callback() {
+                @Override
+                public void surfaceCreated(SurfaceHolder holder) {
+                    requestSurfaceFrameRate(holder.getSurface());
+                }
+
+                @Override
+                public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+                    requestSurfaceFrameRate(holder.getSurface());
+                }
+
+                @Override
+                public void surfaceDestroyed(SurfaceHolder holder) {
+                }
+            });
             currentGameView = gl;
         }
         gameContainer.addView(currentGameView, new FrameLayout.LayoutParams(
@@ -465,6 +545,7 @@ public final class MainActivity extends Activity
             ((VulkanView) currentGameView).onResume();
         }
         applyRenderScale();
+        applySurfaceFrameRate();
         refreshUi();
     }
 
@@ -592,6 +673,7 @@ public final class MainActivity extends Activity
         fpsLimit = clampFpsLimit(value);
         prefs.edit().putInt("fps_limit", fpsLimit).apply();
         session.setFpsLimit(fpsLimit);
+        applySurfaceFrameRate();
         refreshUi();
     }
 
@@ -1127,6 +1209,7 @@ public final class MainActivity extends Activity
         } else if (currentGameView instanceof VulkanView) {
             ((VulkanView) currentGameView).onResume();
         }
+        applySurfaceFrameRate();
         flushPendingAutoUpdate();
         if (lastAutoCheckMs > 0 && System.currentTimeMillis() - lastAutoCheckMs >= AUTO_CHECK_INTERVAL_MS) {
             startAutoUpdateCheck(false);
