@@ -2,6 +2,7 @@ package com.rimebreakout;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -41,6 +42,8 @@ public final class MainActivity extends Activity
     private static final String GITHUB_URL = "https://github.com/WHTZwsh/rime-physics-engine";
     private static final String UPDATE_API = "https://api.github.com/repos/WHTZwsh/rime-breakout-3d/releases/latest";
     private static final String RELEASES_URL = "https://github.com/WHTZwsh/rime-breakout-3d/releases/latest";
+    private static final String LAUNCHER_DARK = "com.rimebreakout.LauncherDark";
+    private static final String LAUNCHER_LIGHT = "com.rimebreakout.LauncherLight";
     private static final String ABOUT_TEXT = "制作者：WHTZwsh\n 本游戏基于rime physics engine 引擎制作，游戏本体已开源，如果喜欢请给我们的项目点个 star！";
     private static final int REQ_MOD_IMPORT = 4201;
     private static final float[] QUALITY_SCALES = {0.65f, 0.80f, 1.00f, 1.25f};
@@ -78,6 +81,7 @@ public final class MainActivity extends Activity
     private int popupStrokeColor = 0xFF0B1424;
     private float popupStrokeWidth = 4f;
     private boolean updateCheckOnStart = true;
+    private int appIcon = 0; // 0 = 深色, 1 = 浅色
     private int openDialogs = 0;
     private boolean updateChecking = false;
     private boolean updateManual = false;
@@ -232,6 +236,8 @@ public final class MainActivity extends Activity
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
         updateCheckOnStart = prefs.getBoolean("update_check_on_start", true);
+        appIcon = prefs.getInt("app_icon", 0) == 1 ? 1 : 0;
+        syncAppIconAlias();
         Theme.load(this);
 
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -482,6 +488,40 @@ public final class MainActivity extends Activity
     @Override
     public int renderQuality() {
         return renderQuality;
+    }
+
+    @Override
+    public int appIcon() {
+        return appIcon;
+    }
+
+    @Override
+    public void applyAppIcon(int value) {
+        int next = value == 1 ? 1 : 0;
+        if (next == appIcon) return;
+        appIcon = next;
+        prefs.edit().putInt("app_icon", appIcon).apply();
+        syncAppIconAlias();
+        refreshUi();
+    }
+
+    private void syncAppIconAlias() {
+        try {
+            PackageManager pm = getPackageManager();
+            ComponentName dark = new ComponentName(this, LAUNCHER_DARK);
+            ComponentName light = new ComponentName(this, LAUNCHER_LIGHT);
+            int enable = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+            int disable = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            if (appIcon == 1) {
+                pm.setComponentEnabledSetting(light, enable, PackageManager.DONT_KILL_APP);
+                pm.setComponentEnabledSetting(dark, disable, PackageManager.DONT_KILL_APP);
+            } else {
+                pm.setComponentEnabledSetting(dark, enable, PackageManager.DONT_KILL_APP);
+                pm.setComponentEnabledSetting(light, disable, PackageManager.DONT_KILL_APP);
+            }
+        } catch (Throwable ignored) {
+            // 受限环境不支持组件状态切换时保留偏好，下次启动再同步
+        }
     }
 
     @Override

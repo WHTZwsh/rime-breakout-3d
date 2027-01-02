@@ -73,6 +73,8 @@ public final class SettingsUi {
         default void applyFpsLimit(int value) { }
         default int renderQuality() { return 2; }
         default void applyRenderQuality(int value) { }
+        default int appIcon() { return 0; }
+        default void applyAppIcon(int value) { }
     }
 
     private static final int[] STROKE_COLORS = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
@@ -89,6 +91,10 @@ public final class SettingsUi {
     private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
     private static final String[] PADDLE_COLOR_NAMES_ZH = {"青", "白", "粉", "金", "绿", "紫"};
     private static final String[] PADDLE_COLOR_NAMES_EN = {"Cyan", "White", "Pink", "Gold", "Mint", "Violet"};
+    private static final String[] APP_ICON_NAMES_ZH = {"深色", "浅色"};
+    private static final String[] APP_ICON_NAMES_EN = {"Dark", "Light"};
+    private static final String[] APP_ICON_RES = {"ic_launcher_dark", "ic_launcher_light"};
+    private static final int[] APP_ICON_FALLBACK = {0xFF1B1F27, 0xFFEDF2F7};
 
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
@@ -119,6 +125,9 @@ public final class SettingsUi {
     private TextView[] dlgStyleTitles;
     private TextView[] dlgStyleSubs;
     private Md3.AccentDotView[] dlgAccentDots;
+    private TextView dlgAppIconLabel;
+    private TextView[] dlgAppIconOptions;
+    private View[] dlgAppIconCells;
     private TextView dlgLangLabel;
     private TextView dlgRendererLabel;
     private TextView dlgSensLabel;
@@ -204,6 +213,9 @@ public final class SettingsUi {
         dlgStyleTitles = null;
         dlgStyleSubs = null;
         dlgAccentDots = null;
+        dlgAppIconLabel = null;
+        dlgAppIconOptions = null;
+        dlgAppIconCells = null;
         dlgLangLabel = null;
         dlgRendererLabel = null;
         dlgSensLabel = null;
@@ -718,6 +730,71 @@ public final class SettingsUi {
         }
         appearanceCard.addView(scrollable(accentRow), Md3.cardLp(ctx, 8));
 
+        dlgAppIconLabel = Md3.fieldLabel(ctx);
+        appearanceCard.addView(dlgAppIconLabel, Md3.cardLp(ctx, 14));
+        LinearLayout iconRow = new LinearLayout(ctx);
+        iconRow.setOrientation(LinearLayout.HORIZONTAL);
+        iconRow.setGravity(Gravity.CENTER_VERTICAL);
+        dlgAppIconOptions = new TextView[2];
+        dlgAppIconCells = new View[2];
+        for (int i = 0; i < 2; i++) {
+            final int idx = i;
+            final boolean selected = host.appIcon() == idx;
+            LinearLayout cell = new LinearLayout(ctx);
+            cell.setOrientation(LinearLayout.HORIZONTAL);
+            cell.setGravity(Gravity.CENTER_VERTICAL);
+            cell.setClickable(true);
+            cell.setFocusable(true);
+            cell.setBackground(Md3.optionCardBg(ctx, selected));
+            cell.setPadding(dp(8), dp(8), dp(8), dp(8));
+            cell.setContentDescription(t("应用图标", "App icon") + " "
+                    + (host.lang() == 1 ? APP_ICON_NAMES_EN[idx] : APP_ICON_NAMES_ZH[idx]));
+
+            FrameLayout iconWrap = new FrameLayout(ctx);
+            ImageView iconPreview = new ImageView(ctx);
+            iconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int resId = 0;
+            try {
+                resId = ctx.getResources().getIdentifier(APP_ICON_RES[idx], "mipmap", ctx.getPackageName());
+            } catch (Throwable ignored) {
+                resId = 0;
+            }
+            if (resId != 0) {
+                iconPreview.setImageResource(resId);
+            } else {
+                iconPreview.setImageDrawable(new android.graphics.drawable.ColorDrawable(APP_ICON_FALLBACK[idx]));
+            }
+            iconWrap.addView(iconPreview, new FrameLayout.LayoutParams(dp(38), dp(38)));
+            if (selected) {
+                Md3.CheckBadgeView badge = new Md3.CheckBadgeView(ctx);
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                        Gravity.TOP | Gravity.START);
+                iconWrap.addView(badge, blp);
+            }
+            cell.addView(iconWrap, new LinearLayout.LayoutParams(dp(42),
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+
+            TextView name = Md3.label(ctx, "", 13f, Md3.ON_SURFACE, true);
+            name.setSingleLine(true);
+            cell.addView(name, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            cell.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyAppIcon(idx);
+                }
+            });
+            dlgAppIconOptions[i] = name;
+            dlgAppIconCells[i] = cell;
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) clp.leftMargin = dp(8);
+            iconRow.addView(cell, clp);
+        }
+        appearanceCard.addView(iconRow, Md3.cardLp(ctx, 8));
+
         dlgLivelyLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgLivelySwitch = new Md3.Switch(ctx, host.livelyMotion());
         dlgLivelySwitch.setContentDescription(t("灵动视效", "Lively motion"));
@@ -1209,6 +1286,17 @@ public final class SettingsUi {
         if (dlgSecAppearance != null) dlgSecAppearance.setText(Md3.headerText(t("外观与显示", "Appearance & display")));
         if (dlgStyleLabel != null) dlgStyleLabel.setText(Md3.headerText("Personality"));
         if (dlgAccentLabel != null) dlgAccentLabel.setText(Md3.headerText(t("主题色", "Accent")));
+        if (dlgAppIconLabel != null) dlgAppIconLabel.setText(Md3.headerText(t("应用图标", "App icon")));
+        if (dlgAppIconOptions != null && dlgAppIconCells != null) {
+            for (int i = 0; i < 2; i++) {
+                String name = host.lang() == 1 ? APP_ICON_NAMES_EN[i] : APP_ICON_NAMES_ZH[i];
+                if (dlgAppIconOptions[i] != null) dlgAppIconOptions[i].setText(name);
+                if (dlgAppIconCells[i] != null) {
+                    dlgAppIconCells[i].setBackground(Md3.optionCardBg(ctx, host.appIcon() == i));
+                    dlgAppIconCells[i].setContentDescription(t("应用图标", "App icon") + " " + name);
+                }
+            }
+        }
         if (dlgStyleTitles != null && dlgStyleSubs != null) {
             for (int i = 0; i < 3; i++) {
                 if (dlgStyleTitles[i] != null) {
