@@ -502,6 +502,13 @@ final class ScriptApi {
             case "particleCount": return (double) s.data[9];
             case "surfaceCount": return (double) s.data[Scene.SURFACES_COUNT];
             case "glow": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_GLOW];
+            case "specular": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_SPECULAR];
+            case "paddleHalfX": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_PADDLE_HALF_X];
+            case "ballRadius": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BALL_RADIUS];
+            case "ballShape": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BALL_SHAPE];
+            case "ballR": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BALL_R];
+            case "ballG": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BALL_G];
+            case "ballB": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BALL_B];
             case "bgTopR": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP];
             case "bgTopG": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP + 1];
             case "bgTopB": return (double) s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP + 2];
@@ -523,6 +530,13 @@ final class ScriptApi {
         double d = Script.asNum(v);
         switch (f) {
             case "glow": s.data[Scene.TAIL_POS + Scene.TAIL_GLOW] = (float) d; break;
+            case "specular": s.data[Scene.TAIL_POS + Scene.TAIL_SPECULAR] = (float) d; break;
+            case "paddleHalfX": s.data[Scene.TAIL_POS + Scene.TAIL_PADDLE_HALF_X] = (float) d; break;
+            case "ballRadius": s.data[Scene.TAIL_POS + Scene.TAIL_BALL_RADIUS] = (float) d; break;
+            case "ballShape": s.data[Scene.TAIL_POS + Scene.TAIL_BALL_SHAPE] = (float) d; break;
+            case "ballR": s.data[Scene.TAIL_POS + Scene.TAIL_BALL_R] = (float) d; break;
+            case "ballG": s.data[Scene.TAIL_POS + Scene.TAIL_BALL_G] = (float) d; break;
+            case "ballB": s.data[Scene.TAIL_POS + Scene.TAIL_BALL_B] = (float) d; break;
             case "bgTopR": s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP] = (float) d; break;
             case "bgTopG": s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP + 1] = (float) d; break;
             case "bgTopB": s.data[Scene.TAIL_POS + Scene.TAIL_BG_TOP + 2] = (float) d; break;

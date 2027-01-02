@@ -875,6 +875,92 @@ public final class RimeGameTest {
         System.out.println("mods OK: manifest, disk mods aurora=" + rt.settingsFor("aurora_arena").size() + " combo=" + rt.settingsFor("neon_combo").size() + ", no builtins, external mods OK");
     }
 
+    private static void testModLoaderV3() throws Exception {
+        if (ModManifest.API_VERSION != 3) throw new AssertionError("loader api version " + ModManifest.API_VERSION);
+        if (!ModManifest.satisfies(ModManifest.CURRENT_GAME, ">=6.0")) throw new AssertionError("loader game version " + ModManifest.CURRENT_GAME);
+        ModManifest mf = ModManifest.parse("{\"id\":\"v3demo\",\"name\":\"V3 Demo\",\"version\":\"1.0\",\"api_version\":3,"
+                + "\"permissions\":[\"events\",\"scene\"],\"homepage\":\"https://example.com\",\"license\":\"MIT\"}");
+        if (mf.apiVersion != 3 || mf.permissions.size() != 2 || !mf.permissions.contains("events")
+                || !"https://example.com".equals(mf.homepage) || !"MIT".equals(mf.license)) {
+            throw new AssertionError("v3 json manifest fields");
+        }
+        ModManifest kv = ModManifest.parse("id = v3kv\nname = \"V3 KV\"\nversion = 1.0\napi_version = 3\n"
+                + "permissions = [\"scene\", \"store\"]\nlicense = Apache-2.0\nhomepage = \"https://example.org\"\n");
+        if (kv.apiVersion != 3 || kv.permissions.size() != 2 || !kv.permissions.contains("store")) {
+            throw new AssertionError("v3 kv manifest fields");
+        }
+        try {
+            ModManifest.parse("id = badperm\napi_version = 3\npermissions = [\"root\"]\n");
+            throw new AssertionError("unknown permission accepted");
+        } catch (ModManifest.ParseError expected) {
+            if (!expected.getMessage().contains("permission")) throw new AssertionError("wrong permission error " + expected.getMessage());
+        }
+        try {
+            ModManifest.parse("id = badhome\napi_version = 3\nhomepage = \"javascript:alert(1)\"\n");
+            throw new AssertionError("bad homepage accepted");
+        } catch (ModManifest.ParseError expected) {
+        }
+        File root = new File("/tmp/rime-test-v3-" + System.nanoTime());
+        File sender = new File(new File(root, "mods"), "sender");
+        File receiver = new File(new File(root, "mods"), "receiver");
+        if (!sender.mkdirs() || !receiver.mkdirs()) throw new AssertionError("mkdir v3 mods");
+        ModRuntime.writeText(new File(sender, ModRuntime.MANIFEST), ""
+                + "id = sender\nname = Sender\nversion = 1.0\napi_version = 3\npermissions = [\"events\"]\n");
+        ModRuntime.writeText(new File(sender, ModRuntime.SCRIPT), ""
+                + "on tick() {\n"
+                + "    if (mod.get(\"sent\", 0) == 0) {\n"
+                + "        mod.set(\"sent\", 1);\n"
+                + "        mod.broadcast(\"ping\", 3, 4, 5);\n"
+                + "        mod.send(\"receiver\", \"direct\", 2, 3, 4);\n"
+                + "    }\n"
+                + "}\n"
+                + "on scene() {\n"
+                + "    scene.paddleHalfX = 1.4;\n"
+                + "    scene.specular = 1.6;\n"
+                + "    scene.ballRadius = 0.3;\n"
+                + "    scene.ballShape = 3;\n"
+                + "}\n");
+        ModRuntime.writeText(new File(receiver, ModRuntime.MANIFEST), "{\"id\":\"receiver\",\"name\":\"Receiver\",\"version\":\"1.0\","
+                + "\"api_version\":3,\"permissions\":[\"events\",\"scene\"],\"game_version\":\">=6.0\"}");
+        ModRuntime.writeText(new File(receiver, ModRuntime.SCRIPT), ""
+                + "on ping(a, b, c) {\n"
+                + "    mod.set(\"sum\", a + b + c);\n"
+                + "}\n"
+                + "on direct(a, b, c) {\n"
+                + "    mod.set(\"direct\", a + b + c);\n"
+                + "}\n");
+        ModRuntime rt = new ModRuntime(root);
+        rt.loadAll();
+        ModRuntime.Mod send = rt.byId("sender");
+        ModRuntime.Mod recv = rt.byId("receiver");
+        if (send == null || recv == null || send.failed || recv.failed) {
+            throw new AssertionError("v3 mods failed: " + (send == null ? "sender null" : send.error) + " / " + (recv == null ? "receiver null" : recv.error));
+        }
+        if (rt.apiVersion() != 3) throw new AssertionError("runtime api " + rt.apiVersion());
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        rt.bind(s);
+        s.attachMods(rt);
+        s.setAimGuide(false);
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.tick(1f / 60f);
+        s.packScene(scene);
+        Object sum = recv.state.get("sum");
+        Object direct = recv.state.get("direct");
+        if (!(sum instanceof Double) || Math.abs(((Double) sum) - 12.0) > 1e-6) throw new AssertionError("broadcast event missing " + sum);
+        if (!(direct instanceof Double) || Math.abs(((Double) direct) - 9.0) > 1e-6) throw new AssertionError("direct event missing " + direct);
+        int tail = com.rimebreakout.mod.Scene.TAIL_POS;
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X] - 1.4f) > 1e-4f) throw new AssertionError("mod scene paddleHalfX " + scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X]);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR] - 1.6f) > 1e-4f) throw new AssertionError("mod scene specular " + scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR]);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BALL_RADIUS] - 0.3f) > 1e-4f) throw new AssertionError("mod scene ballRadius " + scene[tail + com.rimebreakout.mod.Scene.TAIL_BALL_RADIUS]);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BALL_SHAPE] - 3f) > 1e-4f) throw new AssertionError("mod scene ballShape " + scene[tail + com.rimebreakout.mod.Scene.TAIL_BALL_SHAPE]);
+        s.dispose();
+        System.out.println("mod loader v3 OK: events queue, direct send, scene v6 fields, perms, api=" + ModManifest.API_VERSION + " game=" + ModManifest.CURRENT_GAME);
+    }
+
     private static void hitBrickReflect(GameCore core, GameCore.Brick br, int mult) throws Exception {
         java.lang.reflect.Method m = GameCore.class.getDeclaredMethod("hitBrick", GameCore.Brick.class, int.class);
         m.setAccessible(true);
@@ -1045,6 +1131,7 @@ public final class RimeGameTest {
         testSpecular();
         testAntialias();
         testMods();
+        testModLoaderV3();
         testScorePopups();
         testImportZip();
         testBrickLayout();

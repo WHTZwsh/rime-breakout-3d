@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -205,6 +206,32 @@ public final class ModRuntime {
     private final Scene scene = new Scene();
     private double sceneTick;
     private long lastLoadMs;
+    private static final int MAX_EVENT_QUEUE = 64;
+    private static final int MAX_EVENTS_PER_FRAME = 16;
+    private static final String[] RESERVED_EVENTS = {
+        "tick", "update", "pre_physics", "paddle", "launch", "launch_pos",
+        "brick_hit", "brick_broken", "ball", "ball_lost", "hud", "status",
+        "restart", "load_level", "level_start", "level_ready", "scene"
+    };
+    private static final class ModEvent {
+        final String from;
+        final String target;
+        final String hook;
+        final double a;
+        final double b;
+        final double c;
+
+        ModEvent(String from, String target, String hook, double a, double b, double c) {
+            this.from = from;
+            this.target = target;
+            this.hook = hook;
+            this.a = a;
+            this.b = b;
+            this.c = c;
+        }
+    }
+    private final ArrayDeque<ModEvent> eventQueue = new ArrayDeque<>();
+    private boolean dispatchingEvents;
 
     public ModRuntime(File dataDir) {
         this.dataDir = dataDir;
@@ -901,6 +928,76 @@ public final class ModRuntime {
         return true;
     }
 
+    private static boolean isEventName(String name) {
+        if (name == null || name.isEmpty() || name.length() > 32) return false;
+        char c0 = name.charAt(0);
+        if (!((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z') || c0 == '_')) return false;
+        for (int i = 1; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return false;
+        }
+        for (String r : RESERVED_EVENTS) if (r.equals(name)) return false;
+        return true;
+    }
+
+    private boolean enqueueEvent(Mod sender, String target, List<Object> args, boolean directed) {
+        int base = directed ? 1 : 0;
+        String hook = args.size() > base ? String.valueOf(args.get(base)) : "";
+        if (!isEventName(hook)) {
+            warn(sender, "invalid event name '" + hook + "'");
+            return false;
+        }
+        String to = directed ? (args.isEmpty() ? "" : String.valueOf(args.get(0))) : null;
+        if (directed && (to == null || to.isEmpty())) {
+            warn(sender, "send requires a target mod id");
+            return false;
+        }
+        if (eventQueue.size() >= MAX_EVENT_QUEUE) {
+            warn(sender, "event queue full, dropped '" + hook + "'");
+            return false;
+        }
+        double a = args.size() > base + 1 ? dbl(args.get(base + 1), 0.0) : 0.0;
+        double b = args.size() > base + 2 ? dbl(args.get(base + 2), 0.0) : 0.0;
+        double c = args.size() > base + 3 ? dbl(args.get(base + 3), 0.0) : 0.0;
+        eventQueue.addLast(new ModEvent(sender.id, to, hook, a, b, c));
+        return true;
+    }
+
+    public void dispatchEvents() {
+        if (dispatchingEvents || eventQueue.isEmpty()) return;
+        dispatchingEvents = true;
+        try {
+            int n = 0;
+            while (!eventQueue.isEmpty() && n < MAX_EVENTS_PER_FRAME) {
+                ModEvent e = eventQueue.pollFirst();
+                n++;
+                for (Mod m : mods) {
+                    if (!m.enabled || m.failed || m.placeholder) continue;
+                    if (e.target == null) {
+                        if (m.id.equals(e.from)) continue;
+                    } else if (!m.id.equals(e.target)) {
+                        continue;
+                    }
+                    if (!m.script.hasHook(e.hook)) continue;
+                    try {
+                        m.script.setGame(core);
+                        m.script.setScene(scene);
+                        m.script.setTick(sceneTick);
+                        m.script.setSettingsInput(m.settings);
+                        m.script.run(e.hook, new double[]{e.a, e.b, e.c, 0.0});
+                    } catch (Script.ModException ex) {
+                        warn(m, ex.getMessage());
+                        m.script.reset();
+                    } catch (RuntimeException ex) {
+                        warn(m, "runtime error: " + ex);
+                    }
+                }
+            }
+        } finally {
+            dispatchingEvents = false;
+        }
+    }
+
     private void runOn(Mod m, String hook, double[] args) {
         if (!m.enabled || m.failed) return;
         try {
@@ -951,6 +1048,7 @@ public final class ModRuntime {
                 warn(m, "runtime error: " + e);
             }
         }
+        dispatchEvents();
         sceneTick += 1.0 / 60.0;
         System.arraycopy(scene.data, 0, out, 0, Math.min(out.length, scene.data.length));
     }
@@ -1040,6 +1138,17 @@ public final class ModRuntime {
                 key = args.size() > 0 ? String.valueOf(args.get(0)) : "";
                 Mod other = byId.get(key);
                 return other == null ? "" : other.manifest.version;
+            }
+            case "broadcast":
+                return enqueueEvent(mod, null, args, false) ? 1.0 : 0.0;
+            case "send":
+                return enqueueEvent(mod, null, args, true) ? 1.0 : 0.0;
+            case "mods": {
+                List<Object> out = new ArrayList<>();
+                for (Mod m : mods) {
+                    if (m.enabled && !m.failed && !m.placeholder) out.add(m.id);
+                }
+                return out;
             }
             case "reload":
                 reload();

@@ -708,7 +708,7 @@ impl GameCore {
         } else if self.state == STATE_PLAYING {
             self.process_events(hooks);
             if self.state == STATE_PLAYING {
-                self.regulate_ball(hooks);
+                self.regulate_ball(dt, hooks);
                 self.check_bounds(hooks);
                 if self.state == STATE_PLAYING {
                     self.check_stagnation(dt);
@@ -927,7 +927,7 @@ impl GameCore {
         });
     }
 
-    fn regulate_ball(&mut self, hooks: &mut dyn HookBridge) {
+    fn regulate_ball(&mut self, dt: f32, hooks: &mut dyn HookBridge) {
         let (mut vx, mut vz) = match self.world.body_index(self.ball_id) {
             Some(i) => {
                 let v = self.world.bodies[i].vel;
@@ -951,19 +951,34 @@ impl GameCore {
             }
             return;
         }
-        let k = s / cur;
-        vx *= k; vz *= k;
-        let min_vz = 0.32 * s;
-        let min_vx = 0.16 * s;
-        if vz.abs() < min_vz {
-            let sgn = if vz.abs() > 0.02 * s { if vz >= 0.0 { 1.0 } else { -1.0 } }
-                      else if self.ball_pos[2] > -5.2 { -1.0 } else { 1.0 };
-            vz = sgn * min_vz;
+        let ux = vx / cur;
+        let uz = vz / cur;
+        let ax = ux.abs();
+        let az = uz.abs();
+        let theta = ax.atan2(az);
+        let lo = 0.16f32.asin();
+        let hi = 0.32f32.acos();
+        let target = if theta > hi { hi } else if theta < lo { lo } else { theta };
+        let mut theta2 = theta;
+        if (target - theta).abs() > 1e-6 {
+            let rate = if az < 0.06 { 4.2 } else { 2.0 };
+            let max_turn = rate * dt.clamp(0.0, 0.05);
+            let delta = (target - theta).clamp(-max_turn, max_turn);
+            theta2 = theta + delta;
         }
-        if vx.abs() < min_vx {
-            let sgn = if vx.abs() > 0.02 * s { if vx >= 0.0 { 1.0 } else { -1.0 } }
-                      else if self.ball_pos[0] > 0.0 { -1.0 } else { 1.0 };
-            vx = sgn * min_vx;
+        if (theta2 - theta).abs() > 1e-7 {
+            let sx = if ax > 1e-5 {
+                if ux >= 0.0 { 1.0 } else { -1.0 }
+            } else if self.ball_pos[0] > 0.0 { -1.0 } else { 1.0 };
+            let sz = if az > 1e-5 {
+                if uz >= 0.0 { 1.0 } else { -1.0 }
+            } else if self.ball_pos[2] > -5.2 { -1.0 } else { 1.0 };
+            vx = sx * theta2.sin() * s;
+            vz = sz * theta2.cos() * s;
+        } else {
+            let k = s / cur;
+            vx *= k;
+            vz *= k;
         }
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_velocity(Vec3::new(vx, 0.0, vz));
@@ -984,12 +999,12 @@ impl GameCore {
         let moved = (dx * dx + dy * dy + dz * dz).sqrt();
         self.last_ball_pos = p;
         let expected = self.target_speed * dt;
-        if moved < expected * 0.22 {
+        if moved < expected * 0.16 {
             self.stagnation_time += dt;
         } else {
             self.stagnation_time = (self.stagnation_time - dt * 2.0).max(0.0);
         }
-        if self.stagnation_time > 0.32 {
+        if self.stagnation_time > 0.55 {
             self.rescue_ball();
         }
     }
@@ -999,8 +1014,34 @@ impl GameCore {
         let s = self.target_speed.max(8.0);
         let x = clampf(self.ball_pos[0], -3.6, 3.6);
         let bias = if x >= 0.0 { -1.0 } else { 1.0 };
-        let vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
-        let vz = -((s * s - vx * vx).max(1.0)).sqrt();
+        let (cvx, cvz) = match self.world.body_index(self.ball_id) {
+            Some(i) => {
+                let v = self.world.bodies[i].vel;
+                (v.x, v.z)
+            }
+            None => (0.0, 0.0),
+        };
+        let cur = (cvx * cvx + cvz * cvz).sqrt();
+        let (vx, vz);
+        if cur.is_finite() && cur > 0.55 * s {
+            let mut rx = cvx / cur;
+            let mut rz = cvz / cur;
+            if rz * s >= 0.0 { rz = -rz.abs().max(0.32); }
+            if rz > -0.32 { rz = -0.32; }
+            if rx.abs() < 0.16 {
+                rx = bias * 0.2;
+            }
+            let n = (rx * rx + rz * rz).sqrt().max(1e-4);
+            rx /= n;
+            rz /= n;
+            if rx.abs() < 0.12 { rx = bias * 0.12; }
+            let n2 = (rx * rx + rz * rz).sqrt().max(1e-4);
+            vx = rx / n2 * s;
+            vz = rz / n2 * s;
+        } else {
+            vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
+            vz = -((s * s - vx * vx).max(1.0)).sqrt();
+        }
         let (bx, bz, y) = (self.ball_pos[0], self.ball_pos[2], self.ball_half_y);
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_position(Vec3::new(bx, y, bz));
@@ -1069,5 +1110,117 @@ impl GameCore {
             };
         }
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod v67_ball_direction_tests {
+    use super::*;
+    use crate::hooks::NullHooks;
+
+    fn set_vel(c: &mut GameCore, vx: f32, vz: f32) {
+        if let Some(i) = c.world.body_index(c.ball_id()) {
+            c.world.bodies[i].vel = Vec3::new(vx, 0.0, vz);
+        }
+    }
+
+    fn vel(c: &GameCore) -> (f32, f32) {
+        let i = c.world.body_index(c.ball_id()).unwrap();
+        let v = c.world.bodies[i].vel;
+        (v.x, v.z)
+    }
+
+    fn angle_between(a: (f32, f32), b: (f32, f32)) -> f32 {
+        let na = (a.0 * a.0 + a.1 * a.1).sqrt();
+        let nb = (b.0 * b.0 + b.1 * b.1).sqrt();
+        let d = ((a.0 * b.0 + a.1 * b.1) / (na * nb)).clamp(-1.0, 1.0);
+        d.acos()
+    }
+
+    #[test]
+    fn regulate_turns_smoothly_without_direction_snap() {
+        let mut c = GameCore::new();
+        c.target_speed = 9.0;
+        let mut hooks = NullHooks;
+        set_vel(&mut c, 8.9, -1.0);
+        let prev = vel(&c);
+        c.regulate_ball(1.0 / 60.0, &mut hooks);
+        let first = vel(&c);
+        let step = angle_between(prev, first).to_degrees();
+        assert!(step <= 2.1, "single frame turn too large: {:.2} deg", step);
+        let mut last = first;
+        for _ in 0..120 {
+            c.regulate_ball(1.0 / 60.0, &mut hooks);
+            let now = vel(&c);
+            let d = angle_between(last, now).to_degrees();
+            assert!(d <= 2.1, "turn jumped {:.2} deg in one frame", d);
+            last = now;
+        }
+        let n = (last.0 * last.0 + last.1 * last.1).sqrt();
+        assert!((last.1 / n).abs() >= 0.315, "flat ball was not guided: {}", last.1 / n);
+
+        set_vel(&mut c, 0.5, -8.9);
+        let mut last = vel(&c);
+        for _ in 0..120 {
+            c.regulate_ball(1.0 / 60.0, &mut hooks);
+            let now = vel(&c);
+            let d = angle_between(last, now).to_degrees();
+            assert!(d <= 2.1, "vertical turn jumped {:.2} deg", d);
+            last = now;
+        }
+        let n = (last.0 * last.0 + last.1 * last.1).sqrt();
+        assert!((last.0 / n).abs() >= 0.155, "vertical ball was not guided: {}", last.0 / n);
+    }
+
+    #[test]
+    fn valid_direction_stays_unchanged() {
+        let mut c = GameCore::new();
+        c.target_speed = 9.0;
+        let mut hooks = NullHooks;
+        set_vel(&mut c, 5.0, -7.0);
+        let prev = vel(&c);
+        c.regulate_ball(1.0 / 60.0, &mut hooks);
+        let now = vel(&c);
+        assert!(angle_between(prev, now).to_degrees() < 0.05);
+    }
+
+    #[test]
+    fn stagnation_rescue_waits_for_real_stall() {
+        let mut c = GameCore::new();
+        c.target_speed = 9.0;
+        c.ball_pos = [0.0, c.ball_half_y, -5.0];
+        c.last_ball_pos = c.ball_pos;
+        let before = c.rescue_count;
+        let mut t = 0.0f32;
+        let mut triggered_at = -1.0f32;
+        for _ in 0..60 {
+            c.check_stagnation(1.0 / 60.0);
+            t += 1.0 / 60.0;
+            if c.rescue_count != before && triggered_at < 0.0 {
+                triggered_at = t;
+            }
+        }
+        assert!(triggered_at > 0.45, "rescue triggered too early at {:.3}s", triggered_at);
+        assert!(triggered_at > 0.0, "rescue never triggered");
+    }
+
+    #[test]
+    fn rescue_keeps_upward_heading() {
+        let mut c = GameCore::new();
+        c.target_speed = 9.0;
+        c.ball_pos = [2.0, c.ball_half_y, -5.0];
+        set_vel(&mut c, 6.0, -6.0);
+        let prev = vel(&c);
+        c.rescue_ball();
+        let now = vel(&c);
+        assert!(angle_between(prev, now).to_degrees() < 2.0, "rescue snapped direction");
+        assert!(now.0 > 0.0 && now.1 < 0.0);
+        assert!(((now.0 * now.0 + now.1 * now.1).sqrt() - 9.0).abs() < 0.05);
+
+        set_vel(&mut c, 0.0, 0.0);
+        c.ball_pos = [1.5, c.ball_half_y, -5.0];
+        c.rescue_ball();
+        let now = vel(&c);
+        assert!(now.1 < 0.0 && now.1.abs() / 9.0 >= 0.30, "zero-speed rescue should head up");
     }
 }

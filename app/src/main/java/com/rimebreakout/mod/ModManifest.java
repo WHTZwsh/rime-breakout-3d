@@ -20,9 +20,10 @@ import java.util.Map;
  */
 public final class ModManifest {
     public static final int FORMAT = 2;
-    public static final int API_VERSION = 2;
+    public static final int API_VERSION = 3;
     public static final String CURRENT_ENGINE = "1.1.0";
-    public static final String CURRENT_GAME = "5.5";
+    public static final String CURRENT_GAME = "6.7";
+    private static final String[] PERMISSIONS = {"events", "scene", "physics", "state", "settings", "hud", "store"};
 
     public String id = "";
     public String name = "";
@@ -36,6 +37,9 @@ public final class ModManifest {
     public String engineVersion = "";
     public String gameVersion = "";
     public String category = "";
+    public String homepage = "";
+    public String license = "";
+    public final List<String> permissions = new ArrayList<>();
     public final List<String> requires = new ArrayList<>();
     public final List<String> conflicts = new ArrayList<>();
     public final List<String> loadAfter = new ArrayList<>();
@@ -89,6 +93,9 @@ public final class ModManifest {
         m.engineVersion = str(root.get("engine_version"), "");
         m.gameVersion = str(root.get("game_version"), "");
         m.category = str(root.get("category"), "");
+        m.homepage = str(root.get("homepage"), "");
+        m.license = str(root.get("license"), "");
+        m.permissions.addAll(strList(root.get("permissions")));
         m.requires.addAll(strList(root.get("requires")));
         m.conflicts.addAll(strList(root.get("conflicts")));
         m.loadAfter.addAll(strList(root.get("load_after")));
@@ -118,6 +125,9 @@ public final class ModManifest {
         m.engineVersion = str(first(root, "engine_version", "engineVersion"), "");
         m.gameVersion = str(first(root, "game_version", "gameVersion"), "");
         m.category = str(root.get("category"), "");
+        m.homepage = str(root.get("homepage"), "");
+        m.license = str(root.get("license"), "");
+        m.permissions.addAll(strList(root.get("permissions")));
         m.requires.addAll(strList(first(root, "requires", "dependencies")));
         m.conflicts.addAll(strList(root.get("conflicts")));
         m.loadAfter.addAll(strList(first(root, "load_after", "loadAfter")));
@@ -143,6 +153,14 @@ public final class ModManifest {
         if (m.nameEn.isEmpty()) m.nameEn = m.name;
         if (m.apiVersion < 1 || m.apiVersion > API_VERSION) {
             throw new ParseError("unsupported api_version " + m.apiVersion + " (supported 1.." + API_VERSION + ")");
+        }
+        for (String perm : m.permissions) {
+            boolean ok = false;
+            for (String allowed : PERMISSIONS) if (allowed.equals(perm)) { ok = true; break; }
+            if (!ok) throw new ParseError("unknown permission '" + perm + "'");
+        }
+        if (!m.homepage.isEmpty() && !(m.homepage.startsWith("https://") || m.homepage.startsWith("http://"))) {
+            throw new ParseError("invalid homepage URL");
         }
         for (String s : m.requires) if (!s.matches("[a-z0-9_]+")) throw new ParseError("invalid dependency '" + s + "'");
         for (String s : m.conflicts) if (!s.matches("[a-z0-9_]+")) throw new ParseError("invalid conflict '" + s + "'");

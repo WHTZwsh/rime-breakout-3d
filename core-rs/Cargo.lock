@@ -8,7 +8,7 @@ version = "1.1.0"
 
 [[package]]
 name = "rime-game-core"
-version = "6.6.1"
+version = "6.7.0"
 dependencies = [
  "rime",
 ]
