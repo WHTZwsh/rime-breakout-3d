@@ -654,7 +654,15 @@ public final class SettingsUi {
         }
         detailContent.addView(card, Md3.cardLp(ctx, 8));
         entrances.add(card);
-        if (detailScroll != null) detailScroll.scrollTo(0, 0);
+        if (detailScroll != null) {
+            detailScroll.scrollTo(0, 0);
+            detailScroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (detailScroll != null) detailScroll.scrollTo(0, 0);
+                }
+            });
+        }
         dlgDetailTitle.setText(Md3.headerText(sectionName(selectedSection)));
     }
 

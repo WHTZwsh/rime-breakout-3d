@@ -1,6 +1,6 @@
 [package]
 name = "rime-game-core"
-version = "6.6.0"
+version = "6.6.1"
 edition = "2021"
 description = "Rust game core for Rime Breakout 3D (physics, levels, session FX, JNI bridge)"
 
