@@ -17,8 +17,8 @@
 
 ## 下载
 
-- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v6.6](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v6.6/RimeBreakout3D.apk)（SHA-256：`a0accca6c774e5914bf526676e7950fc926af2a1f0551e3eef80e3251741ea7a`）
-- **源码归档**：[RimeBreakout3D-v6.6-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v6.6/RimeBreakout3D-v6.6-source.zip)
+- **APK（Android 7.0+，arm64-v8a / x86_64）**：[Releases · v6.6.1](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v6.6.1/RimeBreakout3D.apk)（SHA-256：`757bbe790c4c825dbf8497312bef5c80f58037b165195137e0ab7e1ba3094aca`）
+- **源码归档**：[RimeBreakout3D-v6.6.1-source.zip](https://github.com/WHTZwsh/rime-breakout-3d/releases/download/v6.6.1/RimeBreakout3D-v6.6.1-source.zip)
 - 全部版本见 [Releases](https://github.com/WHTZwsh/rime-breakout-3d/releases)。
 
 > 两张图分别是 OpenGL 与 Vulkan 渲染路径在离屏软件渲染器（Mesa llvmpipe / lavapipe）下用同一相机、网格与着色器逻辑生成的场景预览，用于核对构图、配色与两套后端一致性；真机画面另有顶部 HUD、右上角三横杠菜单、右下角常驻引擎标识与模组绘制的场景表面。
@@ -417,28 +417,29 @@ java -Djava.library.path="$PWD/core-rs/target/release:$PWD/../rime-physics-engin
 
 ---
 
-## APK 信息（v6.6）
+## APK 信息（v6.6.1）
 
 | 项 | 值 |
 | --- | --- |
 | 包名 / 应用名 | `com.rimebreakout` / Rime Breakout 3D |
-| versionCode / versionName | 54 / 6.6 |
+| versionCode / versionName | 55 / 6.6.1 |
 | minSdk / targetSdk | 24（Android 7.0）/ 34 |
 | ABI | `arm64-v8a`、`x86_64` |
 | 文件大小 | 2,980,923 字节（约 2.84 MB） |
 | 商标 / 启动图标 | `assets/game_logo.svg`；`mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/ic_launcher_light.png`（默认）与 `ic_launcher_dark.png`（48 / 72 / 96 / 192 / 256 px），设置中可切换，原始图标源文件见 `icons/` |
-| APK SHA-256 | `a0accca6c774e5914bf526676e7950fc926af2a1f0551e3eef80e3251741ea7a` |
+| APK SHA-256 | `757bbe790c4c825dbf8497312bef5c80f58037b165195137e0ab7e1ba3094aca` |
 | 签名 | APK Signature Scheme v2 + v3；自签名证书 `CN=Rime Breakout 3D`，证书 SHA-256 `b48aa00d3a40a33a81124fdeefaa7ff5e523b66264460c3eb4178df4359e50ab` |
-| 原生库 | `librime_game.so`（v6.6 Rust 游戏核心，含引擎 1.1.0 物理内核）745,168 / 892,064 字节；`librime_jni.so`（引擎 1.1.0，177 个 C ABI / 176 个 JNI native 入口）1,708,336 / 1,827,880 字节；`libgame_vk.so` 375,672 / 373,168 字节（arm64-v8a / x86_64） |
+| 原生库 | `librime_game.so`（v6.6.1 Rust 游戏核心，含引擎 1.1.0 物理内核）745,168 / 892,064 字节；`librime_jni.so`（引擎 1.1.0，177 个 C ABI / 176 个 JNI native 入口）1,708,336 / 1,827,880 字节；`libgame_vk.so` 375,672 / 373,168 字节（arm64-v8a / x86_64） |
 | 原生库依赖 | `librime_game.so` 仅需 `libc.so`、`libm.so`、`libdl.so`；其余库需 `liblog.so`，Vulkan 库另需 `libvulkan.so`、`libandroid.so`（均为系统库，无 `libc++_shared.so`） |
 | 清单属性 | `android:extractNativeLibs="true"`；权限仅 `android.permission.INTERNET`；默认启用 `.LauncherLight`（亮色图标），`.LauncherDark` 默认禁用，二者均指向 `.MainActivity` |
 
-APK 不提交到 Git 仓库，已作为 [v6.6 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v6.6) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
+APK 不提交到 Git 仓库，已作为 [v6.6.1 Release](https://github.com/WHTZwsh/rime-breakout-3d/releases/tag/v6.6.1) 附件发布（`RimeBreakout3D.apk`），也可按上文 `./build.sh` 自行生成。
 
 ## 验证情况
 
 已执行并通过：
 
+- **v6.6.1 界面显示异常修复（versionCode 55 / versionName 6.6.1）**：① 修复 `Md3.styleChip` 把同一 `Drawable` 实例共享给多个 TextView 导致胶囊背景错位 / 拉伸与文字脱位，改为缓存 `ConstantState` 并按控件克隆（`newDrawable().mutate()`）；② 切换设置分区后立即与下一帧各复位一次右侧滚动，避免顶部标题残留裁切；③ `core-rs` Rust 33 项与桌面 `RimeGameTest` 全量通过，APK 2,980,923 字节，SHA-256 `757bbe790c4c825dbf8497312bef5c80f58037b165195137e0ab7e1ba3094aca`，`zipalign -c -p 4`、`apksigner verify`（v2/v3）、`aapt dump badging`（versionCode 55 / versionName 6.6.1）通过。
 - **v6.6 界面流畅化与插帧、模型分类与反光强度（versionCode 54 / versionName 6.6）**：① **UI 插帧与流畅化**：新增 `UiInterpolator`（对齐 VSync、按真实帧间隔做指数平滑与 smoothstep 混合、同帧刷新合并），`HudLayer` 的 HUD 缩放与积分跳字位置 / 透明度 / 缩放走插值路径，关闭开关时退回原动画；`SettingsUi` / `Md3.styleChip` 缓存状态减少重建与重复创建背景；② **模型分类**：「模型 / MODEL」分区集中挡板颜色、球体形状 / 颜色 / 大小、滑块长度；「操控」保留灵敏度；③ **反光强度**：`GameCore.SPEC_MIN/MAX/DEFAULT` 与 `clampSpecular`，`GameSession.specular` 与 `TAIL_SPECULAR=17`，`types.rs` / `session.rs` / `ffi.rs` / `jni_exports.rs` / `shim.c` 贯通，GLES 与 Vulkan 着色器统一乘反光系数，`RIME_SPECULAR` 离屏调试支持；④ **自检**：`core-rs` Rust **33 项**全部通过（新增 `tests/v66_tests.rs`），桌面 `RimeGameTest` 全量通过并输出 `specular OK: range 0.0..2.0 default=1.0`，APK 2,980,923 字节，SHA-256 `a0accca6c774e5914bf526676e7950fc926af2a1f0551e3eef80e3251741ea7a`，`zipalign -c -p 4`、`apksigner verify`（v2/v3）、`aapt dump badging`（versionCode 54 / versionName 6.6）通过。
 - **v6.5 抗锯齿开关与强度调节（versionCode 53 / versionName 6.5）**：① **GLES 3.0**：`GameRenderer` 按 `session.antialias` / `aaSamples` 创建多重采样颜色 + 深度渲染缓冲 FBO（`glRenderbufferStorageMultisample`），整帧绘制后 `glBlitFramebuffer` 解析到默认帧缓冲，采样数越界时按 `GL_MAX_SAMPLES` 自动回退，窗口尺寸变化与关闭开关时销毁重建；② **Vulkan 1.0**：`vulkan_renderer.cpp` 的渲染通道新增多重采样颜色 / 深度附件与 `pResolveAttachments`，管线 `rasterizationSamples` 跟随采样数，交换链与离屏路径均建立多重采样目标并把结果解析到交换链 / 离屏图像，`pick_samples()` 查询设备采样位掩码自动回退，JNI `VulkanNative.create(surface, samples)` 传入请求采样数；`VulkanView` 在设置变化时重建原生上下文；③ **设置界面**：「画面」新增「抗锯齿」开关与「抗锯齿强度」滑条（2× / 4× / 8×，默认 4×），中英文与三套主题适配，持久化 `antialias` / `aa_samples`；④ **自检**：`core-rs` Rust 32 项全部通过，桌面 `RimeGameTest` 全量通过（新增 `antialias OK: levels 2/4/8 default=4`），Vulkan 离屏（lavapipe）`RIME_MSAA` 1× / 2× / 4× / 8× 渲染与球体边缘对比通过（设备仅支持 1×/4× 时自动回退，4× 输出较 1× 平滑且无报错），APK 2,980,923 字节，SHA-256 `f33f710288b70a2259e9796c45f519f0a74bf788ea93962a825e129be433efca`，`zipalign -c -p 4`、`apksigner verify`（v2/v3）、`aapt dump badging`（versionCode 53 / versionName 6.5）通过。
 - **v6.4 滑块长度与发光强度调节（versionCode 52 / versionName 6.4）**：① **滑块长度**：Rust `types.rs` 新增 `PADDLE_HALF_X_MIN/MAX`（0.55 / 1.55）与 `paddle_limit_for()`，`GameCore` / `Checkpoint` 新增 `paddle_half_x`，`set_paddle_half_x()` 若在 `1e-4` 内不变则跳过，否则改写挡板 `Shape::Box{half}` 并 `update_inertia()/update_aabb()`，当前位置越界时夹回新 limit 并清零速度（READY 状态重新持球），`map_touch` / `move_paddle_and_step` 改用动态 `paddle_limit()`，关卡重载 `add_box` 使用当前长度；`Session` 场景尾部预留 20 槽，新增 `TAIL_PADDLE_HALF_X = 16` 与残影宽度 `paddle_half_x*2 + sweep`；② **发光强度**：`Session::glow`（0–2，默认 1）经 `set_glow()` 过滤非有限值并夹紧，`TAIL_GLOW` 改为 `lighting ? glow : 0`；GLES 读取场景尾连续值缩放点光源与自发光，Vulkan `setLighting` 由布尔门控改为浮点强度、`vulkan_renderer.cpp` 的 `SCENE_FLOATS = SCENE_TAIL + 20` 并从 `tail[16]` 读取挡板半宽；③ **桥接**：新增 C ABI `rg_session_set_glow` / `rg_session_set_paddle_half_x`、shim 实现与 JNI `nativeSessionSetGlow` / `nativeSessionSetPaddleHalfX`，Java `GameSession` 增加 volatile 字段与 `flushPending()` 下发，`MainActivity` 持久化 `glow` / `paddle_half_x`；`Scene.FLOATS` 升至 4084；④ **设置界面**：「画面」新增发光强度滑条（0%–200%，步进 10%），「操控」新增滑块长度滑条（半宽 0.55–1.55，步进 0.05，显示总宽），中英文与三套主题适配；⑤ **自检**：`core-rs` Rust **32 项**全部通过（新增 `tests/v64_tests.rs` 4 项：挡板刚体 / 活动范围 / 场景尾槽与越界夹回、加长挡板实际拦截更宽球路、发光缩放与动态光影门控、关卡重载保留长度且残影覆盖挡板），桌面 `RimeGameTest` 全量通过并输出 `paddle length + glow OK: width tail=3.10 limit=2.30 glow=1.60 sceneFloats=4084`（`ballY=[0.260, 0.260]`、`rime version 1.1.0`），Vulkan 离屏（lavapipe）短挡板 / 长挡板 / 高发光三帧目检通过，`llvm-nm -D` 确认新 JNI 符号导出，APK 2,976,827 字节，SHA-256 `63fecb52ab83c5c799a748f58faa45a531fc18348d3969d71c98d1ccec4f9d01`，`zipalign -c -p 4`、`apksigner verify`（v2/v3）、`aapt dump badging`（versionCode 52 / versionName 6.4）通过。
