@@ -25,6 +25,16 @@ public final class GameCore {
     public static final float BRICK_HALF_Y = 0.42f;
     public static final float BRICK_HALF_Z = 0.28f;
     public static final float BALL_RADIUS = 0.26f;
+    public static final float BALL_RADIUS_MIN = 0.16f;
+    public static final float BALL_RADIUS_MAX = 0.42f;
+    public static final int BALL_SHAPES = 4; // 0 球体 / 1 立方体 / 2 八面体 / 3 圆环
+    public static float clampBallRadius(float v) {
+        if (Float.isNaN(v)) return BALL_RADIUS;
+        return v < BALL_RADIUS_MIN ? BALL_RADIUS_MIN : (v > BALL_RADIUS_MAX ? BALL_RADIUS_MAX : v);
+    }
+    public static int clampBallShape(int v) {
+        return v < 0 ? 0 : (v >= BALL_SHAPES ? BALL_SHAPES - 1 : v);
+    }
     public static final float PADDLE_HALF_X = 0.95f;
     public static final float PADDLE_HALF_Y = 0.26f;
     public static final float PADDLE_HALF_Z = 0.2f;
@@ -46,6 +56,16 @@ public final class GameCore {
         }
         int c = PADDLE_COLORS[idx];
         return new float[]{((c >> 16) & 0xFF) / 255f, ((c >> 8) & 0xFF) / 255f, (c & 0xFF) / 255f};
+    }
+
+    /** 球体预设颜色（ARGB），索引 0 为默认冰白。 */
+    public static final int[] BALL_COLORS = {
+            0xFFDCF2FF, 0xFF4CE6FF, 0xFFFF5C8A, 0xFFFFC44D,
+            0xFF5CF29B, 0xFFB388FF, 0xFFFF9F43, 0xFFFF5252
+    };
+
+    public static float[] ballColorRgb(int argb) {
+        return new float[]{((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f};
     }
 
     public static final class Brick {

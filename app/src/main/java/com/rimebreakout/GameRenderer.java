@@ -284,6 +284,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private Mesh sphere;
     private Mesh plane;
     private Mesh disc;
+    private Mesh[] ballMeshes;
     private int bgVbo = 0;
     private int bgVao = 0;
     private final float[] sceneBuf = new float[GameSession.SCENE_FLOATS];
@@ -296,6 +297,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] lightCol = new float[MAX_LIGHTS * 3];
     private final float[] lightRad = new float[MAX_LIGHTS];
     private final float[] paddleRgb = new float[3];
+    private final float[] ballRgb = new float[3];
     private int[] pickIdx = {-1, -1, -1, -1};
     private float[] pickScore = {-1f, -1f, -1f, -1f};
     private float lightGlow = 1f;
@@ -408,6 +410,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         sphere.initGl();
         plane.initGl();
         disc.initGl();
+        Mesh octa = Mesh.octahedron();
+        Mesh torus = Mesh.torus(36, 18);
+        octa.initGl();
+        torus.initGl();
+        ballMeshes = new Mesh[]{sphere, cube, octa, torus};
         initBgQuad();
         initInstancing();
         lastNano = 0L;
@@ -665,6 +672,30 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         mesh.drawInstanced(instVbo[0], instStart[group] * INST_FLOATS * 4, n);
     }
 
+    private float currentBallRadius() {
+        float r = session.ballRadius;
+        return r < GameCore.BALL_RADIUS_MIN ? GameCore.BALL_RADIUS_MIN
+                : (r > GameCore.BALL_RADIUS_MAX ? GameCore.BALL_RADIUS_MAX : r);
+    }
+
+    private Mesh currentBallMesh() {
+        Mesh[] list = ballMeshes;
+        if (list == null) return sphere;
+        int idx = session.ballShape;
+        if (idx < 0 || idx >= list.length) idx = 0;
+        return list[idx];
+    }
+
+    private void currentBallRgb() {
+        unpackBallRgb(session.ballColor, ballRgb);
+    }
+
+    private static void unpackBallRgb(int argb, float[] out) {
+        out[0] = ((argb >> 16) & 0xFF) / 255f;
+        out[1] = ((argb >> 8) & 0xFF) / 255f;
+        out[2] = (argb & 0xFF) / 255f;
+    }
+
     private void drawInstancedPath() {
         GameCore core = session.core;
         updateLights(core);
@@ -741,16 +772,19 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
         GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
         uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow);
+        float ballR = currentBallRadius();
+        Mesh ballMesh = currentBallMesh();
+        currentBallRgb();
         quatToMat3(core.ballRot, ballRotMat);
-        drawMesh(sphere, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat,
-                GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f,
-                0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1f, 1f);
+        drawMesh(ballMesh, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat,
+                ballR * 2f, ballR * 2f, ballR * 2f,
+                ballRgb[0], ballRgb[1], ballRgb[2], 0.22f, 0.95f, 0.8f, 1f, 1f);
 
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         GLES20.glDepthMask(false);
-        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - GameCore.BALL_RADIUS) / 1.0f));
-        float shadowD = GameCore.BALL_RADIUS * 2.5f * (1.0f - 0.25f * hFactor);
+        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - ballR) / 1.0f));
+        float shadowD = ballR * 2.5f * (1.0f - 0.25f * hFactor);
         drawMesh(disc, core.ballPos[0], 0.02f, core.ballPos[2], IDENT3, shadowD, 1f, shadowD,
                 0f, 0f, 0f, 0f, 0f, 0f, 0.42f - 0.18f * hFactor, 0f);
         GLES20.glDepthMask(true);
@@ -803,8 +837,9 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         GLES20.glDepthMask(false);
-        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - GameCore.BALL_RADIUS) / 1.0f));
-        float shadowD = GameCore.BALL_RADIUS * 2.5f * (1.0f - 0.25f * hFactor);
+        float ballR = currentBallRadius();
+        float hFactor = Math.max(0f, Math.min(1f, (core.ballPos[1] - ballR) / 1.0f));
+        float shadowD = ballR * 2.5f * (1.0f - 0.25f * hFactor);
         drawMesh(disc, core.ballPos[0], 0.02f, core.ballPos[2], IDENT3, shadowD, 1f, shadowD, 0f, 0f, 0f, 0f, 0f, 0f, 0.42f - 0.18f * hFactor, 0f);
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_BLEND);
@@ -823,8 +858,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         }
         drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, fr, fg, fb, 0.38f, 0.55f, 0.9f);
 
+        float fbBallR = currentBallRadius();
+        Mesh fbBallMesh = currentBallMesh();
+        currentBallRgb();
         quatToMat3(core.ballRot, ballRotMat);
-        drawMesh(sphere, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, GameCore.BALL_RADIUS * 2f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1f, 1f);
+        drawMesh(fbBallMesh, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat, fbBallR * 2f, fbBallR * 2f, fbBallR * 2f, ballRgb[0], ballRgb[1], ballRgb[2], 0.22f, 0.95f, 0.8f, 1f, 1f);
 
         List<GameSession.Particle> particles = session.particles;
         for (int i = 0; i < particles.size(); i++) {

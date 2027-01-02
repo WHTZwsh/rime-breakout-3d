@@ -318,6 +318,21 @@ pub unsafe extern "C" fn rg_session_set_paddle_color(p: *mut Session, r: f32, g:
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_session_set_ball_radius(p: *mut Session, r: f32) {
+    if !p.is_null() { (*p).set_ball_radius(r); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_ball_shape(p: *mut Session, shape: i32) {
+    if !p.is_null() { (*p).set_ball_shape(shape); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_ball_color(p: *mut Session, r: f32, g: f32, b: f32) {
+    if !p.is_null() { (*p).set_ball_color(r, g, b); }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_session_invalidate_hud(p: *mut Session) {
     if !p.is_null() { (*p).invalidate_hud_cache(); }
 }

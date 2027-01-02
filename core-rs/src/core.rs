@@ -14,6 +14,7 @@ pub struct GameCore {
     pub paddle_x: f32,
     pub ball_pos: [f32; 3],
     pub ball_rot: [f32; 4],
+    pub ball_radius: f32,
     pub sensitivity: f32,
     pub language: i32,
     pub hud_left: String,
@@ -55,6 +56,7 @@ impl GameCore {
             paddle_x: 0.0,
             ball_pos: [0.0, BALL_RADIUS, PADDLE_Z - 0.55],
             ball_rot: [1.0, 0.0, 0.0, 0.0],
+            ball_radius: BALL_RADIUS,
             sensitivity: SENS_DEFAULT,
             language: 1,
             hud_left: String::new(),
@@ -99,6 +101,38 @@ impl GameCore {
 
     pub fn set_language(&mut self, v: i32) {
         self.language = if v == 1 { 1 } else { 0 };
+    }
+
+    /** 运行时切换球体物理半径（0.16–0.42）；同步更新质量、转动惯量与碰撞形状，保留当前进度。 */
+    pub fn set_ball_radius(&mut self, r: f32) {
+        if !r.is_finite() { return; }
+        let r = clampf(r, BALL_RADIUS_MIN, BALL_RADIUS_MAX);
+        if (r - self.ball_radius).abs() < 5e-4 { return; }
+        self.ball_radius = r;
+        if let Some(i) = self.world.body_index(self.ball_id) {
+            let shape = rime::Shape::Sphere { radius: r };
+            let mass = (1000.0f32 * shape.volume()).max(1e-4);
+            let inertia = shape.inertia_diag(mass);
+            let b = &mut self.world.bodies[i];
+            b.shape = shape;
+            b.mass = mass;
+            b.inv_mass = 1.0 / mass;
+            b.inv_inertia_local = Vec3::new(
+                1.0 / inertia.x.max(1e-12),
+                1.0 / inertia.y.max(1e-12),
+                1.0 / inertia.z.max(1e-12),
+            );
+            b.update_inertia();
+            if b.pos.y < r { b.pos.y = r; }
+            b.sleeping = false;
+            b.sleep_time = 0.0;
+            b.update_aabb();
+        }
+        if self.state == STATE_READY {
+            self.hold_ball();
+        } else {
+            self.sync_ball();
+        }
     }
 
     pub fn paddle_max_speed(&self) -> f32 {
@@ -202,7 +236,7 @@ impl GameCore {
             w.bodies[i].friction = 0.7;
         }
 
-        let ball = w.add_sphere(BALL_RADIUS, 1000.0, Vec3::new(0.0, BALL_RADIUS, PADDLE_Z - 0.55), BodyKind::Dynamic);
+        let ball = w.add_sphere(self.ball_radius, 1000.0, Vec3::new(0.0, self.ball_radius, PADDLE_Z - 0.55), BodyKind::Dynamic);
         if let Some(i) = w.body_index(ball) {
             w.bodies[i].restitution = 0.05;
             w.bodies[i].friction = 0.03;
@@ -312,9 +346,9 @@ impl GameCore {
     }
 
     fn hold_ball(&mut self) {
-        let (px, bid) = (self.paddle_x, self.ball_id);
+        let (px, bid, br) = (self.paddle_x, self.ball_id, self.ball_radius);
         if let Some(b) = self.body_mut(bid) {
-            b.set_position(Vec3::new(px, BALL_RADIUS, PADDLE_Z - 0.5));
+            b.set_position(Vec3::new(px, br, PADDLE_Z - 0.5));
             b.set_velocity(Vec3::ZERO);
             b.set_angular_velocity(Vec3::ZERO);
         }
@@ -361,14 +395,15 @@ impl GameCore {
                 }
             }
         } else {
-            let (px, bid) = (self.paddle_x, self.ball_id);
+            let (px, bid, br) = (self.paddle_x, self.ball_id, self.ball_radius);
             if let Some(b) = self.body_mut(bid) {
-                b.set_position(Vec3::new(px, BALL_RADIUS, PADDLE_Z - 0.5));
+                b.set_position(Vec3::new(px, br, PADDLE_Z - 0.5));
             }
         }
+        let br = self.ball_radius;
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_velocity(Vec3::new(vx, 0.0, vz));
-            b.set_angular_velocity(Vec3::new(-vz / BALL_RADIUS, 0.0, vx / BALL_RADIUS));
+            b.set_angular_velocity(Vec3::new(-vz / br, 0.0, vx / br));
         }
         self.launch_count += 1;
         self.state = STATE_PLAYING;
@@ -511,14 +546,15 @@ impl GameCore {
         let s = self.target_speed.max(8.0);
         let x = clampf(self.ball_pos[0] * 0.55, -2.6, 2.6);
         let z = clampf(self.ball_pos[2].min(-1.85), -9.6, -1.85);
-        let y = BALL_RADIUS + 0.02;
+        let y = self.ball_radius + 0.02;
         let bias = if x >= 0.0 { -1.0 } else { 1.0 };
         let vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
         let vz = -((s * s - vx * vx).max(1.0)).sqrt();
+        let br = self.ball_radius;
         if let Some(b) = self.body_mut(self.ball_id) {
             b.set_position(Vec3::new(x, y, z));
             b.set_velocity(Vec3::new(vx, 0.0, vz));
-            b.set_angular_velocity(Vec3::new(-vz / BALL_RADIUS, 0.0, vx / BALL_RADIUS));
+            b.set_angular_velocity(Vec3::new(-vz / br, 0.0, vx / br));
         }
         self.stagnation_time = 0.0;
         self.rescue_count += 1;

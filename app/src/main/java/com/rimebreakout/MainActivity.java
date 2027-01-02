@@ -86,6 +86,9 @@ public final class MainActivity extends Activity
     private boolean lighting = true;
     private boolean paddleTrail = true;
     private int paddleColor = GameCore.PADDLE_COLORS[0];
+    private float ballRadius = GameCore.BALL_RADIUS;
+    private int ballShape = 0;
+    private int ballColor = GameCore.BALL_COLORS[0];
     private boolean showFps = false;
     private int fpsLimit = 60;
     private int renderQuality = 2;
@@ -276,6 +279,9 @@ public final class MainActivity extends Activity
         paddleTrail = prefs.getBoolean("paddle_trail", true);
         paddleColor = prefs.getInt("paddle_color", GameCore.PADDLE_COLORS[0]);
         if ((paddleColor & 0x00FFFFFF) == 0) paddleColor = GameCore.PADDLE_COLORS[0];
+        ballRadius = GameCore.clampBallRadius(prefs.getFloat("ball_radius", GameCore.BALL_RADIUS));
+        ballShape = GameCore.clampBallShape(prefs.getInt("ball_shape", 0));
+        ballColor = prefs.getInt("ball_color", GameCore.BALL_COLORS[0]);
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
@@ -297,6 +303,9 @@ public final class MainActivity extends Activity
         session.setLighting(lighting);
         session.setPaddleTrail(paddleTrail);
         session.setPaddleColor(paddleColor);
+        session.setBallRadius(ballRadius);
+        session.setBallShape(ballShape);
+        session.setBallColor(ballColor);
         session.setShowFps(showFps);
         session.setFpsLimit(fpsLimit);
         mods = new ModRuntime(new File(getFilesDir(), "rime"));
@@ -491,6 +500,45 @@ public final class MainActivity extends Activity
         paddleColor = argb;
         prefs.edit().putInt("paddle_color", paddleColor).apply();
         session.setPaddleColor(paddleColor);
+        refreshUi();
+    }
+
+    @Override
+    public float ballRadius() {
+        return ballRadius;
+    }
+
+    @Override
+    public void applyBallRadius(float radius) {
+        ballRadius = GameCore.clampBallRadius(radius);
+        prefs.edit().putFloat("ball_radius", ballRadius).apply();
+        session.setBallRadius(ballRadius);
+        refreshUi();
+    }
+
+    @Override
+    public int ballShape() {
+        return ballShape;
+    }
+
+    @Override
+    public void applyBallShape(int shape) {
+        ballShape = GameCore.clampBallShape(shape);
+        prefs.edit().putInt("ball_shape", ballShape).apply();
+        session.setBallShape(ballShape);
+        refreshUi();
+    }
+
+    @Override
+    public int ballColor() {
+        return ballColor;
+    }
+
+    @Override
+    public void applyBallColor(int argb) {
+        ballColor = argb;
+        prefs.edit().putInt("ball_color", ballColor).apply();
+        session.setBallColor(ballColor);
         refreshUi();
     }
 

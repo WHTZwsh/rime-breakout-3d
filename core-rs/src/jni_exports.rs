@@ -27,6 +27,9 @@ extern "C" {
     fn rjc_jni_GameSession_nativeSessionSetLanguage(env: *mut c_void, cls: *mut c_void, p: i64, v: i32);
     fn rjc_jni_GameSession_nativeSessionSetSensitivity(env: *mut c_void, cls: *mut c_void, p: i64, v: f32);
     fn rjc_jni_GameSession_nativeSessionSetPaddleColor(env: *mut c_void, cls: *mut c_void, p: i64, r: f32, g: f32, b: f32);
+    fn rjc_jni_GameSession_nativeSessionSetBallRadius(env: *mut c_void, cls: *mut c_void, p: i64, r: f32);
+    fn rjc_jni_GameSession_nativeSessionSetBallShape(env: *mut c_void, cls: *mut c_void, p: i64, shape: i32);
+    fn rjc_jni_GameSession_nativeSessionSetBallColor(env: *mut c_void, cls: *mut c_void, p: i64, r: f32, g: f32, b: f32);
     fn rjc_jni_GameSession_nativeSessionInvalidateHud(env: *mut c_void, cls: *mut c_void, p: i64);
     fn rjc_jni_GameSession_nativeSessionConsumeHudDirty(env: *mut c_void, cls: *mut c_void, p: i64) -> u8;
     fn rjc_jni_GameSession_nativeSessionGetHud(env: *mut c_void, cls: *mut c_void, p: i64, out3: *mut c_void);
@@ -154,6 +157,21 @@ pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetSensi
 #[no_mangle]
 pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetPaddleColor(env: *mut c_void, cls: *mut c_void, p: i64, r: f32, g: f32, b: f32) {
     rjc_jni_GameSession_nativeSessionSetPaddleColor(env, cls, p, r, g, b);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetBallRadius(env: *mut c_void, cls: *mut c_void, p: i64, r: f32) {
+    rjc_jni_GameSession_nativeSessionSetBallRadius(env, cls, p, r);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetBallShape(env: *mut c_void, cls: *mut c_void, p: i64, shape: i32) {
+    rjc_jni_GameSession_nativeSessionSetBallShape(env, cls, p, shape);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetBallColor(env: *mut c_void, cls: *mut c_void, p: i64, r: f32, g: f32, b: f32) {
+    rjc_jni_GameSession_nativeSessionSetBallColor(env, cls, p, r, g, b);
 }
 
 #[no_mangle]

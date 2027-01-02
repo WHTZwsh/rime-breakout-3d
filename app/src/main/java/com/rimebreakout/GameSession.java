@@ -63,6 +63,9 @@ public final class GameSession {
     public volatile boolean lighting = true;
     public volatile boolean paddleTrail = true;
     public volatile int paddleColor = GameCore.PADDLE_COLORS[0];
+    public volatile float ballRadius = GameCore.BALL_RADIUS;
+    public volatile int ballShape = 0;
+    public volatile int ballColor = GameCore.BALL_COLORS[0];
     public volatile boolean paused = false;
     public volatile int language = 1;
     public volatile float sensitivity = GameCore.SENS_DEFAULT;
@@ -86,6 +89,9 @@ public final class GameSession {
     private int appliedLanguage = 1;
     private float appliedSensitivity = GameCore.SENS_DEFAULT;
     private int appliedPaddleColor = -1;
+    private float appliedBallRadius = GameCore.BALL_RADIUS;
+    private int appliedBallShape = 0;
+    private int appliedBallColor = -1;
     private int appliedTouchSeq = 0;
 
     private final float[] pBuf = new float[MAX_PARTICLES * 12];
@@ -156,6 +162,18 @@ public final class GameSession {
         paddleColor = argb;
     }
 
+    public void setBallRadius(float radius) {
+        ballRadius = GameCore.clampBallRadius(radius);
+    }
+
+    public void setBallShape(int shape) {
+        ballShape = GameCore.clampBallShape(shape);
+    }
+
+    public void setBallColor(int argb) {
+        ballColor = argb;
+    }
+
     public boolean isPaddleTrail() {
         return paddleTrail;
     }
@@ -194,6 +212,22 @@ public final class GameSession {
             appliedPaddleColor = color;
             float[] rgb = GameCore.paddleColorRgb(color);
             nativeSessionSetPaddleColor(sessionPtr, rgb[0], rgb[1], rgb[2]);
+        }
+        float radius = ballRadius;
+        if (Float.compare(radius, appliedBallRadius) != 0) {
+            appliedBallRadius = radius;
+            nativeSessionSetBallRadius(sessionPtr, radius);
+        }
+        int shape = ballShape;
+        if (shape != appliedBallShape) {
+            appliedBallShape = shape;
+            nativeSessionSetBallShape(sessionPtr, shape);
+        }
+        int bcolor = ballColor;
+        if (bcolor != appliedBallColor) {
+            appliedBallColor = bcolor;
+            float[] rgb = GameCore.ballColorRgb(bcolor);
+            nativeSessionSetBallColor(sessionPtr, rgb[0], rgb[1], rgb[2]);
         }
         if (hudInvalidated) {
             hudInvalidated = false;
@@ -358,6 +392,9 @@ public final class GameSession {
     private static native void nativeSessionSetLanguage(long ptr, int v);
     private static native void nativeSessionSetSensitivity(long ptr, float v);
     private static native void nativeSessionSetPaddleColor(long ptr, float r, float g, float b);
+    private static native void nativeSessionSetBallRadius(long ptr, float r);
+    private static native void nativeSessionSetBallShape(long ptr, int shape);
+    private static native void nativeSessionSetBallColor(long ptr, float r, float g, float b);
     private static native void nativeSessionInvalidateHud(long ptr);
     private static native boolean nativeSessionConsumeHudDirty(long ptr);
     private static native void nativeSessionGetHud(long ptr, String[] out3);

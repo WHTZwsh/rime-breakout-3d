@@ -134,6 +134,8 @@ struct Ctx {
     Mesh sphere;
     Mesh plane;
     Mesh disc;
+    Mesh octa;
+    Mesh torus;
 };
 
 static inline float vdot(const float a[3], const float b[3]) {
@@ -762,6 +764,74 @@ static void build_sphere(std::vector<float>& v, std::vector<uint16_t>& idx, int 
     }
 }
 
+static void build_octahedron(std::vector<float>& v, std::vector<uint16_t>& idx) {
+    const float p[6][3] = {
+        {0.5f, 0.0f, 0.0f}, {-0.5f, 0.0f, 0.0f}, {0.0f, 0.5f, 0.0f},
+        {0.0f, -0.5f, 0.0f}, {0.0f, 0.0f, 0.5f}, {0.0f, 0.0f, -0.5f}
+    };
+    const int faces[8][3] = {
+        {0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+        {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}
+    };
+    for (int f = 0; f < 8; f++) {
+        int ia = faces[f][0], ib = faces[f][1], ic = faces[f][2];
+        float ax = p[ia][0], ay = p[ia][1], az = p[ia][2];
+        float ux = p[ib][0] - ax, uy = p[ib][1] - ay, uz = p[ib][2] - az;
+        float wx = p[ic][0] - ax, wy = p[ic][1] - ay, wz = p[ic][2] - az;
+        float nx = uy * wz - uz * wy;
+        float ny = uz * wx - ux * wz;
+        float nz = ux * wy - uy * wx;
+        float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (len < 1e-6f) len = 1.0f;
+        nx /= len; ny /= len; nz /= len;
+        float cx = p[ia][0] + p[ib][0] + p[ic][0];
+        float cy = p[ia][1] + p[ib][1] + p[ic][1];
+        float cz = p[ia][2] + p[ib][2] + p[ic][2];
+        if (nx * cx + ny * cy + nz * cz < 0.0f) {
+            nx = -nx; ny = -ny; nz = -nz;
+            int tmp = ib; ib = ic; ic = tmp;
+        }
+        uint16_t base = (uint16_t) (v.size() / 6);
+        push_vert(v, p[ia][0], p[ia][1], p[ia][2], nx, ny, nz);
+        push_vert(v, p[ib][0], p[ib][1], p[ib][2], nx, ny, nz);
+        push_vert(v, p[ic][0], p[ic][1], p[ic][2], nx, ny, nz);
+        idx.push_back(base);
+        idx.push_back((uint16_t) (base + 1));
+        idx.push_back((uint16_t) (base + 2));
+    }
+}
+
+static void build_torus(std::vector<float>& v, std::vector<uint16_t>& idx, int majorSeg, int minorSeg) {
+    const float majorR = 0.30f;
+    const float minorR = 0.20f;
+    int cols = minorSeg + 1;
+    for (int i = 0; i < majorSeg; i++) {
+        double u = 2.0 * 3.14159265358979323846 * i / majorSeg;
+        float cu = (float) std::cos(u);
+        float su = (float) std::sin(u);
+        for (int j = 0; j < cols; j++) {
+            double t = 2.0 * 3.14159265358979323846 * j / minorSeg;
+            float ct = (float) std::cos(t);
+            float st = (float) std::sin(t);
+            float rr = majorR + minorR * ct;
+            push_vert(v, rr * cu, minorR * st, rr * su, ct * cu, st, ct * su);
+        }
+    }
+    for (int i = 0; i < majorSeg; i++) {
+        int i2 = (i + 1) % majorSeg;
+        for (int j = 0; j < minorSeg; j++) {
+            uint16_t a = (uint16_t) (i * cols + j);
+            uint16_t b = (uint16_t) (i2 * cols + j);
+            idx.push_back(a);
+            idx.push_back((uint16_t) (a + 1));
+            idx.push_back(b);
+            idx.push_back((uint16_t) (a + 1));
+            idx.push_back((uint16_t) (b + 1));
+            idx.push_back(b);
+        }
+    }
+}
+
 static void build_plane(std::vector<float>& v, std::vector<uint16_t>& idx) {
     push_vert(v, -0.5f, 0, -0.5f, 0, 1, 0);
     push_vert(v, 0.5f, 0, -0.5f, 0, 1, 0);
@@ -820,7 +890,15 @@ static int create_meshes(Ctx* c) {
     v.clear();
     idx.clear();
     build_disc(v, idx, 28);
-    return upload_mesh(c, &c->disc, v, idx);
+    if (!upload_mesh(c, &c->disc, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_octahedron(v, idx);
+    if (!upload_mesh(c, &c->octa, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_torus(v, idx, 36, 18);
+    return upload_mesh(c, &c->torus, v, idx);
 }
 
 static void put_inst(float* base, uint32_t* cur, float x, float y, float z, float sx, float sy, float sz,
@@ -1095,20 +1173,26 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     }
     draw_instances(c, cmd, c->instPipe, &c->disc, gStart, cur - gStart);
 
-    // 4) 球本体（保留四元数旋转的精确变换）
+    // 4) 球本体（保留四元数旋转的精确变换；半径/形状/颜色来自场景尾部设置槽）
     float bx = scene[0];
     float by = scene[1];
     float bz = scene[2];
+    float ballR = tail[1];
+    if (!(ballR >= 0.16f && ballR <= 0.42f)) ballR = 0.26f;
+    int ballShape = (int) tail[2];
+    float bcr = tail[10], bcg = tail[11], bcb = tail[15];
+    if (bcr + bcg + bcb < 0.02f) { bcr = 0.86f; bcg = 0.95f; bcb = 1.0f; }
+    const Mesh* ballMesh = ballShape == 1 ? &c->cube : ballShape == 2 ? &c->octa : ballShape == 3 ? &c->torus : &c->sphere;
     float rot9[9];
     quat_to_mat3(&scene[3], rot9);
-    draw_mesh(c, cmd, &c->sphere, bx, by, bz, rot9, 0.52f, 0.52f, 0.52f, 0.86f, 0.95f, 1.0f, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
+    draw_mesh(c, cmd, ballMesh, bx, by, bz, rot9, ballR * 2.0f, ballR * 2.0f, ballR * 2.0f, bcr, bcg, bcb, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
 
 
     // 5) 透明物体（地面阴影圆盘 + alpha<1 的模组表面），统一放到不透明之后混合
-    float hFactor = (by - 0.26f) / 1.0f;
+    float hFactor = (by - ballR) / 1.0f;
     if (hFactor < 0.0f) hFactor = 0.0f;
     if (hFactor > 1.0f) hFactor = 1.0f;
-    float shadowD = 0.26f * 2.5f * (1.0f - 0.25f * hFactor);
+    float shadowD = ballR * 2.5f * (1.0f - 0.25f * hFactor);
     gStart = cur;
     put_inst(ibase, &cur, bx, 0.02f, bz, shadowD, 1.0f, shadowD, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.42f - 0.18f * hFactor, 0.0f, 0.0f);
     for (int shapeGroup = 1; shapeGroup <= 4; shapeGroup++) {
@@ -1565,6 +1649,8 @@ static void destroy_all(Ctx* c) {
         destroy_mesh(c, &c->sphere);
         destroy_mesh(c, &c->plane);
         destroy_mesh(c, &c->disc);
+        destroy_mesh(c, &c->octa);
+        destroy_mesh(c, &c->torus);
         if (c->instVb) vkDestroyBuffer(c->device, c->instVb, nullptr);
         if (c->instMem) {
             if (c->instMapped) vkUnmapMemory(c->device, c->instMem);
@@ -1860,6 +1946,23 @@ int main(int argc, char** argv) {
     scene[SCENE_TAIL + 12] = 0.04f;
     scene[SCENE_TAIL + 13] = 0.13f;
     scene[SCENE_TAIL + 14] = 0.26f;
+    // 离屏测试参数覆盖：用于自检球体形状 / 半径 / 颜色渲染
+    if (const char* v = std::getenv("RIME_BALL_SHAPE")) scene[SCENE_TAIL + 2] = (float) std::atoi(v);
+    if (const char* v = std::getenv("RIME_BALL_RADIUS")) scene[SCENE_TAIL + 1] = (float) std::atof(v);
+    if (const char* v = std::getenv("RIME_BALL_COLOR")) {
+        float r = 0.86f, g = 0.95f, b = 1.0f;
+        if (std::sscanf(v, "%f,%f,%f", &r, &g, &b) == 3) {
+            scene[SCENE_TAIL + 10] = r;
+            scene[SCENE_TAIL + 11] = g;
+            scene[SCENE_TAIL + 15] = b;
+        }
+    }
+    if (const char* v = std::getenv("RIME_BALL_POS")) {
+        float x = scene[0], y = scene[1], z = scene[2];
+        if (std::sscanf(v, "%f,%f,%f", &x, &y, &z) == 3) {
+            scene[0] = x; scene[1] = y; scene[2] = z;
+        }
+    }
     if (useSky) {
         scene[SCENE_TAIL + 3] = 0.05f;
         scene[SCENE_TAIL + 4] = 0.01f;

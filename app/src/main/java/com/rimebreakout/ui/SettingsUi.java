@@ -37,6 +37,12 @@ public final class SettingsUi {
         default void applyPaddleTrail(boolean value) { }
         default int paddleColor() { return GameCore.PADDLE_COLORS[0]; }
         default void applyPaddleColor(int argb) { }
+        default float ballRadius() { return GameCore.BALL_RADIUS; }
+        default void applyBallRadius(float radius) { }
+        default int ballShape() { return 0; }
+        default void applyBallShape(int shape) { }
+        default int ballColor() { return GameCore.BALL_COLORS[0]; }
+        default void applyBallColor(int argb) { }
         float sens();
         int popupFont();
         void applyRenderer(int mode);
@@ -93,6 +99,12 @@ public final class SettingsUi {
     private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
     private static final String[] PADDLE_COLOR_NAMES_ZH = {"青", "白", "粉", "金", "绿", "紫"};
     private static final String[] PADDLE_COLOR_NAMES_EN = {"Cyan", "White", "Pink", "Gold", "Mint", "Violet"};
+    private static final String[] BALL_SHAPE_NAMES_ZH = {"球体", "立方体", "八面体", "圆环"};
+    private static final String[] BALL_SHAPE_NAMES_EN = {"Sphere", "Cube", "Octahedron", "Torus"};
+    private static final String[] BALL_COLOR_NAMES_ZH = {"冰白", "青", "粉", "金", "绿", "紫", "橙", "红"};
+    private static final String[] BALL_COLOR_NAMES_EN = {"Frost", "Cyan", "Pink", "Gold", "Mint", "Violet", "Amber", "Red"};
+    private static final int BALL_SIZE_STEPS = 26; // 0.16–0.42，步进 0.01
+    private static final float BALL_SIZE_STEP = 0.01f;
     private static final String[] APP_ICON_NAMES_ZH = {"深色", "浅色"};
     private static final String[] APP_ICON_NAMES_EN = {"Dark", "Light"};
     private static final String[] APP_ICON_RES = {"ic_launcher_dark", "ic_launcher_light"};
@@ -138,6 +150,14 @@ public final class SettingsUi {
     private TextView dlgSensHint;
     private TextView dlgPaddleColorLabel;
     private TextView[] dlgPaddleColorPills;
+    private TextView dlgBallAppearLabel;
+    private TextView dlgBallShapeLabel;
+    private TextView[] dlgBallShapePills;
+    private TextView dlgBallColorLabel;
+    private TextView[] dlgBallColorPills;
+    private TextView dlgBallSizeLabel;
+    private TextView dlgBallSizeValue;
+    private SeekBar dlgBallSizeBar;
     private TextView dlgLow;
     private TextView dlgHigh;
     private TextView dlgAboutStatus;
@@ -968,7 +988,144 @@ public final class SettingsUi {
         dlgPaddleColorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         controlsCard.addView(dlgPaddleColorLabel, Md3.cardLp(ctx, 10));
         controlsCard.addView(buildPaddleColorGrid(), Md3.cardLp(ctx, 2));
+
+        dlgBallAppearLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        controlsCard.addView(dlgBallAppearLabel, Md3.cardLp(ctx, 16));
+
+        dlgBallShapeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        dlgBallShapePills = new TextView[GameCore.BALL_SHAPES];
+        for (int i = 0; i < GameCore.BALL_SHAPES; i++) {
+            final int idx = i;
+            TextView pill = Md3.chip(ctx, ballShapeName(idx), host.ballShape() == idx, 10.5f);
+            pill.setSingleLine(true);
+            pill.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    host.applyBallShape(idx);
+                    if (dlgBallShapePills != null) {
+                        for (int k = 0; k < dlgBallShapePills.length; k++) {
+                            styleBallShapePill(dlgBallShapePills[k], k);
+                        }
+                    }
+                }
+            });
+            dlgBallShapePills[i] = pill;
+        }
+        controlsCard.addView(Md3.rowScrollable(ctx, dlgBallShapeLabel, evenChipRow(dlgBallShapePills)),
+                Md3.cardLp(ctx, 8));
+
+        dlgBallColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        controlsCard.addView(dlgBallColorLabel, Md3.cardLp(ctx, 10));
+        controlsCard.addView(buildBallColorGrid(), Md3.cardLp(ctx, 2));
+
+        LinearLayout ballSizeHead = new LinearLayout(ctx);
+        ballSizeHead.setOrientation(LinearLayout.HORIZONTAL);
+        ballSizeHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgBallSizeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        ballSizeHead.addView(dlgBallSizeLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgBallSizeValue = Md3.label(ctx, String.format(Locale.US, "%.2f", host.ballRadius()),
+                13.5f, Md3.PRIMARY, true);
+        dlgBallSizeValue.setGravity(Gravity.END);
+        ballSizeHead.addView(dlgBallSizeValue);
+        controlsCard.addView(ballSizeHead, Md3.cardLp(ctx, 12));
+
+        dlgBallSizeBar = Md3.slider(ctx, BALL_SIZE_STEPS, ballSizeProgress(host.ballRadius()));
+        dlgBallSizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampBallRadius(GameCore.BALL_RADIUS_MIN + progress * BALL_SIZE_STEP);
+                host.applyBallRadius(v);
+                if (dlgBallSizeValue != null) {
+                    dlgBallSizeValue.setText(String.format(Locale.US, "%.2f", v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        controlsCard.addView(dlgBallSizeBar, Md3.cardLp(ctx, 2));
         return controlsCard;
+    }
+
+    private String ballShapeName(int i) {
+        return t(BALL_SHAPE_NAMES_ZH[i], BALL_SHAPE_NAMES_EN[i]);
+    }
+
+    private String ballColorName(int i) {
+        return t(BALL_COLOR_NAMES_ZH[i], BALL_COLOR_NAMES_EN[i]);
+    }
+
+    private static int ballSizeProgress(float radius) {
+        float v = GameCore.clampBallRadius(radius);
+        int p = Math.round((v - GameCore.BALL_RADIUS_MIN) / BALL_SIZE_STEP);
+        return Math.max(0, Math.min(BALL_SIZE_STEPS, p));
+    }
+
+    private void styleBallShapePill(TextView v, int idx) {
+        if (v == null) return;
+        Md3.styleChip(v, host.ballShape() == idx, 10.5f);
+        v.setText(ballShapeName(idx));
+        v.setContentDescription(ballShapeName(idx));
+    }
+
+    private void styleBallColorPill(TextView v, int idx) {
+        if (v == null) return;
+        int color = GameCore.BALL_COLORS[idx];
+        boolean selected = host.ballColor() == color;
+        v.setBackground(Md3.rounded(ctx, color, Math.max(4, Md3.optionCardRadiusDp() - 4), 0x33000000, 1));
+        v.setTextColor(Theme.contrastOn(color));
+        v.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        v.setText((selected ? "✓ " : "") + ballColorName(idx));
+        v.setSingleLine(true);
+        v.setContentDescription(t("球体颜色 ", "Ball color ") + ballColorName(idx));
+    }
+
+    private LinearLayout buildBallColorGrid() {
+        LinearLayout grid = new LinearLayout(ctx);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        dlgBallColorPills = new TextView[GameCore.BALL_COLORS.length];
+        int cols = 4;
+        for (int i = 0; i < dlgBallColorPills.length; i += cols) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int j = i; j < Math.min(i + cols, dlgBallColorPills.length); j++) {
+                final int idx = j;
+                TextView pill = new TextView(ctx);
+                pill.setGravity(Gravity.CENTER);
+                pill.setTextSize(11f);
+                pill.setPadding(dp(3), dp(7), dp(3), dp(7));
+                styleBallColorPill(pill, idx);
+                pill.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        host.applyBallColor(GameCore.BALL_COLORS[idx]);
+                        if (dlgBallColorPills != null) {
+                            for (int k = 0; k < dlgBallColorPills.length; k++) {
+                                styleBallColorPill(dlgBallColorPills[k], k);
+                            }
+                        }
+                    }
+                });
+                dlgBallColorPills[j] = pill;
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                if (j > i) lp.leftMargin = dp(5);
+                row.addView(pill, lp);
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = dp(5);
+            grid.addView(row, rlp);
+        }
+        return grid;
     }
 
     private String paddleColorName(int i) {
@@ -1389,6 +1546,25 @@ public final class SettingsUi {
             for (int i = 0; i < dlgPaddleColorPills.length; i++) {
                 stylePaddlePill(dlgPaddleColorPills[i], i);
             }
+        }
+        if (dlgBallAppearLabel != null) dlgBallAppearLabel.setText(t("球体外观", "Ball appearance"));
+        if (dlgBallShapeLabel != null) dlgBallShapeLabel.setText(t("形状", "Shape"));
+        if (dlgBallShapePills != null) {
+            for (int i = 0; i < dlgBallShapePills.length; i++) {
+                styleBallShapePill(dlgBallShapePills[i], i);
+            }
+        }
+        if (dlgBallColorLabel != null) dlgBallColorLabel.setText(t("颜色", "Color"));
+        if (dlgBallColorPills != null) {
+            for (int i = 0; i < dlgBallColorPills.length; i++) {
+                styleBallColorPill(dlgBallColorPills[i], i);
+            }
+        }
+        if (dlgBallSizeLabel != null) dlgBallSizeLabel.setText(t("大小", "Size"));
+        if (dlgBallSizeValue != null) dlgBallSizeValue.setText(String.format(Locale.US, "%.2f", host.ballRadius()));
+        if (dlgBallSizeBar != null) {
+            int p = ballSizeProgress(host.ballRadius());
+            if (dlgBallSizeBar.getProgress() != p) dlgBallSizeBar.setProgress(p);
         }
         if (dlgLow != null) dlgLow.setText(t("低", "Low"));
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));

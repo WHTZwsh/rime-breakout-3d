@@ -22,6 +22,11 @@ pub const TAIL_BG_TOP: usize = 3;
 pub const TAIL_BG_BOTTOM: usize = 6;
 pub const TAIL_VIGNETTE: usize = 9;
 pub const TAIL_GLOW_TINT: usize = 12;
+pub const TAIL_BALL_RADIUS: usize = 1;
+pub const TAIL_BALL_SHAPE: usize = 2;
+pub const TAIL_BALL_R: usize = 10;
+pub const TAIL_BALL_G: usize = 11;
+pub const TAIL_BALL_B: usize = 15;
 pub const SCENE_PADDLE_R: usize = 10;
 pub const SCENE_PADDLE_G: usize = 11;
 pub const SCENE_PADDLE_B: usize = 12;
@@ -49,6 +54,8 @@ pub struct Session {
     pub lighting: bool,
     pub paddle_trail: bool,
     pub paddle_color: [f32; 3],
+    pub ball_shape: i32,
+    pub ball_color: [f32; 3],
     pub paused: bool,
     pub touch_target: f32,
     pub launch_queued: bool,
@@ -76,6 +83,8 @@ impl Session {
             lighting: true,
             paddle_trail: true,
             paddle_color: PADDLE_COLOR_DEFAULT,
+            ball_shape: 0,
+            ball_color: BALL_COLOR_DEFAULT,
             paused: false,
             touch_target: 0.0,
             launch_queued: false,
@@ -130,6 +139,23 @@ impl Session {
             self.paddle_color = [r, g, b];
         }
         self.clear_trail_history();
+    }
+
+    pub fn set_ball_radius(&mut self, r: f32) {
+        self.core.set_ball_radius(r);
+    }
+
+    pub fn set_ball_shape(&mut self, shape: i32) {
+        self.ball_shape = shape.clamp(0, BALL_SHAPES - 1);
+    }
+
+    pub fn set_ball_color(&mut self, r: f32, g: f32, b: f32) {
+        let (r, g, b) = (clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0));
+        if r + g + b < 0.02 {
+            self.ball_color = BALL_COLOR_DEFAULT;
+        } else {
+            self.ball_color = [r, g, b];
+        }
     }
 
     fn clear_trail_history(&mut self) {
@@ -328,6 +354,11 @@ impl Session {
         out[TAIL_POS + TAIL_GLOW_TINT] = 0.04;
         out[TAIL_POS + TAIL_GLOW_TINT + 1] = 0.13;
         out[TAIL_POS + TAIL_GLOW_TINT + 2] = 0.26;
+        out[TAIL_POS + TAIL_BALL_RADIUS] = c.ball_radius;
+        out[TAIL_POS + TAIL_BALL_SHAPE] = self.ball_shape as f32;
+        out[TAIL_POS + TAIL_BALL_R] = self.ball_color[0];
+        out[TAIL_POS + TAIL_BALL_G] = self.ball_color[1];
+        out[TAIL_POS + TAIL_BALL_B] = self.ball_color[2];
     }
 
     pub fn append_trail(&mut self, out: &mut [f32]) {

@@ -210,6 +210,98 @@ final class Mesh {
         return new Mesh(p, n, ind);
     }
 
+    /** 正八面体：8 个独立三角面，顶点半径 0.5（与球体等外接尺寸），平面法线呈现棱角。 */
+    static Mesh octahedron() {
+        float[][] v = {
+                {0.5f, 0f, 0f}, {-0.5f, 0f, 0f}, {0f, 0.5f, 0f},
+                {0f, -0.5f, 0f}, {0f, 0f, 0.5f}, {0f, 0f, -0.5f}
+        };
+        int[][] faces = {
+                {0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}
+        };
+        float[] p = new float[24 * 3];
+        float[] n = new float[24 * 3];
+        short[] ind = new short[24];
+        int o = 0;
+        for (int f = 0; f < 8; f++) {
+            int ia = faces[f][0], ib = faces[f][1], ic = faces[f][2];
+            float ax = v[ia][0], ay = v[ia][1], az = v[ia][2];
+            float ux = v[ib][0] - ax, uy = v[ib][1] - ay, uz = v[ib][2] - az;
+            float wx = v[ic][0] - ax, wy = v[ic][1] - ay, wz = v[ic][2] - az;
+            float nx = uy * wz - uz * wy;
+            float ny = uz * wx - ux * wz;
+            float nz = ux * wy - uy * wx;
+            float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (len < 1e-6f) len = 1f;
+            nx /= len; ny /= len; nz /= len;
+            float cx = v[ia][0] + v[ib][0] + v[ic][0];
+            float cy = v[ia][1] + v[ib][1] + v[ic][1];
+            float cz = v[ia][2] + v[ib][2] + v[ic][2];
+            if (nx * cx + ny * cy + nz * cz < 0f) {
+                nx = -nx; ny = -ny; nz = -nz;
+                int t = ib; ib = ic; ic = t;
+            }
+            int[] tri = {ia, ib, ic};
+            for (int k = 0; k < 3; k++) {
+                p[o * 3] = v[tri[k]][0];
+                p[o * 3 + 1] = v[tri[k]][1];
+                p[o * 3 + 2] = v[tri[k]][2];
+                n[o * 3] = nx;
+                n[o * 3 + 1] = ny;
+                n[o * 3 + 2] = nz;
+                ind[o] = (short) o;
+                o++;
+            }
+        }
+        return new Mesh(p, n, ind);
+    }
+
+    /** 圆环：外径 1.0，主半径 0.30、管半径 0.20，与球体缩放一致。 */
+    static Mesh torus(int majorSeg, int minorSeg) {
+        final float majorR = 0.30f;
+        final float minorR = 0.20f;
+        int cols = minorSeg + 1;
+        int count = majorSeg * cols;
+        float[] p = new float[count * 3];
+        float[] n = new float[count * 3];
+        int vi = 0;
+        for (int i = 0; i < majorSeg; i++) {
+            double u = 2.0 * Math.PI * i / majorSeg;
+            float cu = (float) Math.cos(u);
+            float su = (float) Math.sin(u);
+            for (int j = 0; j < cols; j++) {
+                double t = 2.0 * Math.PI * j / minorSeg;
+                float ct = (float) Math.cos(t);
+                float st = (float) Math.sin(t);
+                float rr = majorR + minorR * ct;
+                p[vi * 3] = rr * cu;
+                p[vi * 3 + 1] = minorR * st;
+                p[vi * 3 + 2] = rr * su;
+                n[vi * 3] = ct * cu;
+                n[vi * 3 + 1] = st;
+                n[vi * 3 + 2] = ct * su;
+                vi++;
+            }
+        }
+        short[] ind = new short[majorSeg * minorSeg * 6];
+        int ii = 0;
+        for (int i = 0; i < majorSeg; i++) {
+            int i2 = (i + 1) % majorSeg;
+            for (int j = 0; j < minorSeg; j++) {
+                int a = i * cols + j;
+                int b = i2 * cols + j;
+                ind[ii++] = (short) a;
+                ind[ii++] = (short) (a + 1);
+                ind[ii++] = (short) b;
+                ind[ii++] = (short) (a + 1);
+                ind[ii++] = (short) (b + 1);
+                ind[ii++] = (short) b;
+            }
+        }
+        return new Mesh(p, n, ind);
+    }
+
     static Mesh plane() {
         float[] p = {-0.5f, 0f, -0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f};
         float[] n = {0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f};

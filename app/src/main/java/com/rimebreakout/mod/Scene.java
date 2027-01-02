@@ -18,10 +18,15 @@ public final class Scene {
     public static final int SURFACES_COUNT = BASE_FLOATS;
     public static final int TAIL_POS = SURFACES_OFF + MAX_SURFACES * SURF_STRIDE;
     public static final int TAIL_GLOW = 0;
+    public static final int TAIL_BALL_RADIUS = 1;
+    public static final int TAIL_BALL_SHAPE = 2;
     public static final int TAIL_BG_TOP = 3;
     public static final int TAIL_BG_BOTTOM = 6;
+    public static final int TAIL_BALL_R = 10;
+    public static final int TAIL_BALL_G = 11;
     public static final int TAIL_VIGNETTE = 9;
     public static final int TAIL_GLOW_TINT = 12;
+    public static final int TAIL_BALL_B = 15;
     public static final int FLOATS = TAIL_POS + 16;
 
     public static final int TEST_PARTICLE_OFF = PARTICLES_OFF;
