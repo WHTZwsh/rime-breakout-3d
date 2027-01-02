@@ -84,6 +84,10 @@ public final class SettingsUi {
         default int fpsLimit() { return 60; }
         default void applyFpsLimit(int value) { }
         default boolean frameInterp() { return false; }
+        default boolean antialias() { return false; }
+        default void applyAntialias(boolean value) { }
+        default int aaSamples() { return GameCore.AA_SAMPLES_DEFAULT; }
+        default void applyAaSamples(int samples) { }
         default void applyFrameInterp(boolean value) { }
         default int renderQuality() { return 2; }
         default void applyRenderQuality(int value) { }
@@ -129,6 +133,8 @@ public final class SettingsUi {
     private static final float PADDLE_LEN_STEP = 0.05f;
     private static final int GLOW_STEPS = 20; // 0–200%，步进 10%
     private static final float GLOW_STEP = 0.1f;
+    private static final int[] AA_LEVELS = {2, 4, 8};
+    private static final int AA_STEPS = 2;
     private static final String[] APP_ICON_NAMES_ZH = {"深色", "浅色"};
     private static final String[] APP_ICON_NAMES_EN = {"Dark", "Light"};
     private static final String[] APP_ICON_RES = {"ic_launcher_dark", "ic_launcher_light"};
@@ -211,6 +217,11 @@ public final class SettingsUi {
     private TextView[] dlgFpsLimitPills;
     private TextView dlgFrameInterpLabel;
     private Md3.Switch dlgFrameInterpSwitch;
+    private TextView dlgAaLabel;
+    private Md3.Switch dlgAaSwitch;
+    private TextView dlgAaStrengthLabel;
+    private TextView dlgAaValue;
+    private SeekBar dlgAaBar;
     private TextView dlgQualityLabel;
     private TextView[] dlgQualityPills;
     private TextView dlgUpdateLabel;
@@ -314,6 +325,11 @@ public final class SettingsUi {
         dlgFpsLimitPills = null;
         dlgFrameInterpLabel = null;
         dlgFrameInterpSwitch = null;
+        dlgAaLabel = null;
+        dlgAaSwitch = null;
+        dlgAaStrengthLabel = null;
+        dlgAaValue = null;
+        dlgAaBar = null;
         dlgQualityLabel = null;
         dlgQualityPills = null;
         dlgUpdateLabel = null;
@@ -1021,6 +1037,50 @@ public final class SettingsUi {
         });
         displayCard.addView(Md3.rowToggle(ctx, dlgFrameInterpLabel, dlgFrameInterpSwitch), Md3.cardLp(ctx, 6));
 
+        dlgAaLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgAaSwitch = new Md3.Switch(ctx, host.antialias());
+        dlgAaSwitch.setContentDescription(t("抗锯齿", "Anti-aliasing"));
+        dlgAaSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyAntialias(isChecked);
+            }
+        });
+        displayCard.addView(Md3.rowToggle(ctx, dlgAaLabel, dlgAaSwitch), Md3.cardLp(ctx, 6));
+
+        LinearLayout aaHead = new LinearLayout(ctx);
+        aaHead.setOrientation(LinearLayout.HORIZONTAL);
+        aaHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgAaStrengthLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        aaHead.addView(dlgAaStrengthLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgAaValue = Md3.label(ctx, aaText(host.aaSamples()), 14f, Md3.PRIMARY, true);
+        dlgAaValue.setGravity(Gravity.END);
+        aaHead.addView(dlgAaValue);
+        displayCard.addView(aaHead, Md3.cardLp(ctx, 10));
+
+        dlgAaBar = Md3.slider(ctx, AA_STEPS, aaProgress(host.aaSamples()));
+        dlgAaBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                int samples = aaFromProgress(progress);
+                host.applyAaSamples(samples);
+                if (dlgAaValue != null) {
+                    dlgAaValue.setText(aaText(samples));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        displayCard.addView(dlgAaBar, Md3.cardLp(ctx, 2));
+
         dlgQualityLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgQualityPills = new TextView[QUALITY_LABELS_ZH.length];
         for (int i = 0; i < dlgQualityPills.length; i++) {
@@ -1258,6 +1318,19 @@ public final class SettingsUi {
     private static int glowProgress(float value) {
         int p = Math.round(GameCore.clampGlow(value) / GLOW_STEP);
         return Math.max(0, Math.min(GLOW_STEPS, p));
+    }
+
+    private static String aaText(int samples) {
+        return GameCore.clampAaSamples(samples) + "×";
+    }
+
+    private static int aaProgress(int samples) {
+        int s = GameCore.clampAaSamples(samples);
+        return s >= 8 ? 2 : (s >= 4 ? 1 : 0);
+    }
+
+    private static int aaFromProgress(int progress) {
+        return progress <= 0 ? AA_LEVELS[0] : (progress >= 2 ? AA_LEVELS[2] : AA_LEVELS[1]);
     }
 
     private static String paddleLenText(float halfX) {
@@ -1802,6 +1875,17 @@ public final class SettingsUi {
         if (dlgDebugSwitch != null) {
             dlgDebugSwitch.setCheckedSilently(host.debugDraw());
             dlgDebugSwitch.setContentDescription(t("物理调视线框", "Physics debug wireframe"));
+        }
+        if (dlgAaLabel != null) dlgAaLabel.setText(t("抗锯齿", "Anti-aliasing"));
+        if (dlgAaSwitch != null) {
+            dlgAaSwitch.setCheckedSilently(host.antialias());
+            dlgAaSwitch.setContentDescription(t("抗锯齿", "Anti-aliasing"));
+        }
+        if (dlgAaStrengthLabel != null) dlgAaStrengthLabel.setText(t("抗锯齿强度", "AA strength"));
+        if (dlgAaValue != null) dlgAaValue.setText(aaText(host.aaSamples()));
+        if (dlgAaBar != null) {
+            int p = aaProgress(host.aaSamples());
+            if (dlgAaBar.getProgress() != p) dlgAaBar.setProgress(p);
         }
         if (dlgQualityLabel != null) dlgQualityLabel.setText(t("渲染清晰度", "Render quality"));
         if (dlgQualityPills != null) {

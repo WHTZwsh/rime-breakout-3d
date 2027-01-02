@@ -102,6 +102,11 @@ struct Ctx {
     VkQueue queue = VK_NULL_HANDLE;
     VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
     VkFormat depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
+    int reqSamples = 1;
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
+    VkImage msaaColorImage = VK_NULL_HANDLE;
+    VkDeviceMemory msaaColorMem = VK_NULL_HANDLE;
+    VkImageView msaaColorView = VK_NULL_HANDLE;
     VkRenderPass renderPass = VK_NULL_HANDLE;
     VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
     VkPipelineLayout objLayout = VK_NULL_HANDLE;
@@ -286,7 +291,7 @@ static int create_buffer(Ctx* c, VkDeviceSize size, VkBufferUsageFlags usage, Vk
     return 1;
 }
 
-static int create_image(Ctx* c, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, VkImage* img, VkDeviceMemory* mem, VkImageView* view) {
+static int create_image(Ctx* c, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, VkImage* img, VkDeviceMemory* mem, VkImageView* view, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT) {
     VkImageCreateInfo ii;
     std::memset(&ii, 0, sizeof(ii));
     ii.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -297,7 +302,7 @@ static int create_image(Ctx* c, uint32_t w, uint32_t h, VkFormat fmt, VkImageUsa
     ii.extent.depth = 1;
     ii.mipLevels = 1;
     ii.arrayLayers = 1;
-    ii.samples = VK_SAMPLE_COUNT_1_BIT;
+    ii.samples = samples;
     ii.tiling = VK_IMAGE_TILING_OPTIMAL;
     ii.usage = usage;
     ii.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
@@ -394,6 +399,22 @@ static int pick_device(Ctx* c) {
     return 0;
 }
 
+static void pick_samples(Ctx* c, int req) {
+    int want = req >= 8 ? 8 : (req >= 4 ? 4 : (req >= 2 ? 2 : 1));
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(c->phys, &props);
+    VkSampleCountFlags flags = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
+    while (want > 1) {
+        VkSampleCountFlagBits bit = want == 8 ? VK_SAMPLE_COUNT_8_BIT : (want == 4 ? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_2_BIT);
+        if (flags & bit) {
+            c->samples = bit;
+            return;
+        }
+        want >>= 1;
+    }
+    c->samples = VK_SAMPLE_COUNT_1_BIT;
+}
+
 #ifndef VK_OFFSCREEN_TEST
 static int choose_surface_format(Ctx* c) {
     uint32_t cnt = 0;
@@ -445,35 +466,47 @@ static int create_device(Ctx* c) {
 }
 
 static int create_render_pass(Ctx* c) {
-    VkAttachmentDescription att[2];
+    int msaa = c->samples != VK_SAMPLE_COUNT_1_BIT;
+    VkAttachmentDescription att[3];
     std::memset(att, 0, sizeof(att));
+#ifdef VK_OFFSCREEN_TEST
+    VkImageLayout finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+#else
+    VkImageLayout finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+#endif
     att[0].format = c->colorFormat;
-    att[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    att[0].samples = c->samples;
     att[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     att[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     att[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     att[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     att[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-#ifdef VK_OFFSCREEN_TEST
-    att[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-#else
-    att[0].finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-#endif
+    att[0].finalLayout = msaa ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : finalLayout;
     att[1].format = c->depthFormat;
-    att[1].samples = VK_SAMPLE_COUNT_1_BIT;
+    att[1].samples = c->samples;
     att[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     att[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     att[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     att[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
     att[1].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     att[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    att[2].format = c->colorFormat;
+    att[2].samples = VK_SAMPLE_COUNT_1_BIT;
+    att[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    att[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    att[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    att[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    att[2].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    att[2].finalLayout = finalLayout;
     VkAttachmentReference cref = {0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkAttachmentReference dref = {1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL};
+    VkAttachmentReference rref = {2, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
     VkSubpassDescription sub;
     std::memset(&sub, 0, sizeof(sub));
     sub.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
     sub.colorAttachmentCount = 1;
     sub.pColorAttachments = &cref;
+    if (msaa) sub.pResolveAttachments = &rref;
     sub.pDepthStencilAttachment = &dref;
     VkSubpassDependency dep;
     std::memset(&dep, 0, sizeof(dep));
@@ -486,7 +519,7 @@ static int create_render_pass(Ctx* c) {
     VkRenderPassCreateInfo rp;
     std::memset(&rp, 0, sizeof(rp));
     rp.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    rp.attachmentCount = 2;
+    rp.attachmentCount = msaa ? 3 : 2;
     rp.pAttachments = att;
     rp.subpassCount = 1;
     rp.pSubpasses = &sub;
@@ -648,7 +681,7 @@ static VkPipeline make_pipe(Ctx* c, VkPipelineLayout layout, const unsigned int*
     VkPipelineMultisampleStateCreateInfo ms;
     std::memset(&ms, 0, sizeof(ms));
     ms.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+    ms.rasterizationSamples = c->samples;
     VkPipelineDepthStencilStateCreateInfo ds;
     std::memset(&ds, 0, sizeof(ds));
     ds.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
@@ -1284,13 +1317,14 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     c->curIb = VK_NULL_HANDLE;
     c->hasLastObjPC = 0;
     c->hasLastBgPC = 0;
-    VkClearValue clears[2];
+    VkClearValue clears[3];
     clears[0].color.float32[0] = 0.008f;
     clears[0].color.float32[1] = 0.018f;
     clears[0].color.float32[2] = 0.05f;
     clears[0].color.float32[3] = 1.0f;
     clears[1].depthStencil.depth = 1.0f;
     clears[1].depthStencil.stencil = 0;
+    clears[2] = clears[0];
     VkRenderPassBeginInfo rbi;
     std::memset(&rbi, 0, sizeof(rbi));
     rbi.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
@@ -1300,7 +1334,7 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     rbi.renderArea.offset.y = 0;
     rbi.renderArea.extent.width = w;
     rbi.renderArea.extent.height = h;
-    rbi.clearValueCount = 2;
+    rbi.clearValueCount = c->samples != VK_SAMPLE_COUNT_1_BIT ? 3 : 2;
     rbi.pClearValues = clears;
     vkCmdBeginRenderPass(cmd, &rbi, VK_SUBPASS_CONTENTS_INLINE);
 
@@ -1594,6 +1628,18 @@ static void destroy_swapchain_res(Ctx* c) {
         if (c->renderDone[i]) vkDestroySemaphore(c->device, c->renderDone[i], nullptr);
     }
     c->renderDone.clear();
+    if (c->msaaColorView) {
+        vkDestroyImageView(c->device, c->msaaColorView, nullptr);
+        c->msaaColorView = VK_NULL_HANDLE;
+    }
+    if (c->msaaColorImage) {
+        vkDestroyImage(c->device, c->msaaColorImage, nullptr);
+        c->msaaColorImage = VK_NULL_HANDLE;
+    }
+    if (c->msaaColorMem) {
+        vkFreeMemory(c->device, c->msaaColorMem, nullptr);
+        c->msaaColorMem = VK_NULL_HANDLE;
+    }
     if (c->depthView) {
         vkDestroyImageView(c->device, c->depthView, nullptr);
         c->depthView = VK_NULL_HANDLE;
@@ -1674,15 +1720,20 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
         vi.subresourceRange.layerCount = 1;
         if (vkCreateImageView(c->device, &vi, nullptr, &c->imageViews[i]) != VK_SUCCESS) return 0;
     }
-    if (!create_image(c, ext.width, ext.height, c->depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, &c->depthImage, &c->depthMem, &c->depthView)) return 0;
+    int msaa = c->samples != VK_SAMPLE_COUNT_1_BIT;
+    if (msaa && !create_image(c, ext.width, ext.height, c->colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, &c->msaaColorImage, &c->msaaColorMem, &c->msaaColorView, c->samples)) return 0;
+    if (!create_image(c, ext.width, ext.height, c->depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, &c->depthImage, &c->depthMem, &c->depthView, c->samples)) return 0;
     c->framebuffers.resize(c->imageCount, VK_NULL_HANDLE);
     for (uint32_t i = 0; i < c->imageCount; i++) {
-        VkImageView att[2] = {c->imageViews[i], c->depthView};
+        VkImageView att[3];
+        att[0] = msaa ? c->msaaColorView : c->imageViews[i];
+        att[1] = c->depthView;
+        att[2] = c->imageViews[i];
         VkFramebufferCreateInfo fi;
         std::memset(&fi, 0, sizeof(fi));
         fi.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
         fi.renderPass = c->renderPass;
-        fi.attachmentCount = 2;
+        fi.attachmentCount = msaa ? 3 : 2;
         fi.pAttachments = att;
         fi.width = ext.width;
         fi.height = ext.height;
@@ -1771,6 +1822,8 @@ static int draw_frame_android(Ctx* c, const float* scene, int w, int h, const fl
 static int setup_offscreen(Ctx* c, int w, int h) {
     c->colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
     c->depthFormat = choose_depth_format(c->phys);
+    if (const char* ms = std::getenv("RIME_MSAA")) c->reqSamples = std::atoi(ms);
+    pick_samples(c, c->reqSamples);
     if (!create_render_pass(c)) return 0;
     if (!create_descriptors(c)) return 0;
     if (!create_pipelines(c)) return 0;
@@ -1790,14 +1843,19 @@ static int setup_offscreen(Ctx* c, int w, int h) {
         ai.commandBufferCount = MAX_FRAMES;
         if (vkAllocateCommandBuffers(c->device, &ai, c->cmds) != VK_SUCCESS) return 0;
     }
+    int msaa = c->samples != VK_SAMPLE_COUNT_1_BIT;
     if (!create_image(c, (uint32_t) w, (uint32_t) h, c->colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, VK_IMAGE_ASPECT_COLOR_BIT, &c->colorImage, &c->colorMem, &c->colorView)) return 0;
-    if (!create_image(c, (uint32_t) w, (uint32_t) h, c->depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, &c->depthImage, &c->depthMem, &c->depthView)) return 0;
-    VkImageView att[2] = {c->colorView, c->depthView};
+    if (msaa && !create_image(c, (uint32_t) w, (uint32_t) h, c->colorFormat, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, &c->msaaColorImage, &c->msaaColorMem, &c->msaaColorView, c->samples)) return 0;
+    if (!create_image(c, (uint32_t) w, (uint32_t) h, c->depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, &c->depthImage, &c->depthMem, &c->depthView, c->samples)) return 0;
+    VkImageView att[3];
+    att[0] = msaa ? c->msaaColorView : c->colorView;
+    att[1] = c->depthView;
+    att[2] = c->colorView;
     VkFramebufferCreateInfo fi;
     std::memset(&fi, 0, sizeof(fi));
     fi.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
     fi.renderPass = c->renderPass;
-    fi.attachmentCount = 2;
+    fi.attachmentCount = msaa ? 3 : 2;
     fi.pAttachments = att;
     fi.width = (uint32_t) w;
     fi.height = (uint32_t) h;
@@ -1916,6 +1974,9 @@ static void destroy_all(Ctx* c) {
 #else
     if (c->device) {
         if (c->framebuffer) vkDestroyFramebuffer(c->device, c->framebuffer, nullptr);
+        if (c->msaaColorView) vkDestroyImageView(c->device, c->msaaColorView, nullptr);
+        if (c->msaaColorImage) vkDestroyImage(c->device, c->msaaColorImage, nullptr);
+        if (c->msaaColorMem) vkFreeMemory(c->device, c->msaaColorMem, nullptr);
         if (c->colorView) vkDestroyImageView(c->device, c->colorView, nullptr);
         if (c->colorImage) vkDestroyImage(c->device, c->colorImage, nullptr);
         if (c->colorMem) vkFreeMemory(c->device, c->colorMem, nullptr);
@@ -1974,18 +2035,20 @@ static int init_android(Ctx* c) {
     if (!create_instance(c)) return 0;
     if (!create_surface(c)) return 0;
     if (!pick_device(c)) return 0;
+    pick_samples(c, c->reqSamples);
     if (!choose_surface_format(c)) return 0;
     c->depthFormat = choose_depth_format(c->phys);
     if (!create_device(c)) return 0;
     return init_common(c);
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_com_rimebreakout_VulkanNative_create(JNIEnv* env, jclass, jobject surface) {
+extern "C" JNIEXPORT jlong JNICALL Java_com_rimebreakout_VulkanNative_create(JNIEnv* env, jclass, jobject surface, jint samples) {
     if (!surface) return 0;
     ANativeWindow* win = ANativeWindow_fromSurface(env, surface);
     if (!win) return 0;
     Ctx* c = new Ctx();
     c->window = win;
+    c->reqSamples = (int) samples;
     if (!init_android(c)) {
         VKLOG("vulkan init failed");
         destroy_all(c);

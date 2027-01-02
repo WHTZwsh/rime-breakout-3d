@@ -97,6 +97,8 @@ public final class MainActivity extends Activity
     private boolean showFps = false;
     private int fpsLimit = 60;
     private boolean frameInterp = false;
+    private boolean antialias = false;
+    private int aaSamples = GameCore.AA_SAMPLES_DEFAULT;
     private int renderQuality = 2;
     private boolean parallelSolve = false;
     private boolean meshFloor = false;
@@ -298,6 +300,8 @@ public final class MainActivity extends Activity
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
         frameInterp = prefs.getBoolean("frame_interp", false);
+        antialias = prefs.getBoolean("antialias", false);
+        aaSamples = GameCore.clampAaSamples(prefs.getInt("aa_samples", GameCore.AA_SAMPLES_DEFAULT));
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
         parallelSolve = prefs.getBoolean("parallel_solve", false);
         meshFloor = prefs.getBoolean("mesh_floor", false);
@@ -330,6 +334,8 @@ public final class MainActivity extends Activity
         session.setShowFps(showFps);
         session.setFpsLimit(fpsLimit);
         session.setFrameInterp(frameInterp);
+        session.setAntialias(antialias);
+        session.setAaSamples(aaSamples);
         session.setParallelSolve(parallelSolve);
         session.setMeshFloor(meshFloor);
         session.setBallCcd(ballCcd);
@@ -730,6 +736,32 @@ public final class MainActivity extends Activity
         frameInterp = value;
         prefs.edit().putBoolean("frame_interp", value).apply();
         session.setFrameInterp(value);
+        refreshUi();
+    }
+
+    @Override
+    public boolean antialias() {
+        return antialias;
+    }
+
+    @Override
+    public void applyAntialias(boolean value) {
+        antialias = value;
+        prefs.edit().putBoolean("antialias", antialias).apply();
+        session.setAntialias(antialias);
+        refreshUi();
+    }
+
+    @Override
+    public int aaSamples() {
+        return aaSamples;
+    }
+
+    @Override
+    public void applyAaSamples(int samples) {
+        aaSamples = GameCore.clampAaSamples(samples);
+        prefs.edit().putInt("aa_samples", aaSamples).apply();
+        session.setAaSamples(aaSamples);
         refreshUi();
     }
 

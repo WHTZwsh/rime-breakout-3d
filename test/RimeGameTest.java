@@ -570,6 +570,30 @@ public final class RimeGameTest {
         System.out.printf("paddle length + glow OK: width tail=%.2f limit=%.2f glow=%.2f sceneFloats=%d%n", 1.55f * 2f, limit, 1.6f, GameSession.SCENE_FLOATS);
     }
 
+    private static void testAntialias() {
+        if (GameCore.AA_SAMPLES_DEFAULT != 4) throw new AssertionError("aa default " + GameCore.AA_SAMPLES_DEFAULT);
+        if (GameCore.clampAaSamples(0) != 2 || GameCore.clampAaSamples(3) != 2) throw new AssertionError("aa clamp low");
+        if (GameCore.clampAaSamples(4) != 4 || GameCore.clampAaSamples(7) != 4) throw new AssertionError("aa clamp mid");
+        if (GameCore.clampAaSamples(8) != 8 || GameCore.clampAaSamples(64) != 8) throw new AssertionError("aa clamp high");
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        if (s.antialias || s.aaSamples != GameCore.AA_SAMPLES_DEFAULT) throw new AssertionError("aa session defaults");
+        s.setAntialias(true);
+        s.setAaSamples(2);
+        if (!s.antialias || s.aaSamples != 2) throw new AssertionError("aa session set 2");
+        s.setAaSamples(5);
+        if (s.aaSamples != 4) throw new AssertionError("aa session clamp 5 -> " + s.aaSamples);
+        s.setAaSamples(9);
+        if (s.aaSamples != 8) throw new AssertionError("aa session clamp 9 -> " + s.aaSamples);
+        s.setAntialias(false);
+        s.setAaSamples(GameCore.AA_SAMPLES_DEFAULT);
+        s.dispose();
+        System.out.println("antialias OK: levels 2/4/8 default=" + GameCore.AA_SAMPLES_DEFAULT);
+    }
+
     private static ModRuntime freshMods(String tag) {
         File dir = new File("/tmp/rime-test-" + tag + "-" + System.nanoTime());
         ModRuntime rt = new ModRuntime(dir);
@@ -982,6 +1006,7 @@ public final class RimeGameTest {
         testSession();
         testSessionExtras();
         testPaddleLengthAndGlow();
+        testAntialias();
         testMods();
         testScorePopups();
         testImportZip();

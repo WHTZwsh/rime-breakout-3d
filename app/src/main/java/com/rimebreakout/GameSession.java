@@ -80,6 +80,8 @@ public final class GameSession {
     public volatile boolean debugDraw = false;
     public volatile boolean aimGuide = true;
     public volatile boolean frameInterp = false;
+    public volatile boolean antialias = false;
+    public volatile int aaSamples = GameCore.AA_SAMPLES_DEFAULT;
     private final float[] debugLineBuf = new float[8192];
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
@@ -224,6 +226,14 @@ public final class GameSession {
 
     public void setFrameInterp(boolean value) {
         frameInterp = value;
+    }
+
+    public void setAntialias(boolean value) {
+        antialias = value;
+    }
+
+    public void setAaSamples(int samples) {
+        aaSamples = GameCore.clampAaSamples(samples);
     }
 
     /** 引擎 1.0 调试线框（每 6 个 float 一条线段）；仅 debugDraw 开启时向 native 拉取，返回写入的 float 数。 */

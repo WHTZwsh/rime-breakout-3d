@@ -55,6 +55,13 @@ public final class GameCore {
         if (Float.isNaN(v)) return GLOW_DEFAULT;
         return v < GLOW_MIN ? GLOW_MIN : (v > GLOW_MAX ? GLOW_MAX : v);
     }
+    public static final int AA_SAMPLES_MIN = 2;
+    public static final int AA_SAMPLES_MAX = 8;
+    public static final int AA_SAMPLES_DEFAULT = 4;
+
+    public static int clampAaSamples(int v) {
+        return v >= AA_SAMPLES_MAX ? AA_SAMPLES_MAX : (v >= 4 ? 4 : AA_SAMPLES_MIN);
+    }
     public static final float SENS_MIN = 0.5f;
     public static final float SENS_MAX = 4.0f;
     public static final float SENS_DEFAULT = 1.0f;

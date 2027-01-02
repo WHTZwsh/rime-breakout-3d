@@ -244,6 +244,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private static final int MAX_INSTANCES = 512;
     private static final int INST_FLOATS = 16;
     private static final int GROUPS = 4;
+    private static final int GL_MAX_SAMPLES = 0x8D57;
 
     private final GameSession session;
     private int progObj;
@@ -305,6 +306,13 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private float lightGlow = 1f;
     private float aspect = 20f / 9f;
     private long lastNano = 0L;
+    private int viewW = 0;
+    private int viewH = 0;
+    private int msaaFbo = 0;
+    private int msaaColorRbo = 0;
+    private int msaaDepthRbo = 0;
+    private int msaaSamples = -1;
+    private int maxMsaaSamples = 0;
 
     private int progInst;
     private int uInstViewProj;
@@ -431,6 +439,10 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         ballMeshes = new Mesh[]{sphere, cube, octa, torus, cylinder, cone, capsule, star, icosa, diamond};
         initBgQuad();
         initInstancing();
+        int[] maxS = new int[1];
+        GLES30.glGetIntegerv(GL_MAX_SAMPLES, maxS, 0);
+        maxMsaaSamples = maxS[0];
+        msaaSamples = -1;
         lastNano = 0L;
     }
 
@@ -508,6 +520,11 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     @Override
     public void onSurfaceChanged(GL10 gl, int width, int height) {
         GLES20.glViewport(0, 0, width, height);
+        if (width != viewW || height != viewH) {
+            viewW = width;
+            viewH = height;
+            destroyMsaaTarget();
+        }
         aspect = height > 0 ? (float) width / (float) height : 20f / 9f;
         Matrix.perspectiveM(proj, 0, FOV, aspect, 0.1f, 150f);
         Matrix.setLookAtM(view, 0, EYE[0], EYE[1], EYE[2], CENTER[0], CENTER[1], CENTER[2], 0f, 1f, 0f);
@@ -678,11 +695,84 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawMesh(cube, cx, cy, cz, IDENT3, sx, sy, sz, r, g, b, emissive, spec, rim, 1f, 0f);
     }
 
+    private void destroyMsaaTarget() {
+        if (msaaFbo != 0) {
+            int[] f = {msaaFbo};
+            GLES20.glDeleteFramebuffers(1, f, 0);
+            msaaFbo = 0;
+        }
+        if (msaaColorRbo != 0) {
+            int[] r = {msaaColorRbo};
+            GLES20.glDeleteRenderbuffers(1, r, 0);
+            msaaColorRbo = 0;
+        }
+        if (msaaDepthRbo != 0) {
+            int[] r = {msaaDepthRbo};
+            GLES20.glDeleteRenderbuffers(1, r, 0);
+            msaaDepthRbo = 0;
+        }
+        msaaSamples = -1;
+    }
+
+    private int ensureMsaaTarget() {
+        int want = session.antialias ? GameCore.clampAaSamples(session.aaSamples) : 0;
+        if (want > maxMsaaSamples) want = maxMsaaSamples;
+        if (want < 2) want = 0;
+        if (want == msaaSamples) return msaaFbo != 0 ? msaaSamples : 0;
+        destroyMsaaTarget();
+        if (want == 0 || viewW <= 0 || viewH <= 0) {
+            msaaSamples = want;
+            return 0;
+        }
+        int[] fbo = new int[1];
+        int[] col = new int[1];
+        int[] dep = new int[1];
+        GLES20.glGenFramebuffers(1, fbo, 0);
+        GLES20.glGenRenderbuffers(1, col, 0);
+        GLES20.glGenRenderbuffers(1, dep, 0);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, col[0]);
+        GLES30.glRenderbufferStorageMultisample(GLES20.GL_RENDERBUFFER, want, GLES30.GL_RGBA8, viewW, viewH);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, dep[0]);
+        GLES30.glRenderbufferStorageMultisample(GLES20.GL_RENDERBUFFER, want, GLES20.GL_DEPTH_COMPONENT16, viewW, viewH);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo[0]);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_RENDERBUFFER, col[0]);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, dep[0]);
+        int status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER);
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0);
+        if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            int[] f = {fbo[0]};
+            GLES20.glDeleteFramebuffers(1, f, 0);
+            f[0] = col[0];
+            GLES20.glDeleteRenderbuffers(1, f, 0);
+            f[0] = dep[0];
+            GLES20.glDeleteRenderbuffers(1, f, 0);
+            msaaSamples = want;
+            return 0;
+        }
+        msaaFbo = fbo[0];
+        msaaColorRbo = col[0];
+        msaaDepthRbo = dep[0];
+        msaaSamples = want;
+        return want;
+    }
+
     private void draw() {
+        int samples = ensureMsaaTarget();
+        if (samples > 0) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, msaaFbo);
+        }
         if (instReady) {
             drawInstancedPath();
         } else {
             drawFallback();
+        }
+        if (samples > 0) {
+            GLES30.glBindFramebuffer(GLES30.GL_READ_FRAMEBUFFER, msaaFbo);
+            GLES30.glBindFramebuffer(GLES30.GL_DRAW_FRAMEBUFFER, 0);
+            GLES30.glBlitFramebuffer(0, 0, viewW, viewH, 0, 0, viewW, viewH,
+                    GLES20.GL_COLOR_BUFFER_BIT, GLES20.GL_NEAREST);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
         }
     }
 

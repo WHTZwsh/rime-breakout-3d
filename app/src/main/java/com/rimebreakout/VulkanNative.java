@@ -10,7 +10,7 @@ final class VulkanNative {
     private VulkanNative() {
     }
 
-    static native long create(Surface surface);
+    static native long create(Surface surface, int samples);
 
     static native int render(long handle, float[] scene, float[] lines, int lineCount, int width, int height);
 

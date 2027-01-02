@@ -93,11 +93,8 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
             postFatal();
             return;
         }
-        long handle = VulkanNative.create(surface);
-        if (handle == 0) {
-            postFatal();
-            return;
-        }
+        long handle = 0;
+        int samplesState = -1;
         long last = 0;
         int fail = 0;
         float glowState = Float.NaN;
@@ -120,6 +117,17 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
                 continue;
             }
             if (!session.takeFrameSlot()) continue;
+            int wantSamples = session.antialias ? GameCore.clampAaSamples(session.aaSamples) : 1;
+            if (wantSamples != samplesState) {
+                if (handle != 0) VulkanNative.destroy(handle);
+                handle = VulkanNative.create(surface, wantSamples);
+                if (handle == 0) {
+                    postFatal();
+                    return;
+                }
+                samplesState = wantSamples;
+                glowState = Float.NaN;
+            }
             long now = System.nanoTime();
             float dt = last == 0 ? 1f / 60f : (now - last) / 1e9f;
             last = now;
@@ -151,7 +159,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
                 fail = 0;
             }
         }
-        VulkanNative.destroy(handle);
+        if (handle != 0) VulkanNative.destroy(handle);
         if (fail >= 3) {
             postFatal();
         }
