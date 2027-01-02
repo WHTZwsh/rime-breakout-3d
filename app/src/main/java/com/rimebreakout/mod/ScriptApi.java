@@ -44,7 +44,265 @@ final class ScriptApi {
             case "ballVy": return (double) g.world().getVelocity(g.ballId())[1];
             case "ballVz": return (double) g.world().getVelocity(g.ballId())[2];
             case "engineVersion": return RimeWorld.version();
+            case "abiVersion": return (double) RimeWorld.abiVersion();
+            case "bodyCount": return (double) g.world().bodyCount();
+            case "contactCount": return (double) g.world().contactCount();
+            case "eventCount": return (double) g.world().eventCount();
+            case "hingeCount": return (double) g.world().hingeJointCount();
+            case "sliderCount": return (double) g.world().sliderJointCount();
+            case "jointCount": return (double) g.world().jointCount();
+            case "springCount": return (double) g.world().springCount();
+            case "rigidCount": return (double) g.world().rigidJointCount();
+            case "memoryUsage": return (double) g.world().memoryUsage();
+            case "lastStepDtClamped": return g.world().lastStepDtClamped() ? 1.0 : 0.0;
             default: return 0.0;
+        }
+    }
+
+    private static List<Double> nums(double... v) {
+        List<Double> out = new ArrayList<Double>(v.length);
+        for (double d : v) out.add(d);
+        return out;
+    }
+
+    private static List<Double> fromFloats(float[] a) {
+        List<Double> out = new ArrayList<Double>(a.length);
+        for (float f : a) out.add((double) f);
+        return out;
+    }
+
+    private static int argInt(Object[] a, int i, int def) {
+        return i < a.length ? (int) Script.asNum(a[i]) : def;
+    }
+
+    private static float argF(Object[] a, int i, float def) {
+        return i < a.length ? (float) Script.asNum(a[i]) : def;
+    }
+
+    /** 引擎 1.0 接口：形状族 / 关节 / 查询 / 快照 / 并行 / 重定位 / 力场，全部通过模组 game.* 暴露。 */
+    private static Object engineCall(GameCore g, String f, Object[] a) {
+        RimeWorld w = g.world();
+        switch (f) {
+            case "addBox":
+                if (a.length < 7) return 0.0;
+                return (double) w.addBox(argF(a, 0, 0.5f), argF(a, 1, 0.5f), argF(a, 2, 0.5f), argF(a, 3, 1f),
+                        argF(a, 4, 0f), argF(a, 5, 0f), argF(a, 6, 0f), argInt(a, 7, RimeWorld.DYNAMIC));
+            case "addSphere":
+                if (a.length < 5) return 0.0;
+                return (double) w.addSphere(argF(a, 0, 0.25f), argF(a, 1, 1f), argF(a, 2, 0f), argF(a, 3, 0f),
+                        argF(a, 4, 0f), argInt(a, 5, RimeWorld.DYNAMIC));
+            case "addCylinder":
+                if (a.length < 6) return 0.0;
+                return (double) w.addCylinder(argF(a, 0, 0.3f), argF(a, 1, 0.4f), argF(a, 2, 1f),
+                        argF(a, 3, 0f), argF(a, 4, 0f), argF(a, 5, 0f), argInt(a, 6, RimeWorld.DYNAMIC));
+            case "addCapsule":
+                if (a.length < 6) return 0.0;
+                return (double) w.addCapsule(argF(a, 0, 0.25f), argF(a, 1, 0.35f), argF(a, 2, 1f),
+                        argF(a, 3, 0f), argF(a, 4, 0f), argF(a, 5, 0f), argInt(a, 6, RimeWorld.DYNAMIC));
+            case "addHullBox": {
+                if (a.length < 7) return 0.0;
+                float hx = argF(a, 0, 0.3f), hy = argF(a, 1, 0.3f), hz = argF(a, 2, 0.3f);
+                float[] pts = new float[24];
+                int k = 0;
+                for (int sx = -1; sx <= 1; sx += 2) {
+                    for (int sy = -1; sy <= 1; sy += 2) {
+                        for (int sz = -1; sz <= 1; sz += 2) {
+                            pts[k++] = sx * hx; pts[k++] = sy * hy; pts[k++] = sz * hz;
+                        }
+                    }
+                }
+                int hid = w.addHullAsset(pts);
+                if (hid == 0) return 0.0;
+                return (double) w.addHull(hid, argF(a, 3, 1f), argF(a, 4, 0f), argF(a, 5, 0f), argF(a, 6, 0f),
+                        argInt(a, 7, RimeWorld.DYNAMIC));
+            }
+            case "removeBody":
+                return (a.length >= 1 && w.removeBody(argInt(a, 0, 0))) ? 1.0 : 0.0;
+            case "bodyPosition": {
+                if (a.length < 1) return nums();
+                float[] p = w.getPosition(argInt(a, 0, 0));
+                return nums(p[0], p[1], p[2]);
+            }
+            case "bodyVelocity": {
+                if (a.length < 1) return nums();
+                float[] v = w.getVelocity(argInt(a, 0, 0));
+                return nums(v[0], v[1], v[2]);
+            }
+            case "bodyRotation": {
+                if (a.length < 1) return nums();
+                float[] q = w.getRotation(argInt(a, 0, 0));
+                return nums(q[0], q[1], q[2], q[3]);
+            }
+            case "setBodyPosition":
+                if (a.length >= 4) w.setPosition(argInt(a, 0, 0), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 0f));
+                return 0.0;
+            case "setBodyVelocity":
+                if (a.length >= 4) w.setVelocity(argInt(a, 0, 0), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 0f));
+                return 0.0;
+            case "setBodyAngularVelocity":
+                if (a.length >= 4) w.setAngularVelocity(argInt(a, 0, 0), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 0f));
+                return 0.0;
+            case "applyImpulse":
+                if (a.length >= 7) {
+                    w.applyImpulse(argInt(a, 0, 0), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 0f),
+                            argF(a, 4, 0f), argF(a, 5, 0f), argF(a, 6, 0f));
+                }
+                return 0.0;
+            case "applyForce":
+                if (a.length >= 7) {
+                    w.applyForce(argInt(a, 0, 0), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 0f),
+                            argF(a, 4, 0f), argF(a, 5, 0f), argF(a, 6, 0f));
+                }
+                return 0.0;
+            case "raycast": {
+                if (a.length < 7) return nums(0);
+                float[] out = new float[8];
+                boolean hit = w.raycast(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f),
+                        argF(a, 3, 0f), argF(a, 4, 0f), argF(a, 5, -1f), argF(a, 6, 30f), out);
+                return nums(hit ? 1 : 0, out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]);
+            }
+            case "raycastAll": {
+                if (a.length < 7) return nums(0);
+                int cap = Math.max(1, Math.min(64, argInt(a, 7, 8)));
+                float[] h = w.raycastAll(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f),
+                        argF(a, 3, 0f), argF(a, 4, 0f), argF(a, 5, -1f), argF(a, 6, 30f), cap);
+                List<Double> out = new ArrayList<Double>(1 + h.length);
+                out.add((double) (h.length / 8));
+                for (float v : h) out.add((double) v);
+                return out;
+            }
+            case "pointQuery": {
+                if (a.length < 3) return nums(0);
+                float[] out = new float[8];
+                boolean hit = w.pointQuery(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f), out);
+                return nums(hit ? 1 : 0, out[0], out[1], out[2], out[3], out[4], out[5], out[6], out[7]);
+            }
+            case "overlapSphere": {
+                if (a.length < 4) return nums(0);
+                int cap = Math.max(1, Math.min(64, argInt(a, 4, 16)));
+                int[] ids = w.overlapSphere(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f), argF(a, 3, 1f), cap);
+                List<Double> out = new ArrayList<Double>(1 + ids.length);
+                out.add((double) ids.length);
+                for (int id : ids) out.add((double) id);
+                return out;
+            }
+            case "overlapAabb": {
+                if (a.length < 6) return nums(0);
+                int cap = Math.max(1, Math.min(64, argInt(a, 6, 16)));
+                int[] ids = w.overlapAabb(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f),
+                        argF(a, 3, 1f), argF(a, 4, 1f), argF(a, 5, 1f), cap);
+                List<Double> out = new ArrayList<Double>(1 + ids.length);
+                out.add((double) ids.length);
+                for (int id : ids) out.add((double) id);
+                return out;
+            }
+            case "addFixed":
+                if (a.length < 8) return 0.0;
+                return (double) w.addFixedJoint(argInt(a, 0, 0), argInt(a, 1, 0),
+                        argF(a, 2, 0f), argF(a, 3, 0f), argF(a, 4, 0f),
+                        argF(a, 5, 0f), argF(a, 6, 0f), argF(a, 7, 0f));
+            case "addBallSocket":
+                if (a.length < 8) return 0.0;
+                return (double) w.addBallSocketJoint(argInt(a, 0, 0), argInt(a, 1, 0),
+                        argF(a, 2, 0f), argF(a, 3, 0f), argF(a, 4, 0f),
+                        argF(a, 5, 0f), argF(a, 6, 0f), argF(a, 7, 0f));
+            case "removeRigid":
+                return (a.length >= 1 && w.removeRigidJoint(argInt(a, 0, 0))) ? 1.0 : 0.0;
+            case "addSpring":
+                if (a.length < 5) return 0.0;
+                return (double) w.addSpringJoint(argInt(a, 0, 0), argInt(a, 1, 0),
+                        argF(a, 2, 1f), argF(a, 3, 20f), argF(a, 4, 1f));
+            case "removeSpring":
+                return (a.length >= 1 && w.removeSpringJoint(argInt(a, 0, 0))) ? 1.0 : 0.0;
+            case "addHinge":
+                if (a.length < 11) return 0.0;
+                return (double) w.addHingeJoint(argInt(a, 0, 0), argInt(a, 1, 0),
+                        argF(a, 2, 0f), argF(a, 3, 0f), argF(a, 4, 0f),
+                        argF(a, 5, 0f), argF(a, 6, 0f), argF(a, 7, 0f),
+                        argF(a, 8, 0f), argF(a, 9, 1f), argF(a, 10, 0f));
+            case "configureHinge":
+                if (a.length < 7) return 0.0;
+                return w.configureHinge(argInt(a, 0, 0), Script.asNum(a[1]) != 0.0, argF(a, 2, 0f), argF(a, 3, 0f),
+                        Script.asNum(a[4]) != 0.0, argF(a, 5, 0f), argF(a, 6, 0f)) ? 1.0 : 0.0;
+            case "removeHinge":
+                return (a.length >= 1 && w.removeHingeJoint(argInt(a, 0, 0))) ? 1.0 : 0.0;
+            case "addSlider":
+                if (a.length < 11) return 0.0;
+                return (double) w.addSliderJoint(argInt(a, 0, 0), argInt(a, 1, 0),
+                        argF(a, 2, 0f), argF(a, 3, 0f), argF(a, 4, 0f),
+                        argF(a, 5, 0f), argF(a, 6, 0f), argF(a, 7, 0f),
+                        argF(a, 8, 0f), argF(a, 9, 1f), argF(a, 10, 0f));
+            case "configureSlider":
+                if (a.length < 7) return 0.0;
+                return w.configureSlider(argInt(a, 0, 0), Script.asNum(a[1]) != 0.0, argF(a, 2, 0f), argF(a, 3, 0f),
+                        Script.asNum(a[4]) != 0.0, argF(a, 5, 0f), argF(a, 6, 0f)) ? 1.0 : 0.0;
+            case "removeSlider":
+                return (a.length >= 1 && w.removeSliderJoint(argInt(a, 0, 0))) ? 1.0 : 0.0;
+            case "setCcd":
+                if (a.length >= 2) w.setCcdEnabled(argInt(a, 0, 0), Script.asNum(a[1]) != 0.0);
+                return 0.0;
+            case "setSensor":
+                if (a.length >= 2) w.setSensor(argInt(a, 0, 0), Script.asNum(a[1]) != 0.0);
+                return 0.0;
+            case "setFilter":
+                if (a.length >= 3) w.setFilter(argInt(a, 0, 0), argInt(a, 1, 1), argInt(a, 2, 0xFFFF));
+                return 0.0;
+            case "setMaterial":
+                return (a.length >= 2 && w.setMaterial(argInt(a, 0, 0), argInt(a, 1, 0))) ? 1.0 : 0.0;
+            case "setFriction":
+                if (a.length >= 2) w.setFriction(argInt(a, 0, 0), argF(a, 1, 0.5f));
+                return 0.0;
+            case "setRestitution":
+                if (a.length >= 2) w.setRestitution(argInt(a, 0, 0), argF(a, 1, 0.2f));
+                return 0.0;
+            case "setLinearDamping":
+                if (a.length >= 2) w.setLinearDamping(argInt(a, 0, 0), argF(a, 1, 0f));
+                return 0.0;
+            case "setAngularDamping":
+                if (a.length >= 2) w.setAngularDamping(argInt(a, 0, 0), argF(a, 1, 0f));
+                return 0.0;
+            case "setGravityScale":
+                if (a.length >= 2) w.setGravityScale(argInt(a, 0, 0), argF(a, 1, 1f));
+                return 0.0;
+            case "setCharge":
+                if (a.length >= 2) w.setCharge(argInt(a, 0, 0), argF(a, 1, 0f));
+                return 0.0;
+            case "setParallel":
+                if (a.length >= 1) w.setParallel(Script.asNum(a[0]) != 0.0, argInt(a, 1, 0));
+                return 0.0;
+            case "rebase":
+                if (a.length >= 3) g.rebaseWorld(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f));
+                return 0.0;
+            case "setFieldCutoff":
+                if (a.length >= 1) w.setFieldCutoff(argF(a, 0, 0f));
+                return 0.0;
+            case "setWind":
+                if (a.length >= 3) w.setWind(argF(a, 0, 0f), argF(a, 1, 0f), argF(a, 2, 0f));
+                return 0.0;
+            case "setAirDensity":
+                if (a.length >= 1) w.setAirDensity(argF(a, 0, 1.225f));
+                return 0.0;
+            case "setMagnusEnabled":
+                if (a.length >= 1) w.setMagnusEnabled(Script.asNum(a[0]) != 0.0);
+                return (a.length >= 1) ? 1.0 : 0.0;
+            case "setMotionOptimization":
+                if (a.length >= 1) w.setMotionOptimizationEnabled(Script.asNum(a[0]) != 0.0);
+                return 0.0;
+            case "setFixedSubsteps":
+                if (a.length >= 1) w.setFixedSubsteps(argInt(a, 0, 1));
+                return 0.0;
+            case "debugLines": {
+                int cap = Math.max(6, Math.min(4096, argInt(a, 0, 256)));
+                cap -= cap % 6;
+                return fromFloats(w.debugLines(cap));
+            }
+            case "checkpoint":
+                g.saveCheckpoint();
+                return 1.0;
+            case "rewind":
+                return g.rewind() ? 1.0 : 0.0;
+            default:
+                return null;
         }
     }
 
@@ -169,8 +427,10 @@ final class ScriptApi {
             case "isReady": return g.state == GameCore.STATE_READY ? 1.0 : 0.0;
             case "isGameOver": return g.state == GameCore.STATE_GAME_OVER ? 1.0 : 0.0;
             case "isLevelClear": return g.state == GameCore.STATE_LEVEL_CLEAR ? 1.0 : 0.0;
-            default:
-                return 0.0;
+            default: {
+                Object er = engineCall(g, f, a);
+                return er != null ? er : 0.0;
+            }
         }
     }
 

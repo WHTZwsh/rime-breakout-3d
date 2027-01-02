@@ -36,6 +36,16 @@ extern "C" {
     fn rjc_jni_GameSession_nativeSessionPackScene(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void);
     fn rjc_jni_GameSession_nativeSessionAppendTrail(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void);
     fn rjc_jni_GameSession_nativeSessionParticles(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void, cap: i32) -> i32;
+    fn rjc_jni_GameCore_nativeRebase(env: *mut c_void, cls: *mut c_void, p: i64, x: f32, y: f32, z: f32);
+    fn rjc_jni_GameCore_nativeCheckpointSave(env: *mut c_void, cls: *mut c_void, p: i64);
+    fn rjc_jni_GameCore_nativeCheckpointRestore(env: *mut c_void, cls: *mut c_void, p: i64) -> u8;
+    fn rjc_jni_GameSession_nativeSessionSetParallel(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionSetBallCcd(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionSetMeshFloor(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionSetDebugDraw(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionSetAimGuide(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionAppendOverlays(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void);
+    fn rjc_jni_GameSession_nativeSessionDebugLines(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void) -> i32;
     fn rjc_jni_GameCore_nativeHitBrick(env: *mut c_void, cls: *mut c_void, p: i64, bodyId: i32, hp: i32, maxHp: i32, mult: i32, jcore: *mut c_void);
 }
 
@@ -212,4 +222,54 @@ pub unsafe extern "C" fn Java_com_rimebreakout_GameCore_nativeHitBrick(env: *mut
 #[no_mangle]
 pub unsafe extern "C" fn Java_com_rimebreakout_GameCore_nativePushFields(env: *mut c_void, cls: *mut c_void, p: i64, paddleX: f32, sens: f32, lang: i32, state: i32, level: i32, score: i32, lives: i32) {
     rjc_jni_GameCore_nativePushFields(env, cls, p, paddleX, sens, lang, state, level, score, lives);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameCore_nativeCheckpointSave(env: *mut c_void, cls: *mut c_void, p: i64) {
+    rjc_jni_GameCore_nativeCheckpointSave(env, cls, p);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameCore_nativeCheckpointRestore(env: *mut c_void, cls: *mut c_void, p: i64) -> u8 {
+    rjc_jni_GameCore_nativeCheckpointRestore(env, cls, p)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetParallel(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetParallel(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetBallCcd(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetBallCcd(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetMeshFloor(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetMeshFloor(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetDebugDraw(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetDebugDraw(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetAimGuide(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetAimGuide(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionAppendOverlays(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void) {
+    rjc_jni_GameSession_nativeSessionAppendOverlays(env, cls, p, out);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionDebugLines(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void) -> i32 {
+    rjc_jni_GameSession_nativeSessionDebugLines(env, cls, p, out)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameCore_nativeRebase(env: *mut c_void, cls: *mut c_void, p: i64, x: f32, y: f32, z: f32) {
+    rjc_jni_GameCore_nativeRebase(env, cls, p, x, y, z);
 }

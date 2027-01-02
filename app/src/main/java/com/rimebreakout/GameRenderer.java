@@ -293,6 +293,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private final float[] view = new float[16];
     private final float[] viewProj = new float[16];
     private final float[] ballRotMat = new float[9];
+    private final float[] lineRot = new float[9];
+    private final float[] debugLineBuf = new float[8192];
     private final float[] lightPos = new float[MAX_LIGHTS * 3];
     private final float[] lightCol = new float[MAX_LIGHTS * 3];
     private final float[] lightRad = new float[MAX_LIGHTS];
@@ -626,6 +628,39 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUniform1f(glowLoc, lightGlow);
     }
 
+    /** 引擎 1.0 debug_lines：将线段渲染为细长方块（每段 6 个 float），兼容 GLES 与 Vulkan 同一布局。 */
+    private void drawDebugLines() {
+        if (!session.debugDraw) return;
+        int n = session.debugLines(debugLineBuf);
+        if (n < 6) return;
+        int segs = Math.min(n / 6, debugLineBuf.length / 6);
+        for (int s = 0; s < segs; s++) {
+            int o = s * 6;
+            float x0 = debugLineBuf[o], y0 = debugLineBuf[o + 1], z0 = debugLineBuf[o + 2];
+            float x1 = debugLineBuf[o + 3], y1 = debugLineBuf[o + 4], z1 = debugLineBuf[o + 5];
+            float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+            float len = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(len > 1e-4f) || Float.isNaN(len) || Float.isInfinite(len)) continue;
+            float ax = dx / len, ay = dy / len, az = dz / len;
+            float ux = 0f, uy = 1f, uz = 0f;
+            if (Math.abs(ay) > 0.95f) { ux = 1f; uy = 0f; uz = 0f; }
+            float zx = ay * uz - az * uy;
+            float zy = az * ux - ax * uz;
+            float zz = ax * uy - ay * ux;
+            float zl = (float) Math.sqrt(zx * zx + zy * zy + zz * zz);
+            if (!(zl > 1e-4f)) continue;
+            zx /= zl; zy /= zl; zz /= zl;
+            float yx = zy * az - zz * ay;
+            float yy = zz * ax - zx * az;
+            float yz = zx * ay - zy * ax;
+            lineRot[0] = ax; lineRot[1] = ay; lineRot[2] = az;
+            lineRot[3] = yx; lineRot[4] = yy; lineRot[5] = yz;
+            lineRot[6] = zx; lineRot[7] = zy; lineRot[8] = zz;
+            drawMesh(cube, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f, lineRot,
+                    len, 0.018f, 0.018f, 0.25f, 1.0f, 0.55f, 1.4f, 0.1f, 0.0f, 1f, 0f);
+        }
+    }
+
     private void drawMesh(Mesh mesh, float px, float py, float pz, float[] rot, float sx, float sy, float sz, float r, float g, float b, float emissive, float spec, float rim, float alpha, float pattern) {
         GLES20.glUniform3f(uPos, px, py, pz);
         GLES20.glUniformMatrix3fv(uRot, 1, false, rot, 0);
@@ -791,6 +826,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         drawMesh(ballMesh, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat,
                 ballR * 2f, ballR * 2f, ballR * 2f,
                 ballRgb[0], ballRgb[1], ballRgb[2], 0.22f, 0.95f, 0.8f, 1f, 1f);
+        drawDebugLines();
 
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
@@ -875,6 +911,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         currentBallRgb();
         quatToMat3(core.ballRot, ballRotMat);
         drawMesh(fbBallMesh, core.ballPos[0], core.ballPos[1], core.ballPos[2], ballRotMat, fbBallR * 2f, fbBallR * 2f, fbBallR * 2f, ballRgb[0], ballRgb[1], ballRgb[2], 0.22f, 0.95f, 0.8f, 1f, 1f);
+        drawDebugLines();
 
         List<GameSession.Particle> particles = session.particles;
         for (int i = 0; i < particles.size(); i++) {

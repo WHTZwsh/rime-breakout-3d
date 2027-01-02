@@ -9,6 +9,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
     private final GameSession session;
     private final Runnable onFatal;
     private final float[] scene = new float[GameSession.SCENE_FLOATS];
+    private final float[] lines = new float[8192];
     private volatile Thread thread;
     private volatile boolean running = false;
     private volatile int width = 0;
@@ -118,7 +119,8 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
                 }
                 continue;
             }
-            int rc = VulkanNative.render(handle, scene, w, h);
+            int lineCount = session.debugLines(lines);
+            int rc = VulkanNative.render(handle, scene, lines, lineCount, w, h);
             if (rc != 0) {
                 fail++;
                 if (fail >= 3) break;

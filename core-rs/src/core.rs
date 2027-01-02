@@ -1,8 +1,171 @@
-use rime::{BodyKind, Quat, Vec3, World};
+use rime::{BodyKind, Quat, Shape, Vec3, World};
 use crate::hooks::{HookBridge, HookCtx};
 use crate::level_gen;
 use crate::rng::JavaRng;
 use crate::types::*;
+
+/// 球的物理形状最大半高（沿局部 Y），用于持球 / 救援时的安全离地高度。
+fn shape_half_y(s: &Shape) -> f32 {
+    match *s {
+        Shape::Sphere { radius } => radius.abs(),
+        Shape::Box { half } => half.y.abs(),
+        Shape::Capsule { radius, half_height } => radius.abs() + half_height.abs(),
+        Shape::Cylinder { half_height, .. } => half_height.abs(),
+        Shape::ConvexHull { half, .. } | Shape::Compound { half, .. } | Shape::TriangleMesh { half, .. } => half.y.abs(),
+    }
+}
+
+fn hull_from_points(world: &mut World, pts: &[Vec3]) -> Shape {
+    let (mut hx, mut hy, mut hz) = (0.0f32, 0.0f32, 0.0f32);
+    for p in pts {
+        hx = hx.max(p.x.abs());
+        hy = hy.max(p.y.abs());
+        hz = hz.max(p.z.abs());
+    }
+    let id = world.add_hull_asset(pts);
+    Shape::ConvexHull { id, half: Vec3::new(hx, hy, hz) }
+}
+
+/// 按渲染网格的同一几何尺寸构造球的真实物理形状（1.0 引擎完整形状族）：
+/// 0 球 / 1 立方体（Box）/ 2 八面体（凸包）/ 3 圆环（复合球环）/ 4 圆柱 / 5 圆锥（凸包）/
+/// 6 胶囊 / 7 星形（凸包）/ 8 二十面体（凸包）/ 9 钻石（凸包）。
+/// 渲染网格外接半径 0.5，绘制时按 2r 缩放，因此网格坐标 × 2r 即物理尺寸。
+pub fn make_ball_shape(world: &mut World, kind: i32, r: f32) -> Shape {
+    let r = clampf(r, BALL_RADIUS_MIN, BALL_RADIUS_MAX);
+    match kind {
+        1 => Shape::Box { half: Vec3::splat(r) },
+        2 => {
+            let pts = [
+                Vec3::new(r, 0.0, 0.0), Vec3::new(-r, 0.0, 0.0),
+                Vec3::new(0.0, r, 0.0), Vec3::new(0.0, -r, 0.0),
+                Vec3::new(0.0, 0.0, r), Vec3::new(0.0, 0.0, -r),
+            ];
+            hull_from_points(world, &pts)
+        }
+        3 => {
+            // 圆环：主半径 0.30 / 管半径 0.20（×2r → 0.6r / 0.4r），用 12 个球体组成复合环
+            let mut parts: Vec<(Shape, Vec3, Quat)> = Vec::with_capacity(12);
+            for i in 0..12 {
+                let a = i as f32 / 12.0 * std::f32::consts::TAU;
+                parts.push((
+                    Shape::Sphere { radius: 0.4 * r },
+                    Vec3::new(0.6 * r * a.cos(), 0.0, 0.6 * r * a.sin()),
+                    Quat::IDENTITY,
+                ));
+            }
+            let id = world.add_compound_asset(&parts);
+            Shape::Compound { id, half: Vec3::new(r, 0.4 * r, r) }
+        }
+        4 => Shape::Cylinder { radius: 0.7 * r, half_height: 0.71 * r },
+        5 => {
+            // 圆锥：底半径 0.40 / 顶点 y=+0.5 / 底面 y=-0.30（×2r）
+            let mut pts = vec![Vec3::new(0.0, r, 0.0)];
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                pts.push(Vec3::new(0.8 * r * a.cos(), -0.6 * r, 0.8 * r * a.sin()));
+            }
+            hull_from_points(world, &pts)
+        }
+        6 => Shape::Capsule { radius: 0.64 * r, half_height: 0.36 * r },
+        7 => {
+            // 星形八面体：基座 ±0.30（×2r = ±0.6r），8 个面外法向尖刺长 0.5（×2r = r）
+            let base = [
+                Vec3::new(0.6 * r, 0.0, 0.0), Vec3::new(-0.6 * r, 0.0, 0.0),
+                Vec3::new(0.0, 0.6 * r, 0.0), Vec3::new(0.0, -0.6 * r, 0.0),
+                Vec3::new(0.0, 0.0, 0.6 * r), Vec3::new(0.0, 0.0, -0.6 * r),
+            ];
+            let faces: [[usize; 3]; 8] = [
+                [0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4],
+                [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5],
+            ];
+            let mut pts: Vec<Vec3> = base.to_vec();
+            for f in faces {
+                let sum = base[f[0]] + base[f[1]] + base[f[2]];
+                let len = sum.len();
+                if len > 1e-6 {
+                    pts.push(sum * (r / len));
+                }
+            }
+            hull_from_points(world, &pts)
+        }
+        8 => {
+            let phi = (1.0f32 + 5.0f32.sqrt()) * 0.5;
+            let s = 0.5 / (1.0 + phi * phi).sqrt();
+            let k = 2.0 * r * s;
+            let raw = [
+                (-1.0f32, phi, 0.0f32), (1.0, phi, 0.0), (-1.0, -phi, 0.0), (1.0, -phi, 0.0),
+                (0.0, -1.0, phi), (0.0, 1.0, phi), (0.0, -1.0, -phi), (0.0, 1.0, -phi),
+                (phi, 0.0, -1.0), (phi, 0.0, 1.0), (-phi, 0.0, -1.0), (-phi, 0.0, 1.0),
+            ];
+            let pts: Vec<Vec3> = raw.iter().map(|(x, y, z)| Vec3::new(x * k, y * k, z * k)).collect();
+            hull_from_points(world, &pts)
+        }
+        9 => {
+            // 钻石（双锥）：腰环半径 0.38（×2r = 0.76r）、顶点 y=±0.5（×2r = ±r）
+            let mut pts = vec![Vec3::new(0.0, r, 0.0), Vec3::new(0.0, -r, 0.0)];
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                pts.push(Vec3::new(0.76 * r * a.cos(), 0.0, 0.76 * r * a.sin()));
+            }
+            hull_from_points(world, &pts)
+        }
+        _ => Shape::Sphere { radius: r },
+    }
+}
+
+/// 桌面静态三角网格地面（与旧盒地面等价的顶面矩形；CCW 朝上为正面）。
+fn build_floor(world: &mut World, mesh_floor: bool) -> u32 {
+    let floor = if mesh_floor {
+        let verts: [f32; 18] = [
+            -4.6, 0.0, -14.7, 4.6, 0.0, 3.7, 4.6, 0.0, -14.7,
+            -4.6, 0.0, -14.7, -4.6, 0.0, 3.7, 4.6, 0.0, 3.7,
+        ];
+        let idx: [u32; 6] = [0, 1, 2, 3, 4, 5];
+        let mid = world.add_mesh_asset(&verts, &idx);
+        world.add_mesh(mid, Vec3::ZERO, Quat::IDENTITY, BodyKind::Static)
+    } else {
+        world.add_box(Vec3::new(4.6, 0.5, 9.2), 1000.0, Vec3::new(0.0, -0.5, -5.5), Quat::IDENTITY, BodyKind::Static)
+    };
+    if let Some(i) = world.body_index(floor) {
+        world.bodies[i].friction = 0.01;
+        world.bodies[i].restitution = 0.0;
+    }
+    floor
+}
+
+#[derive(Clone)]
+struct Checkpoint {
+    world: Vec<u8>,
+    bricks: Vec<Brick>,
+    score_popups: Vec<ScorePopup>,
+    state: i32,
+    score: i32,
+    lives: i32,
+    level: i32,
+    pattern_id: i32,
+    paddle_x: f32,
+    ball_pos: [f32; 3],
+    ball_rot: [f32; 4],
+    ball_radius: f32,
+    ball_half_y: f32,
+    time: f64,
+    ball_lost_count: i32,
+    remaining: i32,
+    total_bricks: i32,
+    num: [f32; 3],
+    state_timer: f32,
+    launch_count: i32,
+    paddle_sign: i32,
+    target_speed: f32,
+    popup_seq: i32,
+    rng: JavaRng,
+    stagnation_time: f32,
+    last_ball_pos: [f32; 3],
+    rescue_count: i32,
+    paddle_id: u32,
+    ball_id: u32,
+    floor_id: u32,
+}
 
 pub struct GameCore {
     pub world: Box<World>,
@@ -15,6 +178,11 @@ pub struct GameCore {
     pub ball_pos: [f32; 3],
     pub ball_rot: [f32; 4],
     pub ball_radius: f32,
+    pub ball_shape: i32,
+    pub ball_half_y: f32,
+    pub parallel_enabled: bool,
+    pub ball_ccd: bool,
+    pub mesh_floor: bool,
     pub sensitivity: f32,
     pub language: i32,
     pub hud_left: String,
@@ -30,6 +198,8 @@ pub struct GameCore {
 
     paddle_id: u32,
     ball_id: u32,
+    floor_id: u32,
+    checkpoint: Option<Checkpoint>,
     state_timer: f32,
     launch_count: i32,
     paddle_sign: i32,
@@ -57,6 +227,11 @@ impl GameCore {
             ball_pos: [0.0, BALL_RADIUS, PADDLE_Z - 0.55],
             ball_rot: [1.0, 0.0, 0.0, 0.0],
             ball_radius: BALL_RADIUS,
+            ball_shape: BALL_SHAPE_SPHERE,
+            ball_half_y: BALL_RADIUS,
+            parallel_enabled: false,
+            ball_ccd: false,
+            mesh_floor: false,
             sensitivity: SENS_DEFAULT,
             language: 1,
             hud_left: String::new(),
@@ -71,6 +246,8 @@ impl GameCore {
             hooks_active: false,
             paddle_id: 0,
             ball_id: 0,
+            floor_id: 0,
+            checkpoint: None,
             state_timer: 0.0,
             launch_count: 0,
             paddle_sign: 1,
@@ -109,10 +286,35 @@ impl GameCore {
         let r = clampf(r, BALL_RADIUS_MIN, BALL_RADIUS_MAX);
         if (r - self.ball_radius).abs() < 5e-4 { return; }
         self.ball_radius = r;
+        self.rebuild_ball_shape();
+        if self.state == STATE_READY {
+            self.hold_ball();
+        } else {
+            self.sync_ball();
+        }
+    }
+
+    /** 运行时切换球体物理形状（0–9，与渲染形状一一对应）；保留当前进度与速度。 */
+    pub fn set_ball_shape(&mut self, shape: i32) {
+        let shape = shape.max(0).min(BALL_SHAPES - 1);
+        if shape == self.ball_shape { return; }
+        self.ball_shape = shape;
+        self.rebuild_ball_shape();
+        if self.state == STATE_READY {
+            self.hold_ball();
+        } else {
+            self.sync_ball();
+        }
+    }
+
+    /** 引擎 1.0：按当前 `ball_shape` 与 `ball_radius` 重建球的真实物理形状 / 质量 / 惯量 / AABB。 */
+    fn rebuild_ball_shape(&mut self) {
+        let shape = make_ball_shape(&mut self.world, self.ball_shape, self.ball_radius);
+        let half_y = shape_half_y(&shape);
+        let mass = (1000.0f32 * shape.volume()).max(1e-4);
+        let inertia = shape.inertia_diag(mass);
+        self.ball_half_y = half_y;
         if let Some(i) = self.world.body_index(self.ball_id) {
-            let shape = rime::Shape::Sphere { radius: r };
-            let mass = (1000.0f32 * shape.volume()).max(1e-4);
-            let inertia = shape.inertia_diag(mass);
             let b = &mut self.world.bodies[i];
             b.shape = shape;
             b.mass = mass;
@@ -122,17 +324,166 @@ impl GameCore {
                 1.0 / inertia.y.max(1e-12),
                 1.0 / inertia.z.max(1e-12),
             );
+            b.ccd_enabled = self.ball_ccd && matches!(b.shape, Shape::Sphere { .. });
             b.update_inertia();
-            if b.pos.y < r { b.pos.y = r; }
+            if b.pos.y < half_y { b.pos.y = half_y; }
             b.sleeping = false;
             b.sleep_time = 0.0;
             b.update_aabb();
         }
-        if self.state == STATE_READY {
-            self.hold_ball();
-        } else {
-            self.sync_ball();
+    }
+
+    /// 引擎 1.0：接触岛屿并行求解开关（场景流形 ≥ 512 才触发；与串行逐位一致）。
+    pub fn set_parallel(&mut self, enabled: bool) {
+        self.parallel_enabled = enabled;
+        self.world.parallel_enabled = enabled;
+        self.world.parallel_threads = 0;
+    }
+
+    /// 引擎 0.9：球体 CCD 开关（仅球体形状生效；凸包 / 复合等不参与扫掠）。
+    pub fn set_ball_ccd(&mut self, enabled: bool) {
+        self.ball_ccd = enabled;
+        if let Some(i) = self.world.body_index(self.ball_id) {
+            let b = &mut self.world.bodies[i];
+            b.ccd_enabled = enabled && matches!(b.shape, Shape::Sphere { .. });
         }
+    }
+
+    /// 引擎 1.0：地面在「静态三角网格（BVH）」与「盒体」之间运行时切换，保留关卡进度。
+    pub fn set_mesh_floor(&mut self, enabled: bool) {
+        if self.mesh_floor == enabled { return; }
+        self.mesh_floor = enabled;
+        let old = self.floor_id;
+        if old != 0 {
+            self.world.remove_body(old);
+        }
+        self.floor_id = build_floor(&mut self.world, enabled);
+    }
+
+    /// 引擎 1.0 快照：保存完整检查点（世界快照含形状资产 + 玩法状态）。发球与过关时自动保存。
+    pub fn save_checkpoint(&mut self) {
+        self.checkpoint = Some(Checkpoint {
+            world: self.world.snapshot(),
+            bricks: self.bricks.clone(),
+            score_popups: self.score_popups.clone(),
+            state: self.state,
+            score: self.score,
+            lives: self.lives,
+            level: self.level,
+            pattern_id: self.pattern_id,
+            paddle_x: self.paddle_x,
+            ball_pos: self.ball_pos,
+            ball_rot: self.ball_rot,
+            ball_radius: self.ball_radius,
+            ball_half_y: self.ball_half_y,
+            time: self.time,
+            ball_lost_count: self.ball_lost_count,
+            remaining: self.remaining,
+            total_bricks: self.total_bricks,
+            num: self.num,
+            state_timer: self.state_timer,
+            launch_count: self.launch_count,
+            paddle_sign: self.paddle_sign,
+            target_speed: self.target_speed,
+            popup_seq: self.popup_seq,
+            rng: self.rng,
+            stagnation_time: self.stagnation_time,
+            last_ball_pos: self.last_ball_pos,
+            rescue_count: self.rescue_count,
+            paddle_id: self.paddle_id,
+            ball_id: self.ball_id,
+            floor_id: self.floor_id,
+        });
+    }
+
+    pub fn save_checkpoint_now_for_test(&mut self) -> bool {
+        self.save_checkpoint();
+        self.checkpoint.is_some()
+    }
+
+    /// 引擎 1.0 快照：恢复最近一次检查点（含球体资产 / 网格 BVH / 复合部件与全部玩法状态）。
+    pub fn restore_checkpoint(&mut self) -> bool {
+        let cp = match self.checkpoint.take() {
+            Some(c) => c,
+            None => return false,
+        };
+        let mut w = World::new();
+        if !w.restore(&cp.world) {
+            self.checkpoint = Some(cp);
+            return false;
+        }
+        if self.parallel_enabled {
+            w.parallel_enabled = true;
+            w.parallel_threads = 0;
+        }
+        *self.world = w;
+        self.bricks = cp.bricks.clone();
+        self.score_popups = cp.score_popups.clone();
+        self.state = cp.state;
+        self.score = cp.score;
+        self.lives = cp.lives;
+        self.level = cp.level;
+        self.pattern_id = cp.pattern_id;
+        self.paddle_x = cp.paddle_x;
+        self.ball_pos = cp.ball_pos;
+        self.ball_rot = cp.ball_rot;
+        self.ball_radius = cp.ball_radius;
+        self.ball_half_y = cp.ball_half_y;
+        self.time = cp.time;
+        self.ball_lost_count = cp.ball_lost_count;
+        self.remaining = cp.remaining;
+        self.total_bricks = cp.total_bricks;
+        self.num = cp.num;
+        self.state_timer = cp.state_timer;
+        self.launch_count = cp.launch_count;
+        self.paddle_sign = cp.paddle_sign;
+        self.target_speed = cp.target_speed;
+        self.popup_seq = cp.popup_seq;
+        self.rng = cp.rng;
+        self.stagnation_time = cp.stagnation_time;
+        self.last_ball_pos = cp.last_ball_pos;
+        self.rescue_count = cp.rescue_count;
+        self.paddle_id = cp.paddle_id;
+        self.ball_id = cp.ball_id;
+        self.floor_id = cp.floor_id;
+        self.checkpoint = Some(cp);
+        self.sync_ball();
+        true
+    }
+
+    /// 引擎 1.0 原点重定位：整体平移物理世界与玩法坐标（用于大世界保持精度）。
+    pub fn rebase_world(&mut self, origin: Vec3) {
+        if !(origin.x.is_finite() && origin.y.is_finite() && origin.z.is_finite()) { return; }
+        if origin.x == 0.0 && origin.y == 0.0 && origin.z == 0.0 { return; }
+        self.world.rebase(origin);
+        let o = origin;
+        self.ball_pos[0] -= o.x;
+        self.ball_pos[1] -= o.y;
+        self.ball_pos[2] -= o.z;
+        self.last_ball_pos[0] -= o.x;
+        self.last_ball_pos[1] -= o.y;
+        self.last_ball_pos[2] -= o.z;
+        self.paddle_x -= o.x;
+        for b in &mut self.bricks {
+            b.x -= o.x;
+            b.y -= o.y;
+            b.z -= o.z;
+        }
+        for p in &mut self.score_popups {
+            p.x -= o.x;
+            p.y -= o.y;
+            p.z -= o.z;
+        }
+        self.sync_ball();
+    }
+
+    /// 引擎 1.0 调试线框：返回扁平线段列表（每 6 个 f32 一条），用于渲染层叠加显示。
+    pub fn debug_lines(&self, out: &mut [f32]) -> usize {
+        let mut v: Vec<f32> = Vec::new();
+        self.world.debug_lines(&mut v);
+        let n = v.len().min(out.len());
+        out[..n].copy_from_slice(&v[..n]);
+        n
     }
 
     pub fn paddle_max_speed(&self) -> f32 {
@@ -211,15 +562,14 @@ impl GameCore {
         w.velocity_iterations = 10;
         w.position_iterations = 4;
 
-        let floor = w.add_box(Vec3::new(4.6, 0.5, 9.2), 1000.0, Vec3::new(0.0, -0.5, -5.5), Quat::IDENTITY, BodyKind::Static);
-        if let Some(i) = w.body_index(floor) {
-            w.bodies[i].friction = 0.01;
-            w.bodies[i].restitution = 0.0;
-        }
+        w.parallel_enabled = self.parallel_enabled;
+        w.parallel_threads = 0;
+        let floor = build_floor(&mut w, self.mesh_floor);
 
-        let wall_l = w.add_box(Vec3::new(0.25, 1.6, 7.0), 1000.0, Vec3::new(-4.25, 1.6, -4.9), Quat::IDENTITY, BodyKind::Static);
-        let wall_r = w.add_box(Vec3::new(0.25, 1.6, 7.0), 1000.0, Vec3::new(4.25, 1.6, -4.9), Quat::IDENTITY, BodyKind::Static);
-        let wall_b = w.add_box(Vec3::new(4.5, 1.8, 0.25), 1000.0, Vec3::new(0.0, 1.8, -11.15), Quat::IDENTITY, BodyKind::Static);
+        // 物理围墙加高（渲染不变）：非球体形状被砖块棱角弹起时也不会越墙飞出场地
+        let wall_l = w.add_box(Vec3::new(0.25, 4.0, 7.0), 1000.0, Vec3::new(-4.25, 4.0, -4.9), Quat::IDENTITY, BodyKind::Static);
+        let wall_r = w.add_box(Vec3::new(0.25, 4.0, 7.0), 1000.0, Vec3::new(4.25, 4.0, -4.9), Quat::IDENTITY, BodyKind::Static);
+        let wall_b = w.add_box(Vec3::new(4.5, 4.0, 0.25), 1000.0, Vec3::new(0.0, 4.0, -11.15), Quat::IDENTITY, BodyKind::Static);
         for id in [wall_l, wall_r, wall_b] {
             if let Some(i) = w.body_index(id) {
                 w.bodies[i].friction = 0.1;
@@ -236,17 +586,26 @@ impl GameCore {
             w.bodies[i].friction = 0.7;
         }
 
-        let ball = w.add_sphere(self.ball_radius, 1000.0, Vec3::new(0.0, self.ball_radius, PADDLE_Z - 0.55), BodyKind::Dynamic);
+        let ball_shape = make_ball_shape(&mut w, self.ball_shape, self.ball_radius);
+        let ball_half_y = shape_half_y(&ball_shape);
+        let ball = w.add_body(
+            ball_shape, 1000.0,
+            Vec3::new(0.0, ball_half_y, PADDLE_Z - 0.55), Quat::IDENTITY, BodyKind::Dynamic,
+        );
         if let Some(i) = w.body_index(ball) {
-            w.bodies[i].restitution = 0.05;
-            w.bodies[i].friction = 0.03;
-            w.bodies[i].linear_damping = 0.0;
-            w.bodies[i].angular_damping = 0.005;
+            let b = &mut w.bodies[i];
+            b.restitution = 0.05;
+            b.friction = 0.03;
+            b.linear_damping = 0.0;
+            b.angular_damping = 0.005;
+            b.ccd_enabled = self.ball_ccd && matches!(b.shape, Shape::Sphere { .. });
         }
 
         self.world = w;
         self.paddle_id = paddle;
         self.ball_id = ball;
+        self.floor_id = floor;
+        self.ball_half_y = ball_half_y;
         self.level = real_lv;
         self.pattern_id = level_gen::archetype_for_level(real_lv);
         let n = level_gen::build(&mut self.world, real_lv, &mut self.bricks);
@@ -256,6 +615,7 @@ impl GameCore {
         self.sync_ball();
         self.stagnation_time = 0.0;
         self.last_ball_pos = self.ball_pos;
+        self.save_checkpoint();
     }
 
     pub fn update(&mut self, mut dt: f32, target_x: f32, action: bool, hooks: &mut dyn HookBridge) {
@@ -346,9 +706,9 @@ impl GameCore {
     }
 
     fn hold_ball(&mut self) {
-        let (px, bid, br) = (self.paddle_x, self.ball_id, self.ball_radius);
+        let (px, bid, by) = (self.paddle_x, self.ball_id, self.ball_half_y);
         if let Some(b) = self.body_mut(bid) {
-            b.set_position(Vec3::new(px, br, PADDLE_Z - 0.5));
+            b.set_position(Vec3::new(px, by, PADDLE_Z - 0.5));
             b.set_velocity(Vec3::ZERO);
             b.set_angular_velocity(Vec3::ZERO);
         }
@@ -365,6 +725,8 @@ impl GameCore {
 
     #[allow(unused_assignments)]
     fn launch_ball(&mut self, hooks: &mut dyn HookBridge) {
+        // 引擎 1.0 快照：发球前保存检查点（含球体形状资产 / 网格 BVH），可供回退到本次发球前
+        self.save_checkpoint();
         let mut speed = (8.0 + 0.65 * (self.level - 1) as f32).min(13.0);
         self.target_speed = speed;
         self.paddle_sign = -self.paddle_sign;
@@ -395,9 +757,9 @@ impl GameCore {
                 }
             }
         } else {
-            let (px, bid, br) = (self.paddle_x, self.ball_id, self.ball_radius);
+            let (px, bid, by) = (self.paddle_x, self.ball_id, self.ball_half_y);
             if let Some(b) = self.body_mut(bid) {
-                b.set_position(Vec3::new(px, br, PADDLE_Z - 0.5));
+                b.set_position(Vec3::new(px, by, PADDLE_Z - 0.5));
             }
         }
         let br = self.ball_radius;
@@ -546,7 +908,7 @@ impl GameCore {
         let s = self.target_speed.max(8.0);
         let x = clampf(self.ball_pos[0] * 0.55, -2.6, 2.6);
         let z = clampf(self.ball_pos[2].min(-1.85), -9.6, -1.85);
-        let y = self.ball_radius + 0.02;
+        let y = self.ball_half_y + 0.02;
         let bias = if x >= 0.0 { -1.0 } else { 1.0 };
         let vx = bias * (0.18 + 0.12 * ((self.rescue_count % 5) as f32 / 4.0)) * s;
         let vz = -((s * s - vx * vx).max(1.0)).sqrt();

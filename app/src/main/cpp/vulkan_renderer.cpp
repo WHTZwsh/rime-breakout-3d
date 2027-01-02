@@ -1275,7 +1275,7 @@ static void draw_box(Ctx* c, VkCommandBuffer cmd, float cx, float cy, float cz, 
     draw_mesh(c, cmd, &c->cube, cx, cy, cz, nullptr, sx, sy, sz, r, g, b, emissive, spec, rim, 1.0f, 0.0f);
 }
 
-static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32_t w, uint32_t h, VkFramebuffer fb) {
+static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32_t w, uint32_t h, VkFramebuffer fb, const float* lines = nullptr, int lineCount = 0) {
     c->curPipe = VK_NULL_HANDLE;
     c->curVb = VK_NULL_HANDLE;
     c->curIb = VK_NULL_HANDLE;
@@ -1447,6 +1447,29 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     float rot9[9];
     quat_to_mat3(&scene[3], rot9);
     draw_mesh(c, cmd, ballMesh, bx, by, bz, rot9, ballR * 2.0f, ballR * 2.0f, ballR * 2.0f, bcr, bcg, bcb, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
+
+    // 引擎 1.0 debug_lines：每 6 个 float 一条线段（渲染为细长方块，与 GLES 路径同构）
+    if (lines && lineCount >= 6) {
+        int segs = lineCount / 6;
+        if (segs > 2048) segs = 2048;
+        for (int i = 0; i < segs; i++) {
+            const float* l = lines + i * 6;
+            float dx = l[3] - l[0], dy = l[4] - l[1], dz = l[5] - l[2];
+            float len = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(len > 1e-4f)) continue;
+            float ax = dx / len, ay = dy / len, az = dz / len;
+            float ux = 0.0f, uy = 1.0f, uz = 0.0f;
+            if (std::fabs(ay) > 0.95f) { ux = 1.0f; uy = 0.0f; uz = 0.0f; }
+            float zx = ay * uz - az * uy, zy = az * ux - ax * uz, zz = ax * uy - ay * ux;
+            float zl = std::sqrt(zx * zx + zy * zy + zz * zz);
+            if (!(zl > 1e-4f)) continue;
+            zx /= zl; zy /= zl; zz /= zl;
+            float yx = zy * az - zz * ay, yy = zz * ax - zx * az, yz = zx * ay - zy * ax;
+            float lr[9] = {ax, ay, az, yx, yy, yz, zx, zy, zz};
+            draw_mesh(c, cmd, &c->cube, (l[0] + l[3]) * 0.5f, (l[1] + l[4]) * 0.5f, (l[2] + l[5]) * 0.5f,
+                      lr, len, 0.018f, 0.018f, 0.25f, 1.0f, 0.55f, 1.4f, 0.1f, 0.0f, 1.0f, 0.0f);
+        }
+    }
 
 
     // 5) 透明物体（地面阴影圆盘 + alpha<1 的模组表面），统一放到不透明之后混合
@@ -1688,7 +1711,7 @@ static int recreate_swapchain(Ctx* c, int w, int h) {
     return create_swapchain(c, w, h);
 }
 
-static int draw_frame_android(Ctx* c, const float* scene, int w, int h) {
+static int draw_frame_android(Ctx* c, const float* scene, int w, int h, const float* lines = nullptr, int lineCount = 0) {
     if (w <= 0 || h <= 0) return 0;
     if (!c->swapchain || c->needRecreate || w != c->width || h != c->height) {
         if (!recreate_swapchain(c, w, h)) return 1;
@@ -1712,7 +1735,7 @@ static int draw_frame_android(Ctx* c, const float* scene, int w, int h) {
     bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     if (vkBeginCommandBuffer(cmd, &bi) != VK_SUCCESS) return 1;
-    record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffers[img]);
+    record_scene(c, cmd, scene, (uint32_t) c->width, (uint32_t) c->height, c->framebuffers[img], lines, lineCount);
     if (vkEndCommandBuffer(cmd) != VK_SUCCESS) return 1;
 
     VkSemaphore waitSem = c->imgAvail[slot];
@@ -1974,13 +1997,28 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_rimebreakout_VulkanNative_create(JNI
     return (jlong) (intptr_t) c;
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_rimebreakout_VulkanNative_render(JNIEnv* env, jclass, jlong handle, jfloatArray scene, jint w, jint h) {
+extern "C" JNIEXPORT jint JNICALL Java_com_rimebreakout_VulkanNative_render(JNIEnv* env, jclass, jlong handle, jfloatArray scene, jfloatArray lines, jint lineCount, jint w, jint h) {
     if (!handle || !scene) return 1;
     if (env->GetArrayLength(scene) < SCENE_FLOATS) return 1;
     float buf[SCENE_FLOATS];
     env->GetFloatArrayRegion(scene, 0, SCENE_FLOATS, buf);
+    std::vector<float> lbuf;
+    const float* lptr = nullptr;
+    int lcount = 0;
+    if (lines && lineCount >= 6) {
+        jint avail = env->GetArrayLength(lines);
+        jint n = lineCount < avail ? lineCount : avail;
+        if (n > 16384) n = 16384;
+        n -= n % 6;
+        if (n >= 6) {
+            lbuf.resize((size_t) n);
+            env->GetFloatArrayRegion(lines, 0, n, lbuf.data());
+            lptr = lbuf.data();
+            lcount = (int) n;
+        }
+    }
     Ctx* c = (Ctx*) (intptr_t) handle;
-    return draw_frame_android(c, buf, (int) w, (int) h);
+    return draw_frame_android(c, buf, (int) w, (int) h, lptr, lcount);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_rimebreakout_VulkanNative_setLighting(JNIEnv*, jclass, jlong handle, jfloat glow) {

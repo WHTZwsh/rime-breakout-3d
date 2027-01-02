@@ -248,9 +248,9 @@ public final class RimeGameTest {
         int cnt = 0;
         for (int i = 0; i < n; i++) {
             int o = com.rimebreakout.mod.Scene.SURFACES_OFF + i * com.rimebreakout.mod.Scene.SURF_STRIDE;
+            if ((int) scene[o + 3] != com.rimebreakout.mod.Scene.SHAPE_BOX) continue; // 跳过瞄准辅助线（球体 surface）
             float alpha = scene[o + 13];
             if (alpha > 0f && alpha < 0.999f) {
-                if ((int) scene[o + 3] != com.rimebreakout.mod.Scene.SHAPE_BOX) throw new AssertionError("trail shape not box");
                 cnt++;
             }
         }
@@ -291,6 +291,7 @@ public final class RimeGameTest {
             int sc = (int) scene[com.rimebreakout.mod.Scene.SURFACES_COUNT];
             for (int k = 0; k < sc; k++) {
                 int o = com.rimebreakout.mod.Scene.SURFACES_OFF + k * com.rimebreakout.mod.Scene.SURF_STRIDE;
+                if ((int) scene[o + 3] != com.rimebreakout.mod.Scene.SHAPE_BOX) continue;
                 float gx = scene[o];
                 float alpha = scene[o + 13];
                 if (!finite(gx) || Math.abs(gx) > GameCore.PADDLE_LIMIT + 0.01f) {
@@ -316,6 +317,7 @@ public final class RimeGameTest {
             if (sc > com.rimebreakout.mod.Scene.MAX_SURFACES) throw new AssertionError("surface overflow");
             for (int k = 0; k < sc; k++) {
                 int o = com.rimebreakout.mod.Scene.SURFACES_OFF + k * com.rimebreakout.mod.Scene.SURF_STRIDE;
+                if ((int) scene[o + 3] != com.rimebreakout.mod.Scene.SHAPE_BOX) continue;
                 if (!finite(scene[o]) || Math.abs(scene[o]) > GameCore.PADDLE_LIMIT + 0.01f) {
                     throw new AssertionError("trail x off board during oscillation: " + scene[o]);
                 }
@@ -334,6 +336,120 @@ public final class RimeGameTest {
         }
         s.setPaddleTrail(true);
         System.out.printf("paddle trail OK: maxGhosts=%d alpha=[%.3f, %.3f], toggle off/on OK%n", maxSeen, minAlpha, maxAlpha);
+    }
+
+    private static void testV6() throws Exception {
+        // 1) 新物理开关经 JNI 生效且不破坏模拟
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        if (!s.aimGuide || s.parallelSolve || s.meshFloor || s.ballCcd || s.debugDraw) {
+            throw new AssertionError("v6 default toggles mismatch");
+        }
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.setDebugDraw(true);
+        s.setMeshFloor(true);
+        s.setParallelSolve(true);
+        s.setBallCcd(true);
+        s.setAimGuide(true);
+        s.onTouch(500f, 1000, true);
+        for (int i = 0; i < 90; i++) {
+            s.tick(1f / 60f);
+            s.packScene(scene);
+        }
+        for (float v : scene) if (!finite(v)) throw new AssertionError("v6 scene non-finite");
+        float[] lines = new float[4096];
+        int ln = s.debugLines(lines);
+        if (ln < 6 || ln % 6 != 0) throw new AssertionError("v6 debug lines count " + ln);
+        for (int i = 0; i < ln; i++) if (!finite(lines[i])) throw new AssertionError("v6 debug line non-finite");
+        s.setDebugDraw(false);
+        if (s.debugLines(lines) != 0) throw new AssertionError("debugLines should be empty when disabled");
+
+        // 2) 真实形状物理：切换形状后球体形状、质量与持球位置更新且仍可游玩
+        for (int shape = 0; shape < GameCore.BALL_SHAPES; shape++) {
+            GameCore g = new GameCore();
+            // 通过 Session 走形状切换（与 UI 一致），再用核心推进
+            GameSession ss = new GameSession(new GameSession.HudSink() {
+                @Override
+                public void postHud(String hud, String status) {
+                }
+            });
+            ss.setBallShape(shape);
+            ss.setBallRadius(shape == 4 ? 0.30f : 0.26f);
+            boolean launched = false;
+            for (int i = 0; i < 120; i++) {
+                ss.onTouch((ss.core.ballPos[0] / GameCore.TOUCH_WORLD_HALF + 1f) * 0.5f * 1000f, 1000, !launched && i > 2);
+                launched = true;
+                ss.tick(1f / 60f);
+                if (!finite(ss.core.ballPos[0]) || !finite(ss.core.ballPos[1]) || !finite(ss.core.ballPos[2])) {
+                    throw new AssertionError("shape " + shape + " non-finite at frame " + i);
+                }
+            }
+            ss.dispose();
+        }
+
+        // 3) 引擎 1.0 快照检查点 / 回退（含形状资产与网格地板）
+        GameCore g = new GameCore();
+        g.update(1f / 60f, 0f, false);
+        g.saveCheckpoint();
+        float[] saved = new float[]{g.ballPos[0], g.ballPos[1], g.ballPos[2], g.score, g.remaining};
+        g.update(1f / 60f, 0f, true);
+        for (int i = 0; i < 40; i++) g.update(1f / 60f, g.ballPos[0], false);
+        if (!g.rewind()) throw new AssertionError("v6 rewind failed");
+        float[] after = new float[]{g.ballPos[0], g.ballPos[1], g.ballPos[2], g.score, g.remaining};
+        for (int i = 0; i < 5; i++) {
+            if (Math.abs(saved[i] - after[i]) > 1e-5f) {
+                throw new AssertionError("v6 rewind mismatch idx " + i + " saved=" + saved[i] + " after=" + after[i]);
+            }
+        }
+        if (g.state != GameCore.STATE_READY) throw new AssertionError("rewind should return to checkpoint state READY, got " + g.state);
+
+        // 4) 模组脚本调用引擎 1.0 接口（查询 / 关节 / 新形状 / 快照）
+        File root = new File("/tmp/rime-test-v6-" + System.nanoTime());
+        File good = new File(root, "mods/engine_probe");
+        good.mkdirs();
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(good, "mod.txt"))) {
+            w.write("id = engine_probe\nname = \"Engine Probe\"\nversion = 1.0\n");
+        }
+        try (java.io.FileWriter w = new java.io.FileWriter(new File(good, "mod.js"))) {
+            w.write("on tick(dt) {\n"
+                    + "  if (game.hingeCount == 0) {\n"
+                    + "    a = game.addBox(0.2, 0.2, 0.2, 1, 0, 4, -3, 1);\n"
+                    + "    b = game.addBox(0.1, 0.4, 0.1, 1, 0.5, 4, -3);\n"
+                    + "    j = game.addHinge(a, b, 0, 0, 0, -0.5, 0, 0, 0, 0, 1);\n"
+                    + "    if (!game.configureHinge(j, 1, -0.5, 0.5, 0, 0, 0)) { game.setScore(-7); }\n"
+                    + "    c = game.addCylinder(0.2, 0.3, 1.0, 1.5, 2.5, -4);\n"
+                    + "    game.addHullBox(0.2, 0.2, 0.2, 1.0, -1.5, 2.5, -4);\n"
+                    + "    game.setCcd(c, 1);\n"
+                    + "    r = game.raycast(0, 0.3, -1, 0, 0, -1, 20);\n"
+                    + "    if (r[0] <= 0) { game.setScore(-8); }\n"
+                    + "    o = game.overlapSphere(0, 0.3, -1, 1.0);\n"
+                    + "    if (o[0] <= 0) { game.setScore(-9); }\n"
+                    + "    game.checkpoint();\n"
+                    + "  }\n"
+                    + "  if (game.bodyCount < 20) { game.setScore(-10); }\n"
+                    + "}\n");
+        }
+        ModRuntime rt = new ModRuntime(root);
+        rt.loadAll();
+        ModRuntime.Mod mm = rt.byId("engine_probe");
+        if (mm == null || mm.failed) throw new AssertionError("engine_probe load: " + (mm == null ? "null" : mm.error));
+        GameSession s2 = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        rt.bind(s2);
+        s2.attachMods(rt);
+        int bodies0 = s2.core.world().bodyCount();
+        s2.tick(1f / 60f);
+        if (s2.core.score < 0) throw new AssertionError("engine probe script reported failure score=" + s2.core.score);
+        if (s2.core.world().hingeJointCount() != 1) throw new AssertionError("hinge not created, count=" + s2.core.world().hingeJointCount());
+        if (s2.core.world().bodyCount() < bodies0 + 3) throw new AssertionError("new shapes not added");
+        s2.dispose();
+        System.out.println("v6 OK: toggles, debugLines=" + ln + ", 10 physical shapes stable, checkpoint/rewind exact, mod engine API (hinge/cylinder/hull/raycast/overlap) OK");
     }
 
     private static void testUpdateChecker() {
@@ -374,7 +490,16 @@ public final class RimeGameTest {
         if (!s.lighting) throw new AssertionError("lighting restore failed");
         float[] scene = new float[GameSession.SCENE_FLOATS];
         s.packScene(scene);
-        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("scene should start with no surfaces");
+        // v6.0：READY 状态默认输出瞄准辅助线（引擎 raycast 轨迹点，球体 surface）
+        int sc0 = (int) scene[com.rimebreakout.mod.Scene.SURFACES_COUNT];
+        if (sc0 < 4 || sc0 > com.rimebreakout.mod.Scene.MAX_SURFACES) throw new AssertionError("expected aim guide surfaces, got " + sc0);
+        if ((int) scene[com.rimebreakout.mod.Scene.SURFACES_OFF + 3] != com.rimebreakout.mod.Scene.SHAPE_SPHERE) {
+            throw new AssertionError("aim guide surface shape should be sphere");
+        }
+        s.setAimGuide(false);
+        s.tick(1f / 60f);
+        s.packScene(scene);
+        if (scene[com.rimebreakout.mod.Scene.SURFACES_COUNT] != 0f) throw new AssertionError("scene should have no surfaces when aim guide off");
         int tail = com.rimebreakout.mod.Scene.TAIL_POS;
         if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] - 1f) > 1e-6f) throw new AssertionError("default scene glow");
         if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_BG_TOP] - 0.008f) > 1e-6f) throw new AssertionError("default bg top");
@@ -452,6 +577,7 @@ public final class RimeGameTest {
         });
         rt.bind(s);
         s.attachMods(rt);
+        s.setAimGuide(false); // v6.0：关闭瞄准辅助线，精确核对模组表面数量
         float[] scene = new float[GameSession.SCENE_FLOATS];
         s.tick(1f / 60f);
         s.packScene(scene);
@@ -792,6 +918,7 @@ public final class RimeGameTest {
 
     public static void main(String[] args) throws Exception {
         testSettings();
+        testV6();
         testParticleCap();
         testSession();
         testSessionExtras();

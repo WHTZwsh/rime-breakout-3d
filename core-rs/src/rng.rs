@@ -1,4 +1,5 @@
 /// 精确复刻 java.util.Random（48 位 LCG），保证移植后的关卡、发球与粒子随机序列与 Java 版一致。
+#[derive(Clone, Copy)]
 pub struct JavaRng {
     seed: u64,
 }

@@ -83,6 +83,16 @@ public final class SettingsUi {
         default void applyRenderQuality(int value) { }
         default int appIcon() { return 0; }
         default void applyAppIcon(int value) { }
+        default boolean parallelSolve() { return false; }
+        default void applyParallelSolve(boolean value) { }
+        default boolean meshFloor() { return false; }
+        default void applyMeshFloor(boolean value) { }
+        default boolean ballCcd() { return false; }
+        default void applyBallCcd(boolean value) { }
+        default boolean debugDraw() { return false; }
+        default void applyDebugDraw(boolean value) { }
+        default boolean aimGuide() { return true; }
+        default void applyAimGuide(boolean value) { }
     }
 
     private static final int[] STROKE_COLORS = {0xFF0B1424, 0xFF000000, 0xFF6FE7FF, 0xFFFF5C8A, 0xFFFFE066};
@@ -118,11 +128,12 @@ public final class SettingsUi {
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
     private static final int SECTION_CONTROLS = 2;
-    private static final int SECTION_GENERAL = 3;
-    private static final int SECTION_POPUP = 4;
-    private static final int SECTION_MODS = 5;
-    private static final int SECTION_ABOUT = 6;
-    private static final int SECTION_COUNT = 7;
+    private static final int SECTION_PHYSICS = 3;
+    private static final int SECTION_GENERAL = 4;
+    private static final int SECTION_POPUP = 5;
+    private static final int SECTION_MODS = 6;
+    private static final int SECTION_ABOUT = 7;
+    private static final int SECTION_COUNT = 8;
 
     private final Context ctx;
     private final Host host;
@@ -188,6 +199,16 @@ public final class SettingsUi {
     private Md3.Switch dlgUpdateSwitch;
     private TextView dlgLivelyLabel;
     private Md3.Switch dlgLivelySwitch;
+    private TextView dlgMeshFloorLabel;
+    private Md3.Switch dlgMeshFloorSwitch;
+    private TextView dlgCcdLabel;
+    private Md3.Switch dlgCcdSwitch;
+    private TextView dlgParallelLabel;
+    private Md3.Switch dlgParallelSwitch;
+    private TextView dlgAimLabel;
+    private Md3.Switch dlgAimSwitch;
+    private TextView dlgDebugLabel;
+    private Md3.Switch dlgDebugSwitch;
     private TextView dlgPopupFontLabel;
     private TextView dlgPopupStrokeLabel;
     private TextView dlgPopupStrokeVal;
@@ -228,6 +249,7 @@ public final class SettingsUi {
             case SECTION_APPEARANCE: return t("外观与显示", "Appearance & display");
             case SECTION_DISPLAY: return t("画面", "Display");
             case SECTION_CONTROLS: return t("操控", "Controls");
+            case SECTION_PHYSICS: return t("物理", "Physics");
             case SECTION_GENERAL: return t("通用", "General");
             case SECTION_POPUP: return t("积分跳字", "Score popups");
             case SECTION_MODS: return t("模组", "Mods");
@@ -272,6 +294,16 @@ public final class SettingsUi {
         dlgUpdateSwitch = null;
         dlgLivelyLabel = null;
         dlgLivelySwitch = null;
+        dlgMeshFloorLabel = null;
+        dlgMeshFloorSwitch = null;
+        dlgCcdLabel = null;
+        dlgCcdSwitch = null;
+        dlgParallelLabel = null;
+        dlgParallelSwitch = null;
+        dlgAimLabel = null;
+        dlgAimSwitch = null;
+        dlgDebugLabel = null;
+        dlgDebugSwitch = null;
         dlgPopupFontLabel = null;
         dlgPopupStrokeLabel = null;
         dlgPopupStrokeVal = null;
@@ -552,6 +584,7 @@ public final class SettingsUi {
             case SECTION_APPEARANCE: card = buildAppearanceCard(); break;
             case SECTION_DISPLAY: card = buildDisplayCard(); break;
             case SECTION_CONTROLS: card = buildControlsCard(); break;
+            case SECTION_PHYSICS: card = buildPhysicsCard(); break;
             case SECTION_GENERAL: card = buildGeneralCard(); break;
             case SECTION_POPUP: card = buildPopupCard(); break;
             case SECTION_ABOUT: card = buildAboutCard(); break;
@@ -937,6 +970,67 @@ public final class SettingsUi {
         displayCard.addView(Md3.rowScrollable(ctx, dlgQualityLabel, chipRow4(dlgQualityPills)),
                 Md3.cardLp(ctx, 8));
         return displayCard;
+    }
+
+    // ------------------------------------------------------------------ 物理（引擎 1.0 能力开关）
+
+    private LinearLayout buildPhysicsCard() {
+        LinearLayout card = Md3.card(ctx);
+        dlgMeshFloorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgMeshFloorSwitch = new Md3.Switch(ctx, host.meshFloor());
+        dlgMeshFloorSwitch.setContentDescription(t("三角网格地面", "Triangle mesh floor"));
+        dlgMeshFloorSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyMeshFloor(isChecked);
+            }
+        });
+        card.addView(Md3.rowToggle(ctx, dlgMeshFloorLabel, dlgMeshFloorSwitch), Md3.cardLp(ctx, 8));
+
+        dlgCcdLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgCcdSwitch = new Md3.Switch(ctx, host.ballCcd());
+        dlgCcdSwitch.setContentDescription(t("连续碰撞检测", "Continuous collision"));
+        dlgCcdSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyBallCcd(isChecked);
+            }
+        });
+        card.addView(Md3.rowToggle(ctx, dlgCcdLabel, dlgCcdSwitch), Md3.cardLp(ctx, 6));
+
+        dlgParallelLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgParallelSwitch = new Md3.Switch(ctx, host.parallelSolve());
+        dlgParallelSwitch.setContentDescription(t("岛屿并行求解", "Island parallel solver"));
+        dlgParallelSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyParallelSolve(isChecked);
+            }
+        });
+        card.addView(Md3.rowToggle(ctx, dlgParallelLabel, dlgParallelSwitch), Md3.cardLp(ctx, 6));
+
+        dlgAimLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgAimSwitch = new Md3.Switch(ctx, host.aimGuide());
+        dlgAimSwitch.setContentDescription(t("瞄准辅助线", "Aim guide"));
+        dlgAimSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyAimGuide(isChecked);
+            }
+        });
+        card.addView(Md3.rowToggle(ctx, dlgAimLabel, dlgAimSwitch), Md3.cardLp(ctx, 6));
+
+        dlgDebugLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgDebugSwitch = new Md3.Switch(ctx, host.debugDraw());
+        dlgDebugSwitch.setContentDescription(t("物理调视线框", "Physics debug wireframe"));
+        dlgDebugSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyDebugDraw(isChecked);
+            }
+        });
+        card.addView(Md3.rowToggle(ctx, dlgDebugLabel, dlgDebugSwitch), Md3.cardLp(ctx, 6));
+        return card;
     }
 
     // ------------------------------------------------------------------ 操控
@@ -1550,6 +1644,31 @@ public final class SettingsUi {
                 dlgFpsLimitPills[i].setText(fpsLimitLabel(i));
                 Md3.styleChip(dlgFpsLimitPills[i], host.fpsLimit() == FPS_LIMITS[i], 10.5f);
             }
+        }
+        if (dlgMeshFloorLabel != null) dlgMeshFloorLabel.setText(t("三角网格地面", "Triangle mesh floor"));
+        if (dlgMeshFloorSwitch != null) {
+            dlgMeshFloorSwitch.setCheckedSilently(host.meshFloor());
+            dlgMeshFloorSwitch.setContentDescription(t("三角网格地面", "Triangle mesh floor"));
+        }
+        if (dlgCcdLabel != null) dlgCcdLabel.setText(t("连续碰撞检测", "Continuous collision"));
+        if (dlgCcdSwitch != null) {
+            dlgCcdSwitch.setCheckedSilently(host.ballCcd());
+            dlgCcdSwitch.setContentDescription(t("连续碰撞检测", "Continuous collision"));
+        }
+        if (dlgParallelLabel != null) dlgParallelLabel.setText(t("岛屿并行求解", "Island parallel solver"));
+        if (dlgParallelSwitch != null) {
+            dlgParallelSwitch.setCheckedSilently(host.parallelSolve());
+            dlgParallelSwitch.setContentDescription(t("岛屿并行求解", "Island parallel solver"));
+        }
+        if (dlgAimLabel != null) dlgAimLabel.setText(t("瞄准辅助线", "Aim guide"));
+        if (dlgAimSwitch != null) {
+            dlgAimSwitch.setCheckedSilently(host.aimGuide());
+            dlgAimSwitch.setContentDescription(t("瞄准辅助线", "Aim guide"));
+        }
+        if (dlgDebugLabel != null) dlgDebugLabel.setText(t("物理调视线框", "Physics debug wireframe"));
+        if (dlgDebugSwitch != null) {
+            dlgDebugSwitch.setCheckedSilently(host.debugDraw());
+            dlgDebugSwitch.setContentDescription(t("物理调视线框", "Physics debug wireframe"));
         }
         if (dlgQualityLabel != null) dlgQualityLabel.setText(t("渲染清晰度", "Render quality"));
         if (dlgQualityPills != null) {

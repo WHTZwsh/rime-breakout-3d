@@ -21,6 +21,16 @@ extern int32_t rg_core_status_text(void* p, void* env, void* jcore, uint16_t* ou
 extern void rg_core_hit_brick(void* p, int32_t body_id, int32_t hp, int32_t max_hp, int32_t mult, void* env, void* jcore);
 
 extern void rg_core_push_fields(void* p, float paddle_x, float sens, int32_t lang, int32_t state, int32_t level, int32_t score, int32_t lives);
+extern void rg_core_checkpoint_save(void* p);
+extern void rg_core_rebase(void* p, float x, float y, float z);
+extern int32_t rg_core_checkpoint_restore(void* p);
+extern void rg_session_set_parallel(void* p, int32_t v);
+extern void rg_session_set_ball_ccd(void* p, int32_t v);
+extern void rg_session_set_mesh_floor(void* p, int32_t v);
+extern void rg_session_set_debug_draw(void* p, int32_t v);
+extern void rg_session_set_aim_guide(void* p, int32_t v);
+extern void rg_session_append_overlays(void* p, float* out, int32_t len);
+extern int32_t rg_session_debug_lines(void* p, float* out, int32_t cap);
 extern void* rg_session_new(void);
 extern void rg_session_free(void* p);
 extern void* rg_session_core(void* p);
@@ -214,6 +224,21 @@ static jstring make_u16_string(JNIEnv* env, uint16_t* buf, int32_t len) {
     return make_u16_string(env, buf, len);
 }
 
+ void rjc_jni_GameCore_nativeRebase(JNIEnv* env, jclass cls, jlong p, jfloat x, jfloat y, jfloat z) {
+    (void)env; (void)cls;
+    rg_core_rebase((void*)(intptr_t)p, (float)x, (float)y, (float)z);
+}
+
+ void rjc_jni_GameCore_nativeCheckpointSave(JNIEnv* env, jclass cls, jlong p) {
+    (void)env; (void)cls;
+    rg_core_checkpoint_save((void*)(intptr_t)p);
+}
+
+ jboolean rjc_jni_GameCore_nativeCheckpointRestore(JNIEnv* env, jclass cls, jlong p) {
+    (void)env; (void)cls;
+    return (jboolean)(rg_core_checkpoint_restore((void*)(intptr_t)p) != 0);
+}
+
 /* ---------------- GameSession JNI ---------------- */
 
  jlong rjc_jni_GameSession_nativeSessionCore(JNIEnv* env, jclass cls, jlong p) {
@@ -350,6 +375,53 @@ static jstring make_u16_string(JNIEnv* env, uint16_t* buf, int32_t len) {
 void rjc_jni_GameCore_nativeHitBrick(JNIEnv* env, jclass cls, jlong p, jint bodyId, jint hp, jint maxHp, jint mult, jobject jcore) {
     (void)cls;
     rg_core_hit_brick((void*)(intptr_t)p, (int32_t)bodyId, (int32_t)hp, (int32_t)maxHp, (int32_t)mult, (void*)env, (void*)jcore);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetParallel(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_parallel((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetBallCcd(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_ball_ccd((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetMeshFloor(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_mesh_floor((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetDebugDraw(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_debug_draw((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetAimGuide(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_aim_guide((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionAppendOverlays(JNIEnv* env, jclass cls, jlong p, jfloatArray out) {
+    (void)cls;
+    jfloat* op = (*env)->GetFloatArrayElements(env, out, NULL);
+    jint len = (*env)->GetArrayLength(env, out);
+    if (op) {
+        rg_session_append_overlays((void*)(intptr_t)p, (float*)op, (int32_t)len);
+        (*env)->ReleaseFloatArrayElements(env, out, op, 0);
+    }
+}
+
+ jint rjc_jni_GameSession_nativeSessionDebugLines(JNIEnv* env, jclass cls, jlong p, jfloatArray out) {
+    (void)cls;
+    jfloat* op = (*env)->GetFloatArrayElements(env, out, NULL);
+    jint cap = (*env)->GetArrayLength(env, out);
+    jint n = 0;
+    if (op) {
+        n = (jint)rg_session_debug_lines((void*)(intptr_t)p, (float*)op, (int32_t)cap);
+        (*env)->ReleaseFloatArrayElements(env, out, op, 0);
+    }
+    return n;
 }
 
 void rjc_jni_GameCore_nativePushFields(JNIEnv* env, jclass cls, jlong p, jfloat paddleX, jfloat sens, jint lang, jint state, jint level, jint score, jint lives) {

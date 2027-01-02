@@ -151,6 +151,22 @@ pub unsafe extern "C" fn rg_core_update(p: *mut GameCore, dt: f32, tx: f32, acti
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_core_rebase(p: *mut GameCore, x: f32, y: f32, z: f32) {
+    if !p.is_null() { (*p).rebase_world(rime::Vec3::new(x, y, z)); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_core_checkpoint_save(p: *mut GameCore) {
+    if !p.is_null() { (*p).save_checkpoint(); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_core_checkpoint_restore(p: *mut GameCore) -> i32 {
+    if p.is_null() { return 0; }
+    if (*p).restore_checkpoint() { 1 } else { 0 }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_core_set_sens(p: *mut GameCore, v: f32) {
     if !p.is_null() { (*p).set_sensitivity(v); }
 }
@@ -310,6 +326,45 @@ pub unsafe extern "C" fn rg_session_set_lang(p: *mut Session, v: i32) {
 #[no_mangle]
 pub unsafe extern "C" fn rg_session_set_sens(p: *mut Session, v: f32) {
     if !p.is_null() { (*p).core.set_sensitivity(v); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_parallel(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_parallel(v != 0); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_ball_ccd(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_ball_ccd(v != 0); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_mesh_floor(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_mesh_floor(v != 0); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_debug_draw(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_debug_draw(v != 0); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_aim_guide(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_aim_guide(v != 0); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_append_overlays(p: *mut Session, out: *mut f32, len: i32) {
+    if p.is_null() || out.is_null() || len < FLOATS as i32 { return; }
+    let slice = std::slice::from_raw_parts_mut(out, len as usize);
+    (*p).append_overlays(slice);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_debug_lines(p: *mut Session, out: *mut f32, cap: i32) -> i32 {
+    if p.is_null() || out.is_null() || cap <= 0 { return 0; }
+    let slice = std::slice::from_raw_parts_mut(out, cap as usize);
+    (*p).debug_lines(slice) as i32
 }
 
 #[no_mangle]

@@ -12,7 +12,7 @@ final class VulkanNative {
 
     static native long create(Surface surface);
 
-    static native int render(long handle, float[] scene, int width, int height);
+    static native int render(long handle, float[] scene, float[] lines, int lineCount, int width, int height);
 
     static native void setLighting(long handle, float glow);
 

@@ -136,6 +136,10 @@ public final class GameCore {
     private volatile boolean inNativeHook = false;
     private int deferredLoadLevel = 0;
     private boolean brickDirty = false;
+    private boolean pendingRewind = false;
+    private boolean pendingCheckpointSave = false;
+    private boolean pendingRebase = false;
+    private float pendingRebaseX = 0f, pendingRebaseY = 0f, pendingRebaseZ = 0f;
 
     private final float[] fBuf = new float[12];
     private final int[] iBuf = new int[10];
@@ -219,6 +223,50 @@ public final class GameCore {
         pushFieldsToNative();
         nativeUpdate(ptr, dt, targetX, action, this);
         syncFromNative();
+        if (pendingCheckpointSave) {
+            pendingCheckpointSave = false;
+            nativeCheckpointSave(ptr);
+        }
+        if (pendingRewind) {
+            pendingRewind = false;
+            if (nativeCheckpointRestore(ptr)) syncFromNative();
+        }
+        if (pendingRebase) {
+            pendingRebase = false;
+            nativeRebase(ptr, pendingRebaseX, pendingRebaseY, pendingRebaseZ);
+            syncFromNative();
+        }
+    }
+
+    /** 引擎 1.0 原点重定位：平移物理世界与玩法坐标；hook 内调用延迟到本次 update 结束。 */
+    public void rebaseWorld(float x, float y, float z) {
+        if (inNativeHook) {
+            pendingRebase = true;
+            pendingRebaseX = x; pendingRebaseY = y; pendingRebaseZ = z;
+            return;
+        }
+        nativeRebase(ptr, x, y, z);
+        syncFromNative();
+    }
+
+    /** 引擎 1.0 快照：手动保存检查点（含形状资产 / 网格 BVH / 复合部件与全部玩法状态）。 */
+    public void saveCheckpoint() {
+        if (inNativeHook) {
+            pendingCheckpointSave = true;
+            return;
+        }
+        nativeCheckpointSave(ptr);
+    }
+
+    /** 引擎 1.0 快照：回退到最近一次检查点（发球前自动保存）；在 hook 内调用时延迟到本次 update 结束执行。 */
+    public boolean rewind() {
+        if (inNativeHook) {
+            pendingRewind = true;
+            return true;
+        }
+        boolean ok = nativeCheckpointRestore(ptr);
+        if (ok) syncFromNative();
+        return ok;
     }
 
     public String hudText() {
@@ -442,6 +490,9 @@ public final class GameCore {
     private static native int nativeGetPopups(long ptr, float[] out, int cap);
     private static native String nativeHudText(long ptr, GameCore coreObj, String[] leftOut);
     private static native String nativeStatusText(long ptr, GameCore coreObj);
+    private static native void nativeCheckpointSave(long ptr);
+    private static native boolean nativeCheckpointRestore(long ptr);
+    private static native void nativeRebase(long ptr, float x, float y, float z);
 
     @SuppressWarnings({"deprecation", "removal"})
     @Override

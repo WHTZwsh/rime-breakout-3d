@@ -1,4 +1,5 @@
 use crate::core::GameCore;
+use rime::Vec3;
 use crate::hooks::HookBridge;
 use crate::rng::JavaRng;
 use crate::types::*;
@@ -57,6 +58,8 @@ pub struct Session {
     pub ball_shape: i32,
     pub ball_color: [f32; 3],
     pub paused: bool,
+    pub debug_draw: bool,
+    pub aim_guide: bool,
     pub touch_target: f32,
     pub launch_queued: bool,
 
@@ -86,6 +89,8 @@ impl Session {
             ball_shape: 0,
             ball_color: BALL_COLOR_DEFAULT,
             paused: false,
+            debug_draw: false,
+            aim_guide: true,
             touch_target: 0.0,
             launch_queued: false,
             particle_pool: Vec::with_capacity(256),
@@ -147,6 +152,98 @@ impl Session {
 
     pub fn set_ball_shape(&mut self, shape: i32) {
         self.ball_shape = shape.clamp(0, BALL_SHAPES - 1);
+        self.core.set_ball_shape(self.ball_shape);
+    }
+
+    pub fn set_parallel(&mut self, enabled: bool) {
+        self.core.set_parallel(enabled);
+    }
+
+    pub fn set_ball_ccd(&mut self, enabled: bool) {
+        self.core.set_ball_ccd(enabled);
+    }
+
+    pub fn set_mesh_floor(&mut self, enabled: bool) {
+        self.core.set_mesh_floor(enabled);
+    }
+
+    pub fn set_debug_draw(&mut self, enabled: bool) {
+        self.debug_draw = enabled;
+    }
+
+    pub fn set_aim_guide(&mut self, enabled: bool) {
+        self.aim_guide = enabled;
+    }
+
+    pub fn debug_lines(&self, out: &mut [f32]) -> usize {
+        self.core.debug_lines(out)
+    }
+
+    /// 叠加层：瞄准辅助线（引擎 raycast 计算至多 3 次反弹的轨迹点，以发光球面输出）。
+    pub fn append_overlays(&mut self, out: &mut [f32]) {
+        if out.len() < FLOATS { return; }
+        if self.aim_guide && self.core.state == STATE_READY {
+            self.append_aim_dots(out);
+        }
+    }
+
+    fn append_aim_dots(&mut self, out: &mut [f32]) {
+        let mut surf_count = (out[SURFACES_COUNT] as i32).max(0) as usize;
+        surf_count = surf_count.min(MAX_SURFACES);
+        if surf_count >= MAX_SURFACES { return; }
+        let bp = self.core.ball_pos;
+        if !(bp[0].is_finite() && bp[1].is_finite() && bp[2].is_finite()) { return; }
+        let bias = (-self.core.paddle_x * 0.22).clamp(-1.4, 1.4);
+        let mut dir = Vec3::new(bias, 0.0, -1.0).normalized();
+        let mut origin = Vec3::new(bp[0], bp[1], bp[2]);
+        let mut skip = self.core.ball_radius + 0.08;
+        let mut dots = 0usize;
+        let max_dots = 14usize;
+        'bounce: for _ in 0..3 {
+            let hit = self.core.world.raycast(origin + dir * skip, dir, 30.0);
+            let dist = match &hit { Some(h) => h.t + skip, None => skip + 8.0 };
+            let mut s = skip + 0.05;
+            while s < dist && dots < max_dots {
+                if surf_count >= MAX_SURFACES { break 'bounce; }
+                let p = origin + dir * s;
+                if !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()) { break 'bounce; }
+                let o = SURFACES_OFF + surf_count * SURF_STRIDE;
+                let fade = 1.0 - 0.55 * (dots as f32 / max_dots as f32);
+                out[o] = p.x;
+                out[o + 1] = p.y;
+                out[o + 2] = p.z;
+                out[o + 3] = 1.0;
+                out[o + 4] = 0.05;
+                out[o + 5] = 0.05;
+                out[o + 6] = 0.05;
+                out[o + 7] = 0.35;
+                out[o + 8] = 0.92;
+                out[o + 9] = 1.0;
+                out[o + 10] = 1.5;
+                out[o + 11] = 0.2;
+                out[o + 12] = 0.0;
+                out[o + 13] = 0.78 * fade;
+                out[o + 14] = 0.0;
+                out[o + 15] = 0.0;
+                surf_count += 1;
+                dots += 1;
+                s += 0.42;
+            }
+            match hit {
+                Some(h) => {
+                    let n = h.normal;
+                    if !(n.x.is_finite() && n.y.is_finite() && n.z.is_finite()) { break; }
+                    origin = h.point;
+                    skip = 0.02;
+                    let d2 = dir - n * (2.0 * dir.dot(n));
+                    if d2.len() <= 1e-4 { break; }
+                    dir = d2.normalized();
+                    if dir.dot(n) > 0.0 { dir = dir * -1.0; }
+                }
+                None => break,
+            }
+        }
+        out[SURFACES_COUNT] = surf_count as f32;
     }
 
     pub fn set_ball_color(&mut self, r: f32, g: f32, b: f32) {

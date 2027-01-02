@@ -71,6 +71,13 @@ public final class GameSession {
     public volatile float sensitivity = GameCore.SENS_DEFAULT;
     public volatile boolean showFps = false;
     public volatile int fpsLimit = 60; // 0 = 不限制
+    // 引擎 1.0 物理开关（默认与 Rust GameCore 构造时一致）
+    public volatile boolean parallelSolve = false;
+    public volatile boolean meshFloor = false;
+    public volatile boolean ballCcd = false;
+    public volatile boolean debugDraw = false;
+    public volatile boolean aimGuide = true;
+    private final float[] debugLineBuf = new float[8192];
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
 
@@ -86,6 +93,11 @@ public final class GameSession {
     private boolean appliedLighting = true;
     private boolean appliedPaddleTrail = true;
     private boolean appliedPaused = false;
+    private boolean appliedParallel = false;
+    private boolean appliedMeshFloor = false;
+    private boolean appliedBallCcd = false;
+    private boolean appliedDebugDraw = false;
+    private boolean appliedAimGuide = true;
     private int appliedLanguage = 1;
     private float appliedSensitivity = GameCore.SENS_DEFAULT;
     private int appliedPaddleColor = -1;
@@ -174,6 +186,36 @@ public final class GameSession {
         ballColor = argb;
     }
 
+    public void setParallelSolve(boolean value) {
+        parallelSolve = value;
+    }
+
+    public void setMeshFloor(boolean value) {
+        meshFloor = value;
+    }
+
+    public void setBallCcd(boolean value) {
+        ballCcd = value;
+    }
+
+    public void setDebugDraw(boolean value) {
+        debugDraw = value;
+    }
+
+    public void setAimGuide(boolean value) {
+        aimGuide = value;
+    }
+
+    /** 引擎 1.0 调试线框（每 6 个 float 一条线段）；仅 debugDraw 开启时向 native 拉取，返回写入的 float 数。 */
+    public int debugLines(float[] out) {
+        if (destroyed || sessionPtr == 0L || !debugDraw) return 0;
+        return nativeSessionDebugLines(sessionPtr, out);
+    }
+
+    public int debugLines() {
+        return debugLines(debugLineBuf);
+    }
+
     public boolean isPaddleTrail() {
         return paddleTrail;
     }
@@ -195,6 +237,31 @@ public final class GameSession {
         if (p != appliedPaused) {
             appliedPaused = p;
             nativeSessionSetPaused(sessionPtr, p);
+        }
+        boolean par = parallelSolve;
+        if (par != appliedParallel) {
+            appliedParallel = par;
+            nativeSessionSetParallel(sessionPtr, par);
+        }
+        boolean mf = meshFloor;
+        if (mf != appliedMeshFloor) {
+            appliedMeshFloor = mf;
+            nativeSessionSetMeshFloor(sessionPtr, mf);
+        }
+        boolean ccd = ballCcd;
+        if (ccd != appliedBallCcd) {
+            appliedBallCcd = ccd;
+            nativeSessionSetBallCcd(sessionPtr, ccd);
+        }
+        boolean dd = debugDraw;
+        if (dd != appliedDebugDraw) {
+            appliedDebugDraw = dd;
+            nativeSessionSetDebugDraw(sessionPtr, dd);
+        }
+        boolean ag = aimGuide;
+        if (ag != appliedAimGuide) {
+            appliedAimGuide = ag;
+            nativeSessionSetAimGuide(sessionPtr, ag);
         }
         int lang = language;
         if (lang != appliedLanguage) {
@@ -351,6 +418,7 @@ public final class GameSession {
             rt.renderScene(out);
         }
         nativeSessionAppendTrail(sessionPtr, out);
+        nativeSessionAppendOverlays(sessionPtr, out);
     }
 
     private void syncParticles() {
@@ -401,6 +469,13 @@ public final class GameSession {
     private static native void nativeSessionPackScene(long ptr, float[] out);
     private static native void nativeSessionAppendTrail(long ptr, float[] out);
     private static native int nativeSessionParticles(long ptr, float[] out, int cap);
+    private static native void nativeSessionSetParallel(long ptr, boolean v);
+    private static native void nativeSessionSetBallCcd(long ptr, boolean v);
+    private static native void nativeSessionSetMeshFloor(long ptr, boolean v);
+    private static native void nativeSessionSetDebugDraw(long ptr, boolean v);
+    private static native void nativeSessionSetAimGuide(long ptr, boolean v);
+    private static native void nativeSessionAppendOverlays(long ptr, float[] out);
+    private static native int nativeSessionDebugLines(long ptr, float[] out);
 
     @SuppressWarnings({"deprecation", "removal"})
     @Override

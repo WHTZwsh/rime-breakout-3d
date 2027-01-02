@@ -92,6 +92,11 @@ public final class MainActivity extends Activity
     private boolean showFps = false;
     private int fpsLimit = 60;
     private int renderQuality = 2;
+    private boolean parallelSolve = false;
+    private boolean meshFloor = false;
+    private boolean ballCcd = false;
+    private boolean debugDraw = false;
+    private boolean aimGuide = true;
     private int lang = 1;
     private int langSetting = LANG_EN;
     private float sens = GameCore.SENS_DEFAULT;
@@ -285,6 +290,11 @@ public final class MainActivity extends Activity
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
+        parallelSolve = prefs.getBoolean("parallel_solve", false);
+        meshFloor = prefs.getBoolean("mesh_floor", false);
+        ballCcd = prefs.getBoolean("ball_ccd", false);
+        debugDraw = prefs.getBoolean("debug_draw", false);
+        aimGuide = prefs.getBoolean("aim_guide", true);
         popupFont = prefs.getInt("popup_font", 0);
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
@@ -308,6 +318,11 @@ public final class MainActivity extends Activity
         session.setBallColor(ballColor);
         session.setShowFps(showFps);
         session.setFpsLimit(fpsLimit);
+        session.setParallelSolve(parallelSolve);
+        session.setMeshFloor(meshFloor);
+        session.setBallCcd(ballCcd);
+        session.setDebugDraw(debugDraw);
+        session.setAimGuide(aimGuide);
         mods = new ModRuntime(new File(getFilesDir(), "rime"));
         ModRuntime.setToastSink(new ModRuntime.ToastSink() {
             @Override
@@ -617,6 +632,71 @@ public final class MainActivity extends Activity
         } catch (Throwable ignored) {
             // 受限环境不支持组件状态切换时保留偏好，下次启动再同步
         }
+    }
+
+    @Override
+    public boolean parallelSolve() {
+        return parallelSolve;
+    }
+
+    @Override
+    public void applyParallelSolve(boolean value) {
+        parallelSolve = value;
+        prefs.edit().putBoolean("parallel_solve", parallelSolve).apply();
+        session.setParallelSolve(parallelSolve);
+        refreshUi();
+    }
+
+    @Override
+    public boolean meshFloor() {
+        return meshFloor;
+    }
+
+    @Override
+    public void applyMeshFloor(boolean value) {
+        meshFloor = value;
+        prefs.edit().putBoolean("mesh_floor", meshFloor).apply();
+        session.setMeshFloor(meshFloor);
+        refreshUi();
+    }
+
+    @Override
+    public boolean ballCcd() {
+        return ballCcd;
+    }
+
+    @Override
+    public void applyBallCcd(boolean value) {
+        ballCcd = value;
+        prefs.edit().putBoolean("ball_ccd", ballCcd).apply();
+        session.setBallCcd(ballCcd);
+        refreshUi();
+    }
+
+    @Override
+    public boolean debugDraw() {
+        return debugDraw;
+    }
+
+    @Override
+    public void applyDebugDraw(boolean value) {
+        debugDraw = value;
+        prefs.edit().putBoolean("debug_draw", debugDraw).apply();
+        session.setDebugDraw(debugDraw);
+        refreshUi();
+    }
+
+    @Override
+    public boolean aimGuide() {
+        return aimGuide;
+    }
+
+    @Override
+    public void applyAimGuide(boolean value) {
+        aimGuide = value;
+        prefs.edit().putBoolean("aim_guide", aimGuide).apply();
+        session.setAimGuide(aimGuide);
+        refreshUi();
     }
 
     @Override
