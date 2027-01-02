@@ -99,8 +99,12 @@ public final class SettingsUi {
     private static final String[] QUALITY_LABELS_EN = {"Fast", "Balanced", "HD", "Ultra"};
     private static final String[] PADDLE_COLOR_NAMES_ZH = {"青", "白", "粉", "金", "绿", "紫"};
     private static final String[] PADDLE_COLOR_NAMES_EN = {"Cyan", "White", "Pink", "Gold", "Mint", "Violet"};
-    private static final String[] BALL_SHAPE_NAMES_ZH = {"球体", "立方体", "八面体", "圆环"};
-    private static final String[] BALL_SHAPE_NAMES_EN = {"Sphere", "Cube", "Octahedron", "Torus"};
+    private static final String[] BALL_SHAPE_NAMES_ZH = {
+            "球体", "立方体", "八面体", "圆环", "圆柱体", "圆锥体", "胶囊体", "星形", "二十面体", "钻石"
+    };
+    private static final String[] BALL_SHAPE_NAMES_EN = {
+            "Sphere", "Cube", "Octahedron", "Torus", "Cylinder", "Cone", "Capsule", "Star", "Icosahedron", "Diamond"
+    };
     private static final String[] BALL_COLOR_NAMES_ZH = {"冰白", "青", "粉", "金", "绿", "紫", "橙", "红"};
     private static final String[] BALL_COLOR_NAMES_EN = {"Frost", "Cyan", "Pink", "Gold", "Mint", "Violet", "Amber", "Red"};
     private static final int BALL_SIZE_STEPS = 26; // 0.16–0.42，步进 0.01
@@ -993,26 +997,8 @@ public final class SettingsUi {
         controlsCard.addView(dlgBallAppearLabel, Md3.cardLp(ctx, 16));
 
         dlgBallShapeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
-        dlgBallShapePills = new TextView[GameCore.BALL_SHAPES];
-        for (int i = 0; i < GameCore.BALL_SHAPES; i++) {
-            final int idx = i;
-            TextView pill = Md3.chip(ctx, ballShapeName(idx), host.ballShape() == idx, 10.5f);
-            pill.setSingleLine(true);
-            pill.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    host.applyBallShape(idx);
-                    if (dlgBallShapePills != null) {
-                        for (int k = 0; k < dlgBallShapePills.length; k++) {
-                            styleBallShapePill(dlgBallShapePills[k], k);
-                        }
-                    }
-                }
-            });
-            dlgBallShapePills[i] = pill;
-        }
-        controlsCard.addView(Md3.rowScrollable(ctx, dlgBallShapeLabel, evenChipRow(dlgBallShapePills)),
-                Md3.cardLp(ctx, 8));
+        controlsCard.addView(dlgBallShapeLabel, Md3.cardLp(ctx, 8));
+        controlsCard.addView(buildBallShapeGrid(), Md3.cardLp(ctx, 4));
 
         dlgBallColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
         controlsCard.addView(dlgBallColorLabel, Md3.cardLp(ctx, 10));
@@ -1068,11 +1054,75 @@ public final class SettingsUi {
         return Math.max(0, Math.min(BALL_SIZE_STEPS, p));
     }
 
+    /** 英文名较长者缩小字号，保证窄屏三列与漫画主题大写 / 字距下不截断。 */
+    private float ballShapeChipSp(int idx) {
+        if (host.lang() != 1) return 10.5f;
+        int len = BALL_SHAPE_NAMES_EN[idx].length();
+        if (len >= 11) return 8.0f;
+        if (len >= 10) return 8.5f;
+        if (len >= 8) return 9.0f;
+        return 9.5f;
+    }
+
     private void styleBallShapePill(TextView v, int idx) {
         if (v == null) return;
-        Md3.styleChip(v, host.ballShape() == idx, 10.5f);
+        Md3.styleChip(v, host.ballShape() == idx, ballShapeChipSp(idx));
+        if (Md3.STYLE == Theme.STYLE_COMIC) {
+            v.setLetterSpacing(host.lang() == 1 ? 0.01f : 0.03f);
+        }
         v.setText(ballShapeName(idx));
         v.setContentDescription(ballShapeName(idx));
+    }
+
+    /** 球体形状网格：每行 3 项等宽排布（共 10 种形状），窄屏英文最长词也不截断。 */
+    private LinearLayout buildBallShapeGrid() {
+        LinearLayout grid = new LinearLayout(ctx);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        dlgBallShapePills = new TextView[Math.min(GameCore.BALL_SHAPES, BALL_SHAPE_NAMES_ZH.length)];
+        int cols = 3;
+        int sh = dp(Md3.CHIP_SHADOW_DP);
+        int gap = dp(5);
+        for (int i = 0; i < dlgBallShapePills.length; i += cols) {
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int j = i; j < i + cols; j++) {
+                if (j < dlgBallShapePills.length) {
+                    final int idx = j;
+                    TextView pill = Md3.chip(ctx, ballShapeName(idx), host.ballShape() == idx, ballShapeChipSp(idx));
+                    pill.setMinWidth(0);
+                    pill.setSingleLine(true);
+                    pill.setPadding(dp(2), dp(6), dp(2) + sh, dp(6) + sh);
+                    pill.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            host.applyBallShape(idx);
+                            if (dlgBallShapePills != null) {
+                                for (int k = 0; k < dlgBallShapePills.length; k++) {
+                                    styleBallShapePill(dlgBallShapePills[k], k);
+                                }
+                            }
+                        }
+                    });
+                    styleBallShapePill(pill, idx);
+                    dlgBallShapePills[j] = pill;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+                    if (j > i) lp.leftMargin = gap;
+                    row.addView(pill, lp);
+                } else {
+                    View spacer = new View(ctx);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 1, 1f);
+                    if (j > i) lp.leftMargin = gap;
+                    row.addView(spacer, lp);
+                }
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) rlp.topMargin = gap;
+            grid.addView(row, rlp);
+        }
+        return grid;
     }
 
     private void styleBallColorPill(TextView v, int idx) {

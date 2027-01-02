@@ -81,6 +81,10 @@ fn ball_appearance_propagates_to_scene_tail() {
     assert_eq!(s.ball_shape, 0);
     s.set_ball_shape(3);
     assert_eq!(s.ball_shape, 3);
+    s.set_ball_shape(9);
+    assert_eq!(s.ball_shape, 9);
+    s.set_ball_shape(10);
+    assert_eq!(s.ball_shape, 9);
     s.set_ball_color(0.0, 0.0, 0.0);
     assert!((s.ball_color[0] - BALL_COLOR_DEFAULT[0]).abs() < 1e-6);
     s.set_ball_color(2.0, -1.0, 0.5);

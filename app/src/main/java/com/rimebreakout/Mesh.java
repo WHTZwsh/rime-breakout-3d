@@ -302,6 +302,280 @@ final class Mesh {
         return new Mesh(p, n, ind);
     }
 
+    /** 网格构造辅助：顺序累积顶点与三角形索引。 */
+    private static final class Builder {
+        private float[] p = new float[512 * 3];
+        private float[] n = new float[512 * 3];
+        private short[] ind = new short[1024];
+        private int vc = 0;
+        private int ic = 0;
+
+        int vert(float x, float y, float z, float nx, float ny, float nz) {
+            if (vc >= p.length / 3) {
+                float[] np = new float[p.length * 2];
+                float[] nn = new float[n.length * 2];
+                System.arraycopy(p, 0, np, 0, p.length);
+                System.arraycopy(n, 0, nn, 0, n.length);
+                p = np;
+                n = nn;
+            }
+            p[vc * 3] = x;
+            p[vc * 3 + 1] = y;
+            p[vc * 3 + 2] = z;
+            n[vc * 3] = nx;
+            n[vc * 3 + 1] = ny;
+            n[vc * 3 + 2] = nz;
+            return vc++;
+        }
+
+        void tri(int a, int b, int c) {
+            if (ic + 3 > ind.length) {
+                short[] ni = new short[ind.length * 2];
+                System.arraycopy(ind, 0, ni, 0, ind.length);
+                ind = ni;
+            }
+            ind[ic++] = (short) a;
+            ind[ic++] = (short) b;
+            ind[ic++] = (short) c;
+        }
+
+        void quad(int a, int b, int c, int d) {
+            tri(a, b, c);
+            tri(a, c, d);
+        }
+
+        /** 添加独立三角面：按需翻转绕序保证法线与面朝外，返回平面法线。 */
+        float[] addFlatTri(float[] a, float[] b, float[] c, float[] center) {
+            float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+            float wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+            float nx = uy * wz - uz * wy;
+            float ny = uz * wx - ux * wz;
+            float nz = ux * wy - uy * wx;
+            float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (len < 1e-9f) len = 1f;
+            nx /= len; ny /= len; nz /= len;
+            float fx = (a[0] + b[0] + c[0]) / 3f - center[0];
+            float fy = (a[1] + b[1] + c[1]) / 3f - center[1];
+            float fz = (a[2] + b[2] + c[2]) / 3f - center[2];
+            int i1 = 1, i2 = 2;
+            if (nx * fx + ny * fy + nz * fz < 0f) {
+                nx = -nx; ny = -ny; nz = -nz;
+                i1 = 2; i2 = 1;
+            }
+            float[][] src = {a, b, c};
+            float[][] use = {src[0], src[i1], src[i2]};
+            int base = vc;
+            for (int k = 0; k < 3; k++) {
+                vert(use[k][0], use[k][1], use[k][2], nx, ny, nz);
+            }
+            tri(base, base + 1, base + 2);
+            return new float[]{nx, ny, nz};
+        }
+
+        Mesh build() {
+            float[] pp = new float[vc * 3];
+            float[] nn = new float[vc * 3];
+            short[] ii = new short[ic];
+            System.arraycopy(p, 0, pp, 0, pp.length);
+            System.arraycopy(n, 0, nn, 0, nn.length);
+            System.arraycopy(ind, 0, ii, 0, ii.length);
+            return new Mesh(pp, nn, ii);
+        }
+    }
+
+    /** 圆柱体：Y 轴方向，半径 0.35、半高 0.355（外接半径 0.5），侧面平滑、端盖平面。 */
+    static Mesh cylinder(int seg) {
+        final float r = 0.35f;
+        final float h = 0.355f;
+        Builder b = new Builder();
+        int side = b.vc;
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * Math.PI * j / seg;
+            float ca = (float) Math.cos(a);
+            float sa = (float) Math.sin(a);
+            b.vert(ca * r, h, sa * r, ca, 0f, sa);
+            b.vert(ca * r, -h, sa * r, ca, 0f, sa);
+        }
+        for (int j = 0; j < seg; j++) {
+            int a = side + j * 2;
+            int c = a + 2;
+            b.quad(a, c, c + 1, a + 1);
+        }
+        for (int cap = 0; cap < 2; cap++) {
+            float y = cap == 0 ? h : -h;
+            float ny = cap == 0 ? 1f : -1f;
+            int center = b.vert(0f, y, 0f, 0f, ny, 0f);
+            int ring = b.vc;
+            for (int j = 0; j <= seg; j++) {
+                double a = 2.0 * Math.PI * j / seg;
+                b.vert((float) Math.cos(a) * r, y, (float) Math.sin(a) * r, 0f, ny, 0f);
+            }
+            for (int j = 0; j < seg; j++) {
+                if (cap == 0) b.tri(center, ring + j + 1, ring + j);
+                else b.tri(center, ring + j, ring + j + 1);
+            }
+        }
+        return b.build();
+    }
+
+    /** 圆锥体：底半径 0.40、顶点 y=+0.5、底面 y=-0.30（外接半径 0.5），侧面平滑、底面平面。 */
+    static Mesh cone(int seg) {
+        final float R = 0.40f;
+        final float topY = 0.5f;
+        final float botY = -0.30f;
+        final float H = topY - botY;
+        final float nl = (float) Math.sqrt(H * H + R * R);
+        Builder b = new Builder();
+        int apex = b.vert(0f, topY, 0f, R / nl, H / nl, 0f);
+        int side = b.vc;
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * Math.PI * j / seg;
+            float ca = (float) Math.cos(a);
+            float sa = (float) Math.sin(a);
+            b.vert(ca * R, botY, sa * R, ca * H / nl, R / nl, sa * H / nl);
+        }
+        for (int j = 0; j < seg; j++) {
+            b.tri(apex, side + j + 1, side + j);
+        }
+        int center = b.vert(0f, botY, 0f, 0f, -1f, 0f);
+        int ring = b.vc;
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * Math.PI * j / seg;
+            b.vert((float) Math.cos(a) * R, botY, (float) Math.sin(a) * R, 0f, -1f, 0f);
+        }
+        for (int j = 0; j < seg; j++) {
+            b.tri(center, ring + j, ring + j + 1);
+        }
+        return b.build();
+    }
+
+    /** 胶囊体：柱半径 0.32、柱半高 0.18，两端半球帽，总高 1.0。 */
+    static Mesh capsule(int seg, int capLat) {
+        final float r = 0.32f;
+        final float h = 0.18f;
+        Builder b = new Builder();
+        // 上半球帽（顶点 -> 赤道）
+        for (int i = 0; i <= capLat; i++) {
+            double phi = Math.PI * 0.5 * i / capLat;
+            float sp = (float) Math.sin(phi);
+            float cp = (float) Math.cos(phi);
+            for (int j = 0; j <= seg; j++) {
+                double a = 2.0 * Math.PI * j / seg;
+                float nx = cp * (float) Math.cos(a);
+                float ny = sp;
+                float nz = cp * (float) Math.sin(a);
+                b.vert(nx * r, h + ny * r, nz * r, nx, ny, nz);
+            }
+        }
+        // 下半球帽（赤道 -> 底点）
+        int lower = b.vc;
+        for (int i = 0; i <= capLat; i++) {
+            double phi = Math.PI * 0.5 * i / capLat;
+            float sp = (float) Math.sin(phi);
+            float cp = (float) Math.cos(phi);
+            for (int j = 0; j <= seg; j++) {
+                double a = 2.0 * Math.PI * j / seg;
+                float nx = cp * (float) Math.cos(a);
+                float ny = -sp;
+                float nz = cp * (float) Math.sin(a);
+                b.vert(nx * r, -h + ny * r, nz * r, nx, ny, nz);
+            }
+        }
+        int cols = seg + 1;
+        int upperEq = 0; // 上半球第 0 行为赤道（phi=0）
+        for (int j = 0; j < seg; j++) {
+            // 中段圆柱侧面（上赤道 -> 下赤道）
+            int ua = upperEq + j;
+            int ub = ua + 1;
+            int la = lower + j;
+            int lb = la + 1;
+            b.tri(ua, la, lb);
+            b.tri(ua, lb, ub);
+            // 上半球
+            for (int i = 0; i < capLat; i++) {
+                int a = i * cols + j;
+                int d = (i + 1) * cols + j;
+                b.quad(a, d, d + 1, a + 1);
+            }
+            // 下半球（注意自下而上排列，反向绕序保持外法线）
+            for (int i = 0; i < capLat; i++) {
+                int a = lower + i * cols + j;
+                int d = lower + (i + 1) * cols + j;
+                b.quad(a + 1, d + 1, d, a);
+            }
+        }
+        return b.build();
+    }
+
+    /** 星形（星形八面体）：正八面体 8 个面各伸出尖刺，顶点距离 0.5。 */
+    static Mesh star() {
+        float[][] ov = {
+                {0.30f, 0f, 0f}, {-0.30f, 0f, 0f}, {0f, 0.30f, 0f},
+                {0f, -0.30f, 0f}, {0f, 0f, 0.30f}, {0f, 0f, -0.30f}
+        };
+        int[][] faces = {
+                {0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+                {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}
+        };
+        Builder b = new Builder();
+        float[] center = {0f, 0f, 0f};
+        for (int f = 0; f < 8; f++) {
+            float[] a = ov[faces[f][0]];
+            float[] c1 = ov[faces[f][1]];
+            float[] c2 = ov[faces[f][2]];
+            float cx = a[0] + c1[0] + c2[0];
+            float cy = a[1] + c1[1] + c2[1];
+            float cz = a[2] + c1[2] + c2[2];
+            float len = (float) Math.sqrt(cx * cx + cy * cy + cz * cz);
+            float[] apex = {cx / len * 0.5f, cy / len * 0.5f, cz / len * 0.5f};
+            b.addFlatTri(a, c1, apex, center);
+            b.addFlatTri(c1, c2, apex, center);
+            b.addFlatTri(c2, a, apex, center);
+        }
+        return b.build();
+    }
+
+    /** 正二十面体：12 顶点 20 平面三角形，外接半径 0.5。 */
+    static Mesh icosahedron() {
+        final float phi = (1f + (float) Math.sqrt(5f)) / 2f;
+        final float s = 0.5f / (float) Math.sqrt(1f + phi * phi);
+        float[][] v = {
+                {-s, phi * s, 0f}, {s, phi * s, 0f}, {-s, -phi * s, 0f}, {s, -phi * s, 0f},
+                {0f, -s, phi * s}, {0f, s, phi * s}, {0f, -s, -phi * s}, {0f, s, -phi * s},
+                {phi * s, 0f, -s}, {phi * s, 0f, s}, {-phi * s, 0f, -s}, {-phi * s, 0f, s}
+        };
+        int[][] faces = {
+                {0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11},
+                {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8},
+                {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9},
+                {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}
+        };
+        Builder b = new Builder();
+        float[] center = {0f, 0f, 0f};
+        for (int f = 0; f < 20; f++) {
+            b.addFlatTri(v[faces[f][0]], v[faces[f][1]], v[faces[f][2]], center);
+        }
+        return b.build();
+    }
+
+    /** 钻石（双锥）：8 边棱面，顶 / 底点 y=±0.5，腰环半径 0.38，平面切割法线。 */
+    static Mesh diamond(int seg) {
+        final float r = 0.38f;
+        Builder b = new Builder();
+        float[] center = {0f, 0f, 0f};
+        float[] top = {0f, 0.5f, 0f};
+        float[] bot = {0f, -0.5f, 0f};
+        for (int j = 0; j < seg; j++) {
+            double a0 = 2.0 * Math.PI * j / seg;
+            double a1 = 2.0 * Math.PI * (j + 1) / seg;
+            float[] p0 = {(float) Math.cos(a0) * r, 0f, (float) Math.sin(a0) * r};
+            float[] p1 = {(float) Math.cos(a1) * r, 0f, (float) Math.sin(a1) * r};
+            b.addFlatTri(top, p0, p1, center);
+            b.addFlatTri(bot, p1, p0, center);
+        }
+        return b.build();
+    }
+
     static Mesh plane() {
         float[] p = {-0.5f, 0f, -0.5f, 0.5f, 0f, -0.5f, 0.5f, 0f, 0.5f, -0.5f, 0f, 0.5f};
         float[] n = {0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f};

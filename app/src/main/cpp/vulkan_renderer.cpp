@@ -136,6 +136,12 @@ struct Ctx {
     Mesh disc;
     Mesh octa;
     Mesh torus;
+    Mesh cylinder;
+    Mesh cone;
+    Mesh capsule;
+    Mesh star;
+    Mesh icosa;
+    Mesh diamond;
 };
 
 static inline float vdot(const float a[3], const float b[3]) {
@@ -832,6 +838,228 @@ static void build_torus(std::vector<float>& v, std::vector<uint16_t>& idx, int m
     }
 }
 
+static void push_flat_tri(std::vector<float>& v, std::vector<uint16_t>& idx,
+                          const float a[3], const float b[3], const float c[3]) {
+    float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    float wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    float nx = uy * wz - uz * wy;
+    float ny = uz * wx - ux * wz;
+    float nz = ux * wy - uy * wx;
+    float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+    if (len < 1e-9f) len = 1.0f;
+    nx /= len; ny /= len; nz /= len;
+    float cx = a[0] + b[0] + c[0];
+    float cy = a[1] + b[1] + c[1];
+    float cz = a[2] + b[2] + c[2];
+    if (nx * cx + ny * cy + nz * cz < 0.0f) { nx = -nx; ny = -ny; nz = -nz; }
+    uint16_t base = (uint16_t) (v.size() / 6);
+    push_vert(v, a[0], a[1], a[2], nx, ny, nz);
+    push_vert(v, b[0], b[1], b[2], nx, ny, nz);
+    push_vert(v, c[0], c[1], c[2], nx, ny, nz);
+    idx.push_back(base);
+    idx.push_back((uint16_t) (base + 1));
+    idx.push_back((uint16_t) (base + 2));
+}
+
+static void build_cylinder(std::vector<float>& v, std::vector<uint16_t>& idx, int seg) {
+    const float r = 0.35f;
+    const float h = 0.355f;
+    uint16_t side = (uint16_t) (v.size() / 6);
+    for (int j = 0; j <= seg; j++) {
+        double a = 2.0 * 3.14159265358979323846 * j / seg;
+        float ca = (float) std::cos(a);
+        float sa = (float) std::sin(a);
+        push_vert(v, ca * r, h, sa * r, ca, 0.0f, sa);
+        push_vert(v, ca * r, -h, sa * r, ca, 0.0f, sa);
+    }
+    for (int j = 0; j < seg; j++) {
+        uint16_t a = (uint16_t) (side + j * 2);
+        uint16_t c = (uint16_t) (a + 2);
+        idx.push_back(a);
+        idx.push_back(c);
+        idx.push_back((uint16_t) (c + 1));
+        idx.push_back(a);
+        idx.push_back((uint16_t) (c + 1));
+        idx.push_back((uint16_t) (a + 1));
+    }
+    for (int cap = 0; cap < 2; cap++) {
+        float y = cap == 0 ? h : -h;
+        float ny = cap == 0 ? 1.0f : -1.0f;
+        uint16_t center = (uint16_t) (v.size() / 6);
+        push_vert(v, 0.0f, y, 0.0f, 0.0f, ny, 0.0f);
+        uint16_t ring = (uint16_t) (v.size() / 6);
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * 3.14159265358979323846 * j / seg;
+            push_vert(v, (float) std::cos(a) * r, y, (float) std::sin(a) * r, 0.0f, ny, 0.0f);
+        }
+        for (int j = 0; j < seg; j++) {
+            idx.push_back(center);
+            if (cap == 0) {
+                idx.push_back((uint16_t) (ring + j + 1));
+                idx.push_back((uint16_t) (ring + j));
+            } else {
+                idx.push_back((uint16_t) (ring + j));
+                idx.push_back((uint16_t) (ring + j + 1));
+            }
+        }
+    }
+}
+
+static void build_cone(std::vector<float>& v, std::vector<uint16_t>& idx, int seg) {
+    const float R = 0.40f;
+    const float topY = 0.5f;
+    const float botY = -0.30f;
+    const float H = topY - botY;
+    const float nl = std::sqrt(H * H + R * R);
+    uint16_t apex = (uint16_t) (v.size() / 6);
+    push_vert(v, 0.0f, topY, 0.0f, R / nl, H / nl, 0.0f);
+    uint16_t side = (uint16_t) (v.size() / 6);
+    for (int j = 0; j <= seg; j++) {
+        double a = 2.0 * 3.14159265358979323846 * j / seg;
+        float ca = (float) std::cos(a);
+        float sa = (float) std::sin(a);
+        push_vert(v, ca * R, botY, sa * R, ca * H / nl, R / nl, sa * H / nl);
+    }
+    for (int j = 0; j < seg; j++) {
+        idx.push_back(apex);
+        idx.push_back((uint16_t) (side + j + 1));
+        idx.push_back((uint16_t) (side + j));
+    }
+    uint16_t center = (uint16_t) (v.size() / 6);
+    push_vert(v, 0.0f, botY, 0.0f, 0.0f, -1.0f, 0.0f);
+    uint16_t ring = (uint16_t) (v.size() / 6);
+    for (int j = 0; j <= seg; j++) {
+        double a = 2.0 * 3.14159265358979323846 * j / seg;
+        push_vert(v, (float) std::cos(a) * R, botY, (float) std::sin(a) * R, 0.0f, -1.0f, 0.0f);
+    }
+    for (int j = 0; j < seg; j++) {
+        idx.push_back(center);
+        idx.push_back((uint16_t) (ring + j));
+        idx.push_back((uint16_t) (ring + j + 1));
+    }
+}
+
+static void build_capsule(std::vector<float>& v, std::vector<uint16_t>& idx, int seg, int capLat) {
+    const float r = 0.32f;
+    const float h = 0.18f;
+    int cols = seg + 1;
+    uint16_t top = (uint16_t) (v.size() / 6);
+    for (int i = 0; i <= capLat; i++) {
+        double phi = 3.14159265358979323846 * 0.5 * i / capLat;
+        float sp = (float) std::sin(phi);
+        float cp = (float) std::cos(phi);
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * 3.14159265358979323846 * j / seg;
+            float nx = cp * (float) std::cos(a);
+            float ny = sp;
+            float nz = cp * (float) std::sin(a);
+            push_vert(v, nx * r, h + ny * r, nz * r, nx, ny, nz);
+        }
+    }
+    uint16_t lower = (uint16_t) (v.size() / 6);
+    for (int i = 0; i <= capLat; i++) {
+        double phi = 3.14159265358979323846 * 0.5 * i / capLat;
+        float sp = (float) std::sin(phi);
+        float cp = (float) std::cos(phi);
+        for (int j = 0; j <= seg; j++) {
+            double a = 2.0 * 3.14159265358979323846 * j / seg;
+            float nx = cp * (float) std::cos(a);
+            float ny = -sp;
+            float nz = cp * (float) std::sin(a);
+            push_vert(v, nx * r, -h + ny * r, nz * r, nx, ny, nz);
+        }
+    }
+    for (int j = 0; j < seg; j++) {
+        uint16_t ua = (uint16_t) (top + j); // 上半球第 0 行为赤道（phi=0）
+        uint16_t ub = (uint16_t) (ua + 1);
+        uint16_t la = (uint16_t) (lower + j);
+        uint16_t lb = (uint16_t) (la + 1);
+        idx.push_back(ua);
+        idx.push_back(la);
+        idx.push_back(lb);
+        idx.push_back(ua);
+        idx.push_back(lb);
+        idx.push_back(ub);
+        for (int i = 0; i < capLat; i++) {
+            uint16_t a = (uint16_t) (top + i * cols + j);
+            uint16_t d = (uint16_t) (a + cols);
+            idx.push_back(a);
+            idx.push_back(d);
+            idx.push_back((uint16_t) (d + 1));
+            idx.push_back(a);
+            idx.push_back((uint16_t) (d + 1));
+            idx.push_back((uint16_t) (a + 1));
+        }
+        for (int i = 0; i < capLat; i++) {
+            uint16_t a = (uint16_t) (lower + i * cols + j);
+            uint16_t d = (uint16_t) (a + cols);
+            idx.push_back((uint16_t) (a + 1));
+            idx.push_back((uint16_t) (d + 1));
+            idx.push_back(d);
+            idx.push_back((uint16_t) (a + 1));
+            idx.push_back(d);
+            idx.push_back(a);
+        }
+    }
+}
+
+static void build_star(std::vector<float>& v, std::vector<uint16_t>& idx) {
+    const float ov[6][3] = {
+        {0.30f, 0.0f, 0.0f}, {-0.30f, 0.0f, 0.0f}, {0.0f, 0.30f, 0.0f},
+        {0.0f, -0.30f, 0.0f}, {0.0f, 0.0f, 0.30f}, {0.0f, 0.0f, -0.30f}
+    };
+    const int faces[8][3] = {
+        {0, 2, 4}, {2, 1, 4}, {1, 3, 4}, {3, 0, 4},
+        {2, 0, 5}, {1, 2, 5}, {3, 1, 5}, {0, 3, 5}
+    };
+    for (int f = 0; f < 8; f++) {
+        const float* a = ov[faces[f][0]];
+        const float* b = ov[faces[f][1]];
+        const float* c = ov[faces[f][2]];
+        float cx = a[0] + b[0] + c[0];
+        float cy = a[1] + b[1] + c[1];
+        float cz = a[2] + b[2] + c[2];
+        float len = std::sqrt(cx * cx + cy * cy + cz * cz);
+        float apex[3] = {cx / len * 0.5f, cy / len * 0.5f, cz / len * 0.5f};
+        push_flat_tri(v, idx, a, b, apex);
+        push_flat_tri(v, idx, b, c, apex);
+        push_flat_tri(v, idx, c, a, apex);
+    }
+}
+
+static void build_icosahedron(std::vector<float>& v, std::vector<uint16_t>& idx) {
+    const float phi = (1.0f + std::sqrt(5.0f)) / 2.0f;
+    const float s = 0.5f / std::sqrt(1.0f + phi * phi);
+    const float verts[12][3] = {
+        {-s, phi * s, 0.0f}, {s, phi * s, 0.0f}, {-s, -phi * s, 0.0f}, {s, -phi * s, 0.0f},
+        {0.0f, -s, phi * s}, {0.0f, s, phi * s}, {0.0f, -s, -phi * s}, {0.0f, s, -phi * s},
+        {phi * s, 0.0f, -s}, {phi * s, 0.0f, s}, {-phi * s, 0.0f, -s}, {-phi * s, 0.0f, s}
+    };
+    const int faces[20][3] = {
+        {0, 11, 5}, {0, 5, 1}, {0, 1, 7}, {0, 7, 10}, {0, 10, 11},
+        {1, 5, 9}, {5, 11, 4}, {11, 10, 2}, {10, 7, 6}, {7, 1, 8},
+        {3, 9, 4}, {3, 4, 2}, {3, 2, 6}, {3, 6, 8}, {3, 8, 9},
+        {4, 9, 5}, {2, 4, 11}, {6, 2, 10}, {8, 6, 7}, {9, 8, 1}
+    };
+    for (int f = 0; f < 20; f++) {
+        push_flat_tri(v, idx, verts[faces[f][0]], verts[faces[f][1]], verts[faces[f][2]]);
+    }
+}
+
+static void build_diamond(std::vector<float>& v, std::vector<uint16_t>& idx, int seg) {
+    const float r = 0.38f;
+    const float top[3] = {0.0f, 0.5f, 0.0f};
+    const float bot[3] = {0.0f, -0.5f, 0.0f};
+    for (int j = 0; j < seg; j++) {
+        double a0 = 2.0 * 3.14159265358979323846 * j / seg;
+        double a1 = 2.0 * 3.14159265358979323846 * (j + 1) / seg;
+        float p0[3] = {(float) std::cos(a0) * r, 0.0f, (float) std::sin(a0) * r};
+        float p1[3] = {(float) std::cos(a1) * r, 0.0f, (float) std::sin(a1) * r};
+        push_flat_tri(v, idx, top, p0, p1);
+        push_flat_tri(v, idx, bot, p1, p0);
+    }
+}
+
 static void build_plane(std::vector<float>& v, std::vector<uint16_t>& idx) {
     push_vert(v, -0.5f, 0, -0.5f, 0, 1, 0);
     push_vert(v, 0.5f, 0, -0.5f, 0, 1, 0);
@@ -898,7 +1126,31 @@ static int create_meshes(Ctx* c) {
     v.clear();
     idx.clear();
     build_torus(v, idx, 36, 18);
-    return upload_mesh(c, &c->torus, v, idx);
+    if (!upload_mesh(c, &c->torus, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_cylinder(v, idx, 28);
+    if (!upload_mesh(c, &c->cylinder, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_cone(v, idx, 28);
+    if (!upload_mesh(c, &c->cone, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_capsule(v, idx, 28, 8);
+    if (!upload_mesh(c, &c->capsule, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_star(v, idx);
+    if (!upload_mesh(c, &c->star, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_icosahedron(v, idx);
+    if (!upload_mesh(c, &c->icosa, v, idx)) return 0;
+    v.clear();
+    idx.clear();
+    build_diamond(v, idx, 8);
+    return upload_mesh(c, &c->diamond, v, idx);
 }
 
 static void put_inst(float* base, uint32_t* cur, float x, float y, float z, float sx, float sy, float sz,
@@ -1182,7 +1434,16 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     int ballShape = (int) tail[2];
     float bcr = tail[10], bcg = tail[11], bcb = tail[15];
     if (bcr + bcg + bcb < 0.02f) { bcr = 0.86f; bcg = 0.95f; bcb = 1.0f; }
-    const Mesh* ballMesh = ballShape == 1 ? &c->cube : ballShape == 2 ? &c->octa : ballShape == 3 ? &c->torus : &c->sphere;
+    const Mesh* ballMesh = ballShape == 1 ? &c->cube
+        : ballShape == 2 ? &c->octa
+        : ballShape == 3 ? &c->torus
+        : ballShape == 4 ? &c->cylinder
+        : ballShape == 5 ? &c->cone
+        : ballShape == 6 ? &c->capsule
+        : ballShape == 7 ? &c->star
+        : ballShape == 8 ? &c->icosa
+        : ballShape == 9 ? &c->diamond
+        : &c->sphere;
     float rot9[9];
     quat_to_mat3(&scene[3], rot9);
     draw_mesh(c, cmd, ballMesh, bx, by, bz, rot9, ballR * 2.0f, ballR * 2.0f, ballR * 2.0f, bcr, bcg, bcb, 0.22f, 0.95f, 0.8f, 1.0f, 1.0f);
@@ -1651,6 +1912,12 @@ static void destroy_all(Ctx* c) {
         destroy_mesh(c, &c->disc);
         destroy_mesh(c, &c->octa);
         destroy_mesh(c, &c->torus);
+        destroy_mesh(c, &c->cylinder);
+        destroy_mesh(c, &c->cone);
+        destroy_mesh(c, &c->capsule);
+        destroy_mesh(c, &c->star);
+        destroy_mesh(c, &c->icosa);
+        destroy_mesh(c, &c->diamond);
         if (c->instVb) vkDestroyBuffer(c->device, c->instVb, nullptr);
         if (c->instMem) {
             if (c->instMapped) vkUnmapMemory(c->device, c->instMem);

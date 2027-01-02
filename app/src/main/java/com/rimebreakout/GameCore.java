@@ -27,7 +27,7 @@ public final class GameCore {
     public static final float BALL_RADIUS = 0.26f;
     public static final float BALL_RADIUS_MIN = 0.16f;
     public static final float BALL_RADIUS_MAX = 0.42f;
-    public static final int BALL_SHAPES = 4; // 0 球体 / 1 立方体 / 2 八面体 / 3 圆环
+    public static final int BALL_SHAPES = 10; // 0 球体 1 立方体 2 八面体 3 圆环 4 圆柱 5 圆锥 6 胶囊 7 星形 8 二十面体 9 钻石
     public static float clampBallRadius(float v) {
         if (Float.isNaN(v)) return BALL_RADIUS;
         return v < BALL_RADIUS_MIN ? BALL_RADIUS_MIN : (v > BALL_RADIUS_MAX ? BALL_RADIUS_MAX : v);
