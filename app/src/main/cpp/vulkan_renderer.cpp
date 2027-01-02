@@ -36,7 +36,7 @@ static const int SURF_STRIDE = 16;
 static const int SCENE_SURF_COUNT = SCENE_BASE;
 static const int SCENE_SURF_OFF = SCENE_BASE + 16;
 static const int SCENE_TAIL = SCENE_SURF_OFF + MAX_SURFACES * SURF_STRIDE;
-static const int SCENE_FLOATS = SCENE_TAIL + 16;
+static const int SCENE_FLOATS = SCENE_TAIL + 20;
 static const int SURF_BOX = 0;
 static const int SURF_SPHERE = 1;
 static const int SURF_PLANE = 2;
@@ -1382,7 +1382,11 @@ static void record_scene(Ctx* c, VkCommandBuffer cmd, const float* scene, uint32
     }
     float pr = scene[10], pg = scene[11], pb = scene[12];
     if (pr + pg + pb < 0.02f) { pr = 0.30f; pg = 0.90f; pb = 1.0f; }
-    put_inst(ibase, &cur, scene[7], 0.26f, -0.9f, 1.9f, 0.52f, 0.4f, pr, pg, pb, 0.38f, 0.55f, 0.9f, 1.0f, 0.0f, 0.0f);
+    float paddleHalfX = tail[16];
+    if (!(paddleHalfX > 0.05f)) paddleHalfX = 0.95f;
+    if (paddleHalfX < 0.55f) paddleHalfX = 0.55f;
+    if (paddleHalfX > 1.55f) paddleHalfX = 1.55f;
+    put_inst(ibase, &cur, scene[7], 0.26f, -0.9f, paddleHalfX * 2.0f, 0.52f, 0.4f, pr, pg, pb, 0.38f, 0.55f, 0.9f, 1.0f, 0.0f, 0.0f);
     int particleCount = (int) scene[9];
     if (particleCount > MAX_PARTICLES) particleCount = MAX_PARTICLES;
     for (int i = 0; i < particleCount; i++) {
@@ -2247,6 +2251,7 @@ int main(int argc, char** argv) {
     // 离屏测试参数覆盖：用于自检球体形状 / 半径 / 颜色渲染
     if (const char* v = std::getenv("RIME_BALL_SHAPE")) scene[SCENE_TAIL + 2] = (float) std::atoi(v);
     if (const char* v = std::getenv("RIME_BALL_RADIUS")) scene[SCENE_TAIL + 1] = (float) std::atof(v);
+    if (const char* v = std::getenv("RIME_PADDLE_HALF_X")) scene[SCENE_TAIL + 16] = (float) std::atof(v);
     if (const char* v = std::getenv("RIME_BALL_COLOR")) {
         float r = 0.86f, g = 0.95f, b = 1.0f;
         if (std::sscanf(v, "%f,%f,%f", &r, &g, &b) == 3) {

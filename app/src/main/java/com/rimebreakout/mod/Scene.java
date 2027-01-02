@@ -27,7 +27,8 @@ public final class Scene {
     public static final int TAIL_VIGNETTE = 9;
     public static final int TAIL_GLOW_TINT = 12;
     public static final int TAIL_BALL_B = 15;
-    public static final int FLOATS = TAIL_POS + 16;
+    public static final int TAIL_PADDLE_HALF_X = 16;
+    public static final int FLOATS = TAIL_POS + 20;
 
     public static final int TEST_PARTICLE_OFF = PARTICLES_OFF;
     public static final int TEST_SURFACE_OFF = SURFACES_OFF;
@@ -129,10 +130,13 @@ public final class Scene {
         }
         data[BASE_FLOATS] = 0f;
         resetTail();
+        data[TAIL_POS + TAIL_GLOW] = s.lighting ? s.glow : 0f;
+        data[TAIL_POS + TAIL_PADDLE_HALF_X] = s.paddleHalfX;
     }
 
     public void resetTail() {
-        for (int i = 0; i < 16; i++) data[TAIL_POS + i] = 0f;
+        for (int i = 0; i < 20; i++) data[TAIL_POS + i] = 0f;
+        data[TAIL_POS + TAIL_PADDLE_HALF_X] = GameCore.PADDLE_HALF_X;
         data[TAIL_POS + TAIL_GLOW] = 1f;
         data[TAIL_POS + TAIL_BG_TOP] = 0.008f;
         data[TAIL_POS + TAIL_BG_TOP + 1] = 0.018f;

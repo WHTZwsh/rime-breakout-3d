@@ -40,6 +40,8 @@ extern void rg_session_on_touch(void* p, float x, int32_t w, int32_t down);
 extern void rg_session_set_paused(void* p, int32_t v);
 extern void rg_session_set_paddle_trail(void* p, int32_t v);
 extern void rg_session_set_lighting(void* p, int32_t v);
+extern void rg_session_set_glow(void* p, float v);
+extern void rg_session_set_paddle_half_x(void* p, float v);
 extern void rg_session_set_lang(void* p, int32_t v);
 extern void rg_session_set_sens(void* p, float v);
 extern void rg_session_set_paddle_color(void* p, float r, float g, float b);
@@ -280,6 +282,16 @@ static jstring make_u16_string(JNIEnv* env, uint16_t* buf, int32_t len) {
  void rjc_jni_GameSession_nativeSessionSetLighting(JNIEnv* env, jclass cls, jlong p, jboolean v) {
     (void)env; (void)cls;
     rg_session_set_lighting((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetGlow(JNIEnv* env, jclass cls, jlong p, jfloat v) {
+    (void)env; (void)cls;
+    rg_session_set_glow((void*)(intptr_t)p, (float)v);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetPaddleHalfX(JNIEnv* env, jclass cls, jlong p, jfloat v) {
+    (void)env; (void)cls;
+    rg_session_set_paddle_half_x((void*)(intptr_t)p, (float)v);
 }
 
  void rjc_jni_GameSession_nativeSessionSetLanguage(JNIEnv* env, jclass cls, jlong p, jint v) {

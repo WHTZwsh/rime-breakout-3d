@@ -16,7 +16,7 @@ pub const SURF_STRIDE: usize = 16;
 pub const SURFACES_COUNT: usize = BASE_FLOATS; // 2512
 pub const SURFACES_OFF: usize = BASE_FLOATS + 16; // 2528
 pub const TAIL_POS: usize = SURFACES_OFF + MAX_SURFACES * SURF_STRIDE; // 4064
-pub const FLOATS: usize = TAIL_POS + 16; // 4080
+pub const FLOATS: usize = TAIL_POS + 20; // 4084
 
 pub const TAIL_GLOW: usize = 0;
 pub const TAIL_BG_TOP: usize = 3;
@@ -28,6 +28,7 @@ pub const TAIL_BALL_SHAPE: usize = 2;
 pub const TAIL_BALL_R: usize = 10;
 pub const TAIL_BALL_G: usize = 11;
 pub const TAIL_BALL_B: usize = 15;
+pub const TAIL_PADDLE_HALF_X: usize = 16;
 pub const SCENE_PADDLE_R: usize = 10;
 pub const SCENE_PADDLE_G: usize = 11;
 pub const SCENE_PADDLE_B: usize = 12;
@@ -53,6 +54,7 @@ pub struct Session {
     pub core: GameCore,
     pub particles: Vec<Particle>,
     pub lighting: bool,
+    pub glow: f32,
     pub paddle_trail: bool,
     pub paddle_color: [f32; 3],
     pub ball_shape: i32,
@@ -97,6 +99,7 @@ impl Session {
             core,
             particles: Vec::with_capacity(256),
             lighting: true,
+            glow: GLOW_DEFAULT,
             paddle_trail: true,
             paddle_color: PADDLE_COLOR_DEFAULT,
             ball_shape: 0,
@@ -156,6 +159,15 @@ impl Session {
     pub fn set_paddle_trail(&mut self, v: bool) {
         self.paddle_trail = v;
         if !v { self.clear_trail_history(); }
+    }
+
+    pub fn set_glow(&mut self, v: f32) {
+        if !v.is_finite() { return; }
+        self.glow = clampf(v, GLOW_MIN, GLOW_MAX);
+    }
+
+    pub fn set_paddle_half_x(&mut self, half_x: f32) {
+        self.core.set_paddle_half_x(half_x);
     }
 
     pub fn set_paddle_color(&mut self, r: f32, g: f32, b: f32) {
@@ -538,8 +550,8 @@ impl Session {
             out[o + 7] = 0.0;
         }
         out[SURFACES_COUNT] = 0.0;
-        for i in 0..16 { out[TAIL_POS + i] = 0.0; }
-        out[TAIL_POS + TAIL_GLOW] = if self.lighting { 1.0 } else { 0.0 };
+        for i in 0..20 { out[TAIL_POS + i] = 0.0; }
+        out[TAIL_POS + TAIL_GLOW] = if self.lighting { self.glow } else { 0.0 };
         out[TAIL_POS + TAIL_BG_TOP] = 0.008;
         out[TAIL_POS + TAIL_BG_TOP + 1] = 0.018;
         out[TAIL_POS + TAIL_BG_TOP + 2] = 0.05;
@@ -555,6 +567,7 @@ impl Session {
         out[TAIL_POS + TAIL_BALL_R] = self.ball_color[0];
         out[TAIL_POS + TAIL_BALL_G] = self.ball_color[1];
         out[TAIL_POS + TAIL_BALL_B] = self.ball_color[2];
+        out[TAIL_POS + TAIL_PADDLE_HALF_X] = self.core.paddle_half_x;
     }
 
     pub fn append_trail(&mut self, out: &mut [f32]) {
@@ -618,7 +631,7 @@ impl Session {
             out[o + 1] = PADDLE_HALF_Y * (1.0 - 0.03 * age_norm);
             out[o + 2] = PADDLE_Z;
             out[o + 3] = SHAPE_BOX;
-            out[o + 4] = PADDLE_HALF_X * 2.0 + sweep;
+            out[o + 4] = self.core.paddle_half_x * 2.0 + sweep;
             out[o + 5] = PADDLE_HALF_Y * 2.0 * (1.0 - 0.05 * age_norm);
             out[o + 6] = PADDLE_HALF_Z * 2.0 * (1.0 - 0.12 * age_norm);
             out[o + 7] = r;

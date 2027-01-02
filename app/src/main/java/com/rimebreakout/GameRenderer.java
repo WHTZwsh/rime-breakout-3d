@@ -575,7 +575,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     }
 
     private void updateLights(GameCore core) {
-        lightGlow = session.lighting ? 1f : 0f;
+        lightGlow = session.lighting ? Math.max(0f, Math.min(GameCore.GLOW_MAX, session.glow)) : 0f;
         for (int i = 0; i < MAX_LIGHTS; i++) {
             lightPos[i * 3] = 0f;
             lightPos[i * 3 + 1] = 0f;
@@ -719,6 +719,12 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         mesh.drawInstanced(instVbo[0], instStart[group] * INST_FLOATS * 4, n);
     }
 
+    private float scenePaddleHalfX(int tail) {
+        float v = sceneBuf[tail + Scene.TAIL_PADDLE_HALF_X];
+        if (!(v > 0.05f)) return GameCore.PADDLE_HALF_X;
+        return Math.max(GameCore.PADDLE_HALF_X_MIN, Math.min(GameCore.PADDLE_HALF_X_MAX, v));
+    }
+
     private float currentBallRadius() {
         float r = session.ballRadius;
         return r < GameCore.BALL_RADIUS_MIN ? GameCore.BALL_RADIUS_MIN
@@ -749,7 +755,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         session.packScene(sceneBuf);
         int tail = Scene.TAIL_POS;
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
-        if (lightGlow > 0f) lightGlow = Math.max(0f, Math.min(3f, lightGlow * sceneGlow));
+        lightGlow = Math.max(0f, Math.min(GameCore.GLOW_MAX, sceneGlow));
+        float paddleHalfX = scenePaddleHalfX(tail);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         drawBackground(sceneGlow);
         drawFloor();
@@ -775,7 +782,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             pr = paddleRgb[0]; pg = paddleRgb[1]; pb = paddleRgb[2];
         }
         putInst(0, sceneBuf[7], GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z,
-                GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f,
+                paddleHalfX * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f,
                 pr, pg, pb, 0.38f, 0.55f, 0.9f, 1f, 0f);
         List<GameSession.Particle> particles = session.particles;
         for (int i = 0; i < particles.size(); i++) {
@@ -861,7 +868,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         session.packScene(sceneBuf);
         int tail = Scene.TAIL_POS;
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
-        if (lightGlow > 0f) lightGlow = Math.max(0f, Math.min(3f, lightGlow * sceneGlow));
+        lightGlow = Math.max(0f, Math.min(GameCore.GLOW_MAX, sceneGlow));
+        float paddleHalfX = scenePaddleHalfX(tail);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         drawBackground(sceneGlow);
         drawFloor();
@@ -904,7 +912,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             unpackPaddleRgb(session.paddleColor, paddleRgb);
             fr = paddleRgb[0]; fg = paddleRgb[1]; fb = paddleRgb[2];
         }
-        drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, GameCore.PADDLE_HALF_X * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, fr, fg, fb, 0.38f, 0.55f, 0.9f);
+        drawBox(core.paddleX, GameCore.PADDLE_HALF_Y, GameCore.PADDLE_Z, paddleHalfX * 2f, GameCore.PADDLE_HALF_Y * 2f, GameCore.PADDLE_HALF_Z * 2f, fr, fg, fb, 0.38f, 0.55f, 0.9f);
 
         float fbBallR = currentBallRadius();
         Mesh fbBallMesh = currentBallMesh();

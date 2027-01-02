@@ -61,6 +61,8 @@ public final class GameSession {
     private final HudSink sink;
     private final long sessionPtr;
     public volatile boolean lighting = true;
+    public volatile float glow = GameCore.GLOW_DEFAULT;
+    public volatile float paddleHalfX = GameCore.PADDLE_HALF_X;
     public volatile boolean paddleTrail = true;
     public volatile int paddleColor = GameCore.PADDLE_COLORS[0];
     public volatile float ballRadius = GameCore.BALL_RADIUS;
@@ -92,6 +94,8 @@ public final class GameSession {
 
     // 渲染线程已应用到 native 的状态
     private boolean appliedLighting = true;
+    private float appliedGlow = GameCore.GLOW_DEFAULT;
+    private float appliedPaddleHalfX = GameCore.PADDLE_HALF_X;
     private boolean appliedPaddleTrail = true;
     private boolean appliedPaused = false;
     private boolean appliedParallel = false;
@@ -123,6 +127,8 @@ public final class GameSession {
         this.sessionPtr = nativeSessionCreate();
         this.core = new GameCore(nativeSessionCore(sessionPtr), false);
         nativeSessionSetLighting(sessionPtr, lighting);
+        nativeSessionSetGlow(sessionPtr, glow);
+        nativeSessionSetPaddleHalfX(sessionPtr, paddleHalfX);
         nativeSessionSetPaddleTrail(sessionPtr, paddleTrail);
     }
 
@@ -166,6 +172,14 @@ public final class GameSession {
 
     public void setLighting(boolean value) {
         lighting = value;
+    }
+
+    public void setGlow(float value) {
+        glow = GameCore.clampGlow(value);
+    }
+
+    public void setPaddleHalfX(float halfX) {
+        paddleHalfX = GameCore.clampPaddleHalfX(halfX);
     }
 
     public void setPaddleTrail(boolean value) {
@@ -233,6 +247,16 @@ public final class GameSession {
         if (l != appliedLighting) {
             appliedLighting = l;
             nativeSessionSetLighting(sessionPtr, l);
+        }
+        float gl = glow;
+        if (Float.compare(gl, appliedGlow) != 0) {
+            appliedGlow = gl;
+            nativeSessionSetGlow(sessionPtr, gl);
+        }
+        float ph = paddleHalfX;
+        if (Float.compare(ph, appliedPaddleHalfX) != 0) {
+            appliedPaddleHalfX = ph;
+            nativeSessionSetPaddleHalfX(sessionPtr, ph);
         }
         boolean pt = paddleTrail;
         if (pt != appliedPaddleTrail) {
@@ -476,6 +500,8 @@ public final class GameSession {
     private static native void nativeSessionSetPaused(long ptr, boolean v);
     private static native void nativeSessionSetPaddleTrail(long ptr, boolean v);
     private static native void nativeSessionSetLighting(long ptr, boolean v);
+    private static native void nativeSessionSetGlow(long ptr, float v);
+    private static native void nativeSessionSetPaddleHalfX(long ptr, float v);
     private static native void nativeSessionSetLanguage(long ptr, int v);
     private static native void nativeSessionSetSensitivity(long ptr, float v);
     private static native void nativeSessionSetPaddleColor(long ptr, float r, float g, float b);

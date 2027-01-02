@@ -60,10 +60,16 @@ pub const BALL_SHAPE_ICOSAHEDRON: i32 = 8;
 pub const BALL_SHAPE_DIAMOND: i32 = 9;
 pub const BALL_COLOR_DEFAULT: [f32; 3] = [220.0 / 255.0, 242.0 / 255.0, 1.0];
 pub const PADDLE_HALF_X: f32 = 0.95;
+pub const PADDLE_HALF_X_MIN: f32 = 0.55;
+pub const PADDLE_HALF_X_MAX: f32 = 1.55;
 pub const PADDLE_HALF_Y: f32 = 0.26;
 pub const PADDLE_HALF_Z: f32 = 0.2;
 pub const PADDLE_Z: f32 = -0.9;
 pub const PADDLE_LIMIT: f32 = 2.9;
+pub const PADDLE_EDGE_MARGIN: f32 = 0.15;
+pub const GLOW_MIN: f32 = 0.0;
+pub const GLOW_MAX: f32 = 2.0;
+pub const GLOW_DEFAULT: f32 = 1.0;
 pub const SENS_MIN: f32 = 0.5;
 pub const SENS_MAX: f32 = 4.0;
 pub const SENS_DEFAULT: f32 = 1.0;
@@ -72,4 +78,9 @@ pub const PADDLE_COLOR_DEFAULT: [f32; 3] = [0.30, 0.90, 1.00];
 
 pub fn clampf(v: f32, lo: f32, hi: f32) -> f32 {
     if !v.is_finite() || v < lo { lo } else if v > hi { hi } else { v }
+}
+
+pub fn paddle_limit_for(half_x: f32) -> f32 {
+    let hx = clampf(half_x, PADDLE_HALF_X_MIN, PADDLE_HALF_X_MAX);
+    (TABLE_HALF_X - hx - PADDLE_EDGE_MARGIN).max(0.5)
 }

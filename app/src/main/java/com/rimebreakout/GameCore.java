@@ -36,10 +36,25 @@ public final class GameCore {
         return v < 0 ? 0 : (v >= BALL_SHAPES ? BALL_SHAPES - 1 : v);
     }
     public static final float PADDLE_HALF_X = 0.95f;
+    public static final float PADDLE_HALF_X_MIN = 0.55f;
+    public static final float PADDLE_HALF_X_MAX = 1.55f;
     public static final float PADDLE_HALF_Y = 0.26f;
     public static final float PADDLE_HALF_Z = 0.2f;
     public static final float PADDLE_Z = -0.9f;
     public static final float PADDLE_LIMIT = 2.9f;
+    public static final float GLOW_MIN = 0.0f;
+    public static final float GLOW_MAX = 2.0f;
+    public static final float GLOW_DEFAULT = 1.0f;
+
+    public static float clampPaddleHalfX(float v) {
+        if (Float.isNaN(v)) return PADDLE_HALF_X;
+        return v < PADDLE_HALF_X_MIN ? PADDLE_HALF_X_MIN : (v > PADDLE_HALF_X_MAX ? PADDLE_HALF_X_MAX : v);
+    }
+
+    public static float clampGlow(float v) {
+        if (Float.isNaN(v)) return GLOW_DEFAULT;
+        return v < GLOW_MIN ? GLOW_MIN : (v > GLOW_MAX ? GLOW_MAX : v);
+    }
     public static final float SENS_MIN = 0.5f;
     public static final float SENS_MAX = 4.0f;
     public static final float SENS_DEFAULT = 1.0f;

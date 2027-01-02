@@ -511,6 +511,65 @@ public final class RimeGameTest {
         System.out.println("session extras OK: lighting toggle, scene tail defaults=" + GameSession.SCENE_FLOATS);
     }
 
+    private static void testPaddleLengthAndGlow() {
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        int tail = com.rimebreakout.mod.Scene.TAIL_POS;
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.packScene(scene);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X] - GameCore.PADDLE_HALF_X) > 1e-5f) {
+            throw new AssertionError("default paddle half x " + scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X]);
+        }
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] - 1f) > 1e-5f) {
+            throw new AssertionError("default glow " + scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW]);
+        }
+        s.setPaddleHalfX(1.55f);
+        s.setGlow(1.6f);
+        s.tick(1f / 60f);
+        s.packScene(scene);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X] - 1.55f) > 1e-5f) {
+            throw new AssertionError("paddle half x not packed: " + scene[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X]);
+        }
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] - 1.6f) > 1e-5f) {
+            throw new AssertionError("glow not packed: " + scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW]);
+        }
+        com.rimebreakout.mod.Scene modScene = new com.rimebreakout.mod.Scene();
+        modScene.packBase(s);
+        if (Math.abs(modScene.data[tail + com.rimebreakout.mod.Scene.TAIL_PADDLE_HALF_X] - 1.55f) > 1e-5f) {
+            throw new AssertionError("mod scene drop paddle length");
+        }
+        if (Math.abs(modScene.data[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] - 1.6f) > 1e-5f) {
+            throw new AssertionError("mod scene drop glow");
+        }
+        s.setLighting(false);
+        s.packScene(scene);
+        if (scene[tail + com.rimebreakout.mod.Scene.TAIL_GLOW] != 0f) throw new AssertionError("glow should be off with lighting off");
+        s.setLighting(true);
+        s.setGlow(9f);
+        if (Math.abs(s.glow - GameCore.GLOW_MAX) > 1e-5f) throw new AssertionError("glow clamp high " + s.glow);
+        s.setGlow(-2f);
+        if (s.glow != GameCore.GLOW_MIN) throw new AssertionError("glow clamp low " + s.glow);
+        s.setGlow(1f);
+        s.setPaddleHalfX(0f);
+        if (Math.abs(s.paddleHalfX - GameCore.PADDLE_HALF_X_MIN) > 1e-5f) throw new AssertionError("paddle clamp low " + s.paddleHalfX);
+        s.setPaddleHalfX(1.55f);
+        if (Math.abs(s.paddleHalfX - GameCore.PADDLE_HALF_X_MAX) > 1e-5f) throw new AssertionError("paddle clamp high " + s.paddleHalfX);
+        for (int i = 0; i < 45; i++) {
+            s.onTouch(999f, 1000, false);
+            s.tick(1f / 60f);
+        }
+        s.packScene(scene);
+        float limit = GameCore.TABLE_HALF_X - GameCore.PADDLE_HALF_X_MAX - 0.15f;
+        if (scene[7] > limit + 1e-3f) throw new AssertionError("paddle beyond widened limit: " + scene[7] + " limit " + limit);
+        if (Float.isNaN(scene[7]) || scene[7] < 1.0f) throw new AssertionError("paddle did not reach widened limit: " + scene[7]);
+        s.setPaddleHalfX(GameCore.PADDLE_HALF_X);
+        s.dispose();
+        System.out.printf("paddle length + glow OK: width tail=%.2f limit=%.2f glow=%.2f sceneFloats=%d%n", 1.55f * 2f, limit, 1.6f, GameSession.SCENE_FLOATS);
+    }
+
     private static ModRuntime freshMods(String tag) {
         File dir = new File("/tmp/rime-test-" + tag + "-" + System.nanoTime());
         ModRuntime rt = new ModRuntime(dir);
@@ -922,6 +981,7 @@ public final class RimeGameTest {
         testParticleCap();
         testSession();
         testSessionExtras();
+        testPaddleLengthAndGlow();
         testMods();
         testScorePopups();
         testImportZip();

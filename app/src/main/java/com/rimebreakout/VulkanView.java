@@ -100,7 +100,7 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
         }
         long last = 0;
         int fail = 0;
-        int glowState = -1;
+        float glowState = Float.NaN;
         while (running && Thread.currentThread() == thread) {
             long waitNs = session.frameWaitNanos();
             if (waitNs > 1_500_000L) {
@@ -127,10 +127,10 @@ public final class VulkanView extends SurfaceView implements SurfaceHolder.Callb
             if (dt > 0.05f) dt = 0.05f;
             session.tick(dt);
             session.packScene(scene);
-            int wantGlow = session.lighting ? 1 : 0;
-            if (wantGlow != glowState) {
+            float wantGlow = session.lighting ? GameCore.clampGlow(session.glow) : 0f;
+            if (Float.compare(wantGlow, glowState) != 0) {
                 glowState = wantGlow;
-                VulkanNative.setLighting(handle, wantGlow == 1 ? 1.0f : 0.0f);
+                VulkanNative.setLighting(handle, wantGlow);
             }
             int w = width;
             int h = height;

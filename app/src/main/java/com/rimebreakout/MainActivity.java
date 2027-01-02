@@ -87,6 +87,8 @@ public final class MainActivity extends Activity
     };
 
     private boolean lighting = true;
+    private float glow = GameCore.GLOW_DEFAULT;
+    private float paddleHalfX = GameCore.PADDLE_HALF_X;
     private boolean paddleTrail = true;
     private int paddleColor = GameCore.PADDLE_COLORS[0];
     private float ballRadius = GameCore.BALL_RADIUS;
@@ -285,6 +287,8 @@ public final class MainActivity extends Activity
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
+        glow = GameCore.clampGlow(prefs.getFloat("glow", GameCore.GLOW_DEFAULT));
+        paddleHalfX = GameCore.clampPaddleHalfX(prefs.getFloat("paddle_half_x", GameCore.PADDLE_HALF_X));
         paddleTrail = prefs.getBoolean("paddle_trail", true);
         paddleColor = prefs.getInt("paddle_color", GameCore.PADDLE_COLORS[0]);
         if ((paddleColor & 0x00FFFFFF) == 0) paddleColor = GameCore.PADDLE_COLORS[0];
@@ -316,6 +320,8 @@ public final class MainActivity extends Activity
         session.setLanguage(lang);
         session.setSensitivity(sens);
         session.setLighting(lighting);
+        session.setGlow(glow);
+        session.setPaddleHalfX(paddleHalfX);
         session.setPaddleTrail(paddleTrail);
         session.setPaddleColor(paddleColor);
         session.setBallRadius(ballRadius);
@@ -581,6 +587,32 @@ public final class MainActivity extends Activity
         lighting = value;
         prefs.edit().putBoolean("lighting", lighting).apply();
         session.setLighting(lighting);
+        refreshUi();
+    }
+
+    @Override
+    public float glow() {
+        return glow;
+    }
+
+    @Override
+    public void applyGlow(float value) {
+        glow = GameCore.clampGlow(value);
+        prefs.edit().putFloat("glow", glow).apply();
+        session.setGlow(glow);
+        refreshUi();
+    }
+
+    @Override
+    public float paddleHalfX() {
+        return paddleHalfX;
+    }
+
+    @Override
+    public void applyPaddleHalfX(float halfX) {
+        paddleHalfX = GameCore.clampPaddleHalfX(halfX);
+        prefs.edit().putFloat("paddle_half_x", paddleHalfX).apply();
+        session.setPaddleHalfX(paddleHalfX);
         refreshUi();
     }
 

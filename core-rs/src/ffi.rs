@@ -319,6 +319,16 @@ pub unsafe extern "C" fn rg_session_set_lighting(p: *mut Session, v: i32) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_session_set_glow(p: *mut Session, v: f32) {
+    if !p.is_null() { (*p).set_glow(v); }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn rg_session_set_paddle_half_x(p: *mut Session, v: f32) {
+    if !p.is_null() { (*p).set_paddle_half_x(v); }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_session_set_lang(p: *mut Session, v: i32) {
     if !p.is_null() { (*p).core.set_language(v); (*p).invalidate_hud_cache(); }
 }

@@ -1,7 +1,7 @@
 use rime_game::core::GameCore;
 use rime_game::hooks::NullHooks;
 use rime_game::level_gen;
-use rime_game::session::{Session, SURFACES_COUNT, SURFACES_OFF};
+use rime_game::session::{Session, FLOATS, SURFACES_COUNT, SURFACES_OFF};
 use rime_game::types::*;
 
 #[test]
@@ -72,7 +72,7 @@ fn deterministic_replay() {
 #[test]
 fn paddle_trail_gating_and_toggle() {
     let mut s = Session::new();
-    let mut out = vec![0.0f32; 4080];
+    let mut out = vec![0.0f32; FLOATS];
     // 静止挡板不应产生残影
     for _ in 0..40 { s.tick(1.0 / 60.0, &mut NullHooks); }
     s.pack_scene(&mut out);

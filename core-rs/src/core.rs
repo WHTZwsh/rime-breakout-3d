@@ -144,6 +144,7 @@ struct Checkpoint {
     level: i32,
     pattern_id: i32,
     paddle_x: f32,
+    paddle_half_x: f32,
     ball_pos: [f32; 3],
     ball_rot: [f32; 4],
     ball_radius: f32,
@@ -175,6 +176,7 @@ pub struct GameCore {
     pub level: i32,
     pub pattern_id: i32,
     pub paddle_x: f32,
+    pub paddle_half_x: f32,
     pub ball_pos: [f32; 3],
     pub ball_rot: [f32; 4],
     pub ball_radius: f32,
@@ -224,6 +226,7 @@ impl GameCore {
             level: 1,
             pattern_id: 0,
             paddle_x: 0.0,
+            paddle_half_x: PADDLE_HALF_X,
             ball_pos: [0.0, BALL_RADIUS, PADDLE_Z - 0.55],
             ball_rot: [1.0, 0.0, 0.0, 0.0],
             ball_radius: BALL_RADIUS,
@@ -338,6 +341,34 @@ impl GameCore {
         }
     }
 
+    pub fn set_paddle_half_x(&mut self, half_x: f32) {
+        if !half_x.is_finite() { return; }
+        let hx = clampf(half_x, PADDLE_HALF_X_MIN, PADDLE_HALF_X_MAX);
+        if (hx - self.paddle_half_x).abs() < 1e-4 { return; }
+        self.paddle_half_x = hx;
+        if let Some(i) = self.world.body_index(self.paddle_id) {
+            let b = &mut self.world.bodies[i];
+            b.shape = Shape::Box { half: Vec3::new(hx, PADDLE_HALF_Y, PADDLE_HALF_Z) };
+            b.update_inertia();
+            b.update_aabb();
+        }
+        let lim = self.paddle_limit();
+        if self.paddle_x < -lim || self.paddle_x > lim {
+            self.paddle_x = clampf(self.paddle_x, -lim, lim);
+            let px = self.paddle_x;
+            let pid = self.paddle_id;
+            if let Some(b) = self.body_mut(pid) {
+                b.set_position(Vec3::new(px, PADDLE_HALF_Y, PADDLE_Z));
+                b.set_velocity(Vec3::ZERO);
+            }
+            if self.state == STATE_READY { self.hold_ball(); }
+        }
+    }
+
+    pub fn paddle_limit(&self) -> f32 {
+        paddle_limit_for(self.paddle_half_x)
+    }
+
     /// 引擎 1.0：接触岛屿并行求解开关（场景流形 ≥ 512 才触发；与串行逐位一致）。
     pub fn set_parallel(&mut self, enabled: bool) {
         self.parallel_enabled = enabled;
@@ -377,6 +408,7 @@ impl GameCore {
             level: self.level,
             pattern_id: self.pattern_id,
             paddle_x: self.paddle_x,
+            paddle_half_x: self.paddle_half_x,
             ball_pos: self.ball_pos,
             ball_rot: self.ball_rot,
             ball_radius: self.ball_radius,
@@ -430,6 +462,7 @@ impl GameCore {
         self.level = cp.level;
         self.pattern_id = cp.pattern_id;
         self.paddle_x = cp.paddle_x;
+        self.paddle_half_x = cp.paddle_half_x;
         self.ball_pos = cp.ball_pos;
         self.ball_rot = cp.ball_rot;
         self.ball_radius = cp.ball_radius;
@@ -496,7 +529,8 @@ impl GameCore {
     }
 
     pub fn map_touch(&self, fraction: f32) -> f32 {
-        clampf((fraction * 2.0 - 1.0) * TOUCH_WORLD_HALF * self.sensitivity, -PADDLE_LIMIT, PADDLE_LIMIT)
+        let lim = self.paddle_limit();
+        clampf((fraction * 2.0 - 1.0) * TOUCH_WORLD_HALF * self.sensitivity, -lim, lim)
     }
 
     pub fn progress(&self) -> f32 {
@@ -583,7 +617,7 @@ impl GameCore {
         }
 
         let paddle = w.add_box(
-            Vec3::new(PADDLE_HALF_X, PADDLE_HALF_Y, PADDLE_HALF_Z),
+            Vec3::new(self.paddle_half_x, PADDLE_HALF_Y, PADDLE_HALF_Z),
             1000.0, Vec3::new(0.0, PADDLE_HALF_Y, PADDLE_Z), Quat::IDENTITY, BodyKind::Kinematic,
         );
         if let Some(i) = w.body_index(paddle) {
@@ -685,14 +719,15 @@ impl GameCore {
 
     #[allow(unused_assignments)]
     fn move_paddle_and_step(&mut self, dt: f32, target_x: f32, hooks: &mut dyn HookBridge) {
-        let mut target = clampf(target_x, -PADDLE_LIMIT, PADDLE_LIMIT);
+        let lim = self.paddle_limit();
+        let mut target = clampf(target_x, -lim, lim);
         let mut vx = clampf((target - self.paddle_x) / dt, -self.paddle_max_speed(), self.paddle_max_speed());
         self.num[0] = target;
         self.num[1] = vx;
         self.num[2] = self.paddle_x;
         if self.dispatch_hook(hooks, "paddle", dt as f64, target as f64, vx as f64) {
             let req = self.num;
-            if !req[0].is_nan() { target = clampf(target + req[0], -PADDLE_LIMIT, PADDLE_LIMIT); }
+            if !req[0].is_nan() { target = clampf(target + req[0], -lim, lim); }
             if !req[1].is_nan() { vx = req[1]; }
         }
         if let Some(b) = self.body_mut(self.paddle_id) {
@@ -703,8 +738,8 @@ impl GameCore {
         if let Some(idx) = self.world.body_index(self.paddle_id) {
             self.paddle_x = self.world.bodies[idx].pos.x;
         }
-        if self.paddle_x < -PADDLE_LIMIT || self.paddle_x > PADDLE_LIMIT {
-            self.paddle_x = clampf(self.paddle_x, -PADDLE_LIMIT, PADDLE_LIMIT);
+        if self.paddle_x < -lim || self.paddle_x > lim {
+            self.paddle_x = clampf(self.paddle_x, -lim, lim);
             let px = self.paddle_x;
             let pid = self.paddle_id;
             if let Some(b) = self.body_mut(pid) {

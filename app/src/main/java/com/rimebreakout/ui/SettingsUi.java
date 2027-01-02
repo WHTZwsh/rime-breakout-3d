@@ -33,6 +33,10 @@ public final class SettingsUi {
         default int langSetting() { return 1; }
         int rendererMode();
         boolean lighting();
+        default float glow() { return GameCore.GLOW_DEFAULT; }
+        default void applyGlow(float value) { }
+        default float paddleHalfX() { return GameCore.PADDLE_HALF_X; }
+        default void applyPaddleHalfX(float halfX) { }
         default boolean paddleTrail() { return true; }
         default void applyPaddleTrail(boolean value) { }
         default int paddleColor() { return GameCore.PADDLE_COLORS[0]; }
@@ -121,6 +125,10 @@ public final class SettingsUi {
     private static final String[] BALL_COLOR_NAMES_EN = {"Frost", "Cyan", "Pink", "Gold", "Mint", "Violet", "Amber", "Red"};
     private static final int BALL_SIZE_STEPS = 26; // 0.16–0.42，步进 0.01
     private static final float BALL_SIZE_STEP = 0.01f;
+    private static final int PADDLE_LEN_STEPS = 20; // 半宽 0.55–1.55，步进 0.05
+    private static final float PADDLE_LEN_STEP = 0.05f;
+    private static final int GLOW_STEPS = 20; // 0–200%，步进 10%
+    private static final float GLOW_STEP = 0.1f;
     private static final String[] APP_ICON_NAMES_ZH = {"深色", "浅色"};
     private static final String[] APP_ICON_NAMES_EN = {"Dark", "Light"};
     private static final String[] APP_ICON_RES = {"ic_launcher_dark", "ic_launcher_light"};
@@ -175,6 +183,9 @@ public final class SettingsUi {
     private TextView dlgBallSizeLabel;
     private TextView dlgBallSizeValue;
     private SeekBar dlgBallSizeBar;
+    private TextView dlgPaddleLenLabel;
+    private TextView dlgPaddleLenValue;
+    private SeekBar dlgPaddleLenBar;
     private TextView dlgLow;
     private TextView dlgHigh;
     private TextView dlgAboutStatus;
@@ -189,6 +200,9 @@ public final class SettingsUi {
     private TextView dlgBtnVk;
     private TextView dlgLightLabel;
     private Md3.Switch dlgLightSwitch;
+    private TextView dlgGlowLabel;
+    private TextView dlgGlowValue;
+    private SeekBar dlgGlowBar;
     private TextView dlgTrailLabel;
     private Md3.Switch dlgTrailSwitch;
     private TextView dlgShowFpsLabel;
@@ -286,6 +300,12 @@ public final class SettingsUi {
         dlgBtnVk = null;
         dlgLightLabel = null;
         dlgLightSwitch = null;
+        dlgGlowLabel = null;
+        dlgGlowValue = null;
+        dlgGlowBar = null;
+        dlgPaddleLenLabel = null;
+        dlgPaddleLenValue = null;
+        dlgPaddleLenBar = null;
         dlgTrailLabel = null;
         dlgTrailSwitch = null;
         dlgShowFpsLabel = null;
@@ -916,6 +936,39 @@ public final class SettingsUi {
         });
         displayCard.addView(Md3.rowToggle(ctx, dlgLightLabel, dlgLightSwitch), Md3.cardLp(ctx, 6));
 
+        LinearLayout glowHead = new LinearLayout(ctx);
+        glowHead.setOrientation(LinearLayout.HORIZONTAL);
+        glowHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgGlowLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        glowHead.addView(dlgGlowLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgGlowValue = Md3.label(ctx, glowText(host.glow()), 14f, Md3.PRIMARY, true);
+        dlgGlowValue.setGravity(Gravity.END);
+        glowHead.addView(dlgGlowValue);
+        displayCard.addView(glowHead, Md3.cardLp(ctx, 10));
+
+        dlgGlowBar = Md3.slider(ctx, GLOW_STEPS, glowProgress(host.glow()));
+        dlgGlowBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampGlow(progress * GLOW_STEP);
+                host.applyGlow(v);
+                if (dlgGlowValue != null) {
+                    dlgGlowValue.setText(glowText(v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        displayCard.addView(dlgGlowBar, Md3.cardLp(ctx, 2));
+
         dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
         dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
@@ -1148,6 +1201,39 @@ public final class SettingsUi {
             }
         });
         controlsCard.addView(dlgBallSizeBar, Md3.cardLp(ctx, 2));
+
+        LinearLayout paddleLenHead = new LinearLayout(ctx);
+        paddleLenHead.setOrientation(LinearLayout.HORIZONTAL);
+        paddleLenHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgPaddleLenLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        paddleLenHead.addView(dlgPaddleLenLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgPaddleLenValue = Md3.label(ctx, paddleLenText(host.paddleHalfX()), 13.5f, Md3.PRIMARY, true);
+        dlgPaddleLenValue.setGravity(Gravity.END);
+        paddleLenHead.addView(dlgPaddleLenValue);
+        controlsCard.addView(paddleLenHead, Md3.cardLp(ctx, 12));
+
+        dlgPaddleLenBar = Md3.slider(ctx, PADDLE_LEN_STEPS, paddleLenProgress(host.paddleHalfX()));
+        dlgPaddleLenBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampPaddleHalfX(GameCore.PADDLE_HALF_X_MIN + progress * PADDLE_LEN_STEP);
+                host.applyPaddleHalfX(v);
+                if (dlgPaddleLenValue != null) {
+                    dlgPaddleLenValue.setText(paddleLenText(v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        controlsCard.addView(dlgPaddleLenBar, Md3.cardLp(ctx, 2));
         return controlsCard;
     }
 
@@ -1163,6 +1249,25 @@ public final class SettingsUi {
         float v = GameCore.clampBallRadius(radius);
         int p = Math.round((v - GameCore.BALL_RADIUS_MIN) / BALL_SIZE_STEP);
         return Math.max(0, Math.min(BALL_SIZE_STEPS, p));
+    }
+
+    private static String glowText(float value) {
+        return Math.round(GameCore.clampGlow(value) * 100f) + "%";
+    }
+
+    private static int glowProgress(float value) {
+        int p = Math.round(GameCore.clampGlow(value) / GLOW_STEP);
+        return Math.max(0, Math.min(GLOW_STEPS, p));
+    }
+
+    private static String paddleLenText(float halfX) {
+        return String.format(Locale.US, "%.2f", GameCore.clampPaddleHalfX(halfX) * 2f);
+    }
+
+    private static int paddleLenProgress(float halfX) {
+        float v = GameCore.clampPaddleHalfX(halfX);
+        int p = Math.round((v - GameCore.PADDLE_HALF_X_MIN) / PADDLE_LEN_STEP);
+        return Math.max(0, Math.min(PADDLE_LEN_STEPS, p));
     }
 
     /** 英文名较长者缩小字号，保证窄屏三列与漫画主题大写 / 字距下不截断。 */
@@ -1645,6 +1750,12 @@ public final class SettingsUi {
             dlgLightSwitch.setCheckedSilently(host.lighting());
             dlgLightSwitch.setContentDescription(t("动态光影", "Dynamic lighting"));
         }
+        if (dlgGlowLabel != null) dlgGlowLabel.setText(t("发光强度", "Glow intensity"));
+        if (dlgGlowValue != null) dlgGlowValue.setText(glowText(host.glow()));
+        if (dlgGlowBar != null) {
+            int p = glowProgress(host.glow());
+            if (dlgGlowBar.getProgress() != p) dlgGlowBar.setProgress(p);
+        }
         if (dlgTrailLabel != null) dlgTrailLabel.setText(t("挡板滑动残影", "Paddle afterimage"));
         if (dlgTrailSwitch != null) {
             dlgTrailSwitch.setCheckedSilently(host.paddleTrail());
@@ -1756,6 +1867,12 @@ public final class SettingsUi {
         if (dlgBallSizeBar != null) {
             int p = ballSizeProgress(host.ballRadius());
             if (dlgBallSizeBar.getProgress() != p) dlgBallSizeBar.setProgress(p);
+        }
+        if (dlgPaddleLenLabel != null) dlgPaddleLenLabel.setText(t("滑块长度", "Paddle length"));
+        if (dlgPaddleLenValue != null) dlgPaddleLenValue.setText(paddleLenText(host.paddleHalfX()));
+        if (dlgPaddleLenBar != null) {
+            int p = paddleLenProgress(host.paddleHalfX());
+            if (dlgPaddleLenBar.getProgress() != p) dlgPaddleLenBar.setProgress(p);
         }
         if (dlgLow != null) dlgLow.setText(t("低", "Low"));
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));
