@@ -29,6 +29,8 @@ import java.util.Locale;
 public final class SettingsUi {
     public interface Host extends HudLayer.Host {
         int lang();
+        /** 语言设置值：0 中文，1 English，2 跟随系统。 */
+        default int langSetting() { return 1; }
         int rendererMode();
         boolean lighting();
         default boolean paddleTrail() { return true; }
@@ -95,6 +97,7 @@ public final class SettingsUi {
     private static final String[] APP_ICON_NAMES_EN = {"Dark", "Light"};
     private static final String[] APP_ICON_RES = {"ic_launcher_dark", "ic_launcher_light"};
     private static final int[] APP_ICON_FALLBACK = {0xFF1B1F27, 0xFFEDF2F7};
+    private static final int[] APP_ICON_ORDER = {1, 0}; // 浅色在前，作为默认图标
 
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
@@ -139,9 +142,12 @@ public final class SettingsUi {
     private TextView dlgHigh;
     private TextView dlgAboutStatus;
     private TextView dlgAboutCheckBtn;
+    private TextView dlgAboutSubtitle;
+    private TextView dlgAboutMsg;
     private TextView dlgCloseBtn;
     private TextView dlgBtnZh;
     private TextView dlgBtnEn;
+    private TextView dlgBtnSys;
     private TextView dlgBtnGl;
     private TextView dlgBtnVk;
     private TextView dlgLightLabel;
@@ -225,6 +231,7 @@ public final class SettingsUi {
         dlgHigh = null;
         dlgBtnZh = null;
         dlgBtnEn = null;
+        dlgBtnSys = null;
         dlgBtnGl = null;
         dlgBtnVk = null;
         dlgLightLabel = null;
@@ -250,6 +257,8 @@ public final class SettingsUi {
         dlgPopupStrokeBar = null;
         dlgAboutStatus = null;
         dlgAboutCheckBtn = null;
+        dlgAboutSubtitle = null;
+        dlgAboutMsg = null;
         popupPreview = null;
         dlgImportMods = null;
         dlgModsFoldAll = null;
@@ -561,12 +570,12 @@ public final class SettingsUi {
         nlp.topMargin = dp(8);
         brand.addView(name, nlp);
 
-        TextView subtitle = Md3.label(ctx, t("霜砖 · 3D 打砖块", "Frost brick · 3D breakout"),
+        dlgAboutSubtitle = Md3.label(ctx, t("霜砖 · 3D 打砖块", "Frost brick · 3D breakout"),
                 12.5f, Md3.ON_SURFACE_VARIANT, false);
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         slp.topMargin = dp(2);
-        brand.addView(subtitle, slp);
+        brand.addView(dlgAboutSubtitle, slp);
         root.addView(brand, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -575,10 +584,10 @@ public final class SettingsUi {
                 14f, Md3.PRIMARY, true);
         body.addView(ver);
 
-        TextView msg = Md3.label(ctx, host.aboutText(), 14f, Md3.ON_SURFACE_VARIANT, false);
-        msg.setLineSpacing(dp(5), 1.0f);
+        dlgAboutMsg = Md3.label(ctx, host.aboutText(), 14f, Md3.ON_SURFACE_VARIANT, false);
+        dlgAboutMsg.setLineSpacing(dp(5), 1.0f);
         LinearLayout.LayoutParams mlp = Md3.cardLp(ctx, 12);
-        body.addView(msg, mlp);
+        body.addView(dlgAboutMsg, mlp);
 
         dlgAboutStatus = Md3.label(ctx, host.updateStatusText(), 12.5f, Md3.ON_SURFACE_VARIANT, false);
         dlgAboutStatus.setLineSpacing(dp(3), 1.0f);
@@ -738,7 +747,7 @@ public final class SettingsUi {
         dlgAppIconOptions = new TextView[2];
         dlgAppIconCells = new View[2];
         for (int i = 0; i < 2; i++) {
-            final int idx = i;
+            final int idx = APP_ICON_ORDER[i];
             final boolean selected = host.appIcon() == idx;
             LinearLayout cell = new LinearLayout(ctx);
             cell.setOrientation(LinearLayout.HORIZONTAL);
@@ -1020,10 +1029,10 @@ public final class SettingsUi {
     private LinearLayout buildGeneralCard() {
         LinearLayout generalCard = Md3.card(ctx);
         dlgLangLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        dlgBtnZh = Md3.chip(ctx, "中文", host.lang() == 0, 11f);
-        dlgBtnEn = Md3.chip(ctx, "English", host.lang() == 1, 11f);
-        dlgBtnZh.setPadding(dp(6), dp(7), dp(6), dp(7));
-        dlgBtnEn.setPadding(dp(6), dp(7), dp(6), dp(7));
+        int langSetting = host.langSetting();
+        dlgBtnZh = Md3.chip(ctx, "中文", langSetting == 0, 11f);
+        dlgBtnEn = Md3.chip(ctx, "English", langSetting == 1, 11f);
+        dlgBtnSys = Md3.chip(ctx, t("跟随系统", "System"), langSetting == 2, 11f);
         dlgBtnZh.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1036,8 +1045,14 @@ public final class SettingsUi {
                 host.applyLanguage(1);
             }
         });
-        generalCard.addView(Md3.rowScrollable(ctx, dlgLangLabel, chipPair(44, dlgBtnZh, dlgBtnEn)),
-                Md3.cardLp(ctx, 8));
+        dlgBtnSys.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                host.applyLanguage(2);
+            }
+        });
+        generalCard.addView(Md3.rowScrollable(ctx, dlgLangLabel,
+                evenChipRow(dlgBtnZh, dlgBtnEn, dlgBtnSys)), Md3.cardLp(ctx, 8));
 
         dlgUpdateLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgUpdateSwitch = new Md3.Switch(ctx, host.updateCheckOnStart());
@@ -1289,10 +1304,11 @@ public final class SettingsUi {
         if (dlgAppIconLabel != null) dlgAppIconLabel.setText(Md3.headerText(t("应用图标", "App icon")));
         if (dlgAppIconOptions != null && dlgAppIconCells != null) {
             for (int i = 0; i < 2; i++) {
-                String name = host.lang() == 1 ? APP_ICON_NAMES_EN[i] : APP_ICON_NAMES_ZH[i];
+                int idx = APP_ICON_ORDER[i];
+                String name = host.lang() == 1 ? APP_ICON_NAMES_EN[idx] : APP_ICON_NAMES_ZH[idx];
                 if (dlgAppIconOptions[i] != null) dlgAppIconOptions[i].setText(name);
                 if (dlgAppIconCells[i] != null) {
-                    dlgAppIconCells[i].setBackground(Md3.optionCardBg(ctx, host.appIcon() == i));
+                    dlgAppIconCells[i].setBackground(Md3.optionCardBg(ctx, host.appIcon() == idx));
                     dlgAppIconCells[i].setContentDescription(t("应用图标", "App icon") + " " + name);
                 }
             }
@@ -1378,14 +1394,20 @@ public final class SettingsUi {
         if (dlgHigh != null) dlgHigh.setText(t("高", "High"));
         if (dlgAboutStatus != null) dlgAboutStatus.setText(host.updateStatusText());
         if (dlgAboutCheckBtn != null) dlgAboutCheckBtn.setText(t("检测新版本", "Check for updates"));
+        if (dlgAboutSubtitle != null) dlgAboutSubtitle.setText(t("霜砖 · 3D 打砖块", "Frost brick · 3D breakout"));
+        if (dlgAboutMsg != null) dlgAboutMsg.setText(host.aboutText());
         if (dlgCloseBtn != null) dlgCloseBtn.setText(t("关闭", "Close"));
         if (dlgBtnZh != null) {
             dlgBtnZh.setText("中文");
-            Md3.styleChip(dlgBtnZh, host.lang() == 0, 11f);
+            Md3.styleChip(dlgBtnZh, host.langSetting() == 0, 11f);
         }
         if (dlgBtnEn != null) {
             dlgBtnEn.setText("English");
-            Md3.styleChip(dlgBtnEn, host.lang() == 1, 11f);
+            Md3.styleChip(dlgBtnEn, host.langSetting() == 1, 11f);
+        }
+        if (dlgBtnSys != null) {
+            dlgBtnSys.setText(t("跟随系统", "System"));
+            Md3.styleChip(dlgBtnSys, host.langSetting() == 2, 11f);
         }
         if (dlgBtnGl != null) {
             dlgBtnGl.setText("OpenGL");

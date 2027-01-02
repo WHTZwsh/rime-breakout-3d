@@ -7,6 +7,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.res.Resources;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -34,6 +35,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Locale;
 
 /** 主 Activity：生命周期、输入、渲染器安装与 UI 模块协调。 */
 public final class MainActivity extends Activity
@@ -44,7 +46,20 @@ public final class MainActivity extends Activity
     private static final String RELEASES_URL = "https://github.com/WHTZwsh/rime-breakout-3d/releases/latest";
     private static final String LAUNCHER_DARK = "com.rimebreakout.LauncherDark";
     private static final String LAUNCHER_LIGHT = "com.rimebreakout.LauncherLight";
-    private static final String ABOUT_TEXT = "制作者：WHTZwsh\n 本游戏基于rime physics engine 引擎制作，游戏本体已开源，如果喜欢请给我们的项目点个 star！";
+    /** 语言设置：0 中文，1 English，2 跟随系统。 */
+    public static final int LANG_ZH = 0;
+    public static final int LANG_EN = 1;
+    public static final int LANG_SYSTEM = 2;
+    private static final String ABOUT_TEXT_ZH =
+            "作者：WHTZwsh\n\n"
+            + "本游戏基于 Rime Physics Engine 开发，物理模拟、关卡生成与游戏核心全部由开源代码驱动。\n\n"
+            + "游戏与引擎均已开源，如果喜欢，欢迎到 GitHub 点一个 Star。";
+    private static final String ABOUT_TEXT_EN =
+            "Author: WHTZwsh\n\n"
+            + "Built on Rime Physics Engine, a Rust 3D rigid-body physics engine. "
+            + "Physics, level generation and the game core all run on open code.\n\n"
+            + "Both the game and the engine are open source — if you enjoy them, "
+            + "a star on GitHub is always appreciated.";
     private static final int REQ_MOD_IMPORT = 4201;
     private static final float[] QUALITY_SCALES = {0.65f, 0.80f, 1.00f, 1.25f};
 
@@ -75,6 +90,7 @@ public final class MainActivity extends Activity
     private int fpsLimit = 60;
     private int renderQuality = 2;
     private int lang = 1;
+    private int langSetting = LANG_EN;
     private float sens = GameCore.SENS_DEFAULT;
     private int rendererMode = 0;
     private int popupFont = 0;
@@ -149,6 +165,38 @@ public final class MainActivity extends Activity
     }
 
     @Override
+    public int langSetting() {
+        return langSetting;
+    }
+
+    @Override
+    public String aboutText() {
+        return lang == LANG_EN ? ABOUT_TEXT_EN : ABOUT_TEXT_ZH;
+    }
+
+    public static int normaliseLangSetting(int value) {
+        return (value == LANG_ZH || value == LANG_EN || value == LANG_SYSTEM) ? value : LANG_EN;
+    }
+
+    public static int resolveLang(int setting, boolean systemChinese) {
+        if (setting == LANG_ZH) return LANG_ZH;
+        if (setting == LANG_EN) return LANG_EN;
+        return systemChinese ? LANG_ZH : LANG_EN;
+    }
+
+    private boolean isSystemChinese() {
+        try {
+            Locale l = Resources.getSystem().getConfiguration().getLocales().get(0);
+            if (l != null && l.getLanguage() != null) {
+                return l.getLanguage().toLowerCase(Locale.US).startsWith("zh");
+            }
+        } catch (Throwable ignored) {
+        }
+        String language = Locale.getDefault().getLanguage();
+        return language != null && language.toLowerCase(Locale.US).startsWith("zh");
+    }
+
+    @Override
     public int rendererMode() {
         return rendererMode;
     }
@@ -171,11 +219,6 @@ public final class MainActivity extends Activity
     @Override
     public ModRuntime mods() {
         return mods;
-    }
-
-    @Override
-    public String aboutText() {
-        return ABOUT_TEXT;
     }
 
     @Override
@@ -220,7 +263,11 @@ public final class MainActivity extends Activity
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        lang = prefs.getInt("lang", 1) == 1 ? 1 : 0;
+        int savedLang = prefs.contains("lang_setting")
+                ? prefs.getInt("lang_setting", LANG_EN)
+                : prefs.getInt("lang", LANG_EN);
+        langSetting = normaliseLangSetting(savedLang);
+        lang = resolveLang(langSetting, isSystemChinese());
         sens = prefs.getFloat("sens", GameCore.SENS_DEFAULT);
         if (Float.isNaN(sens) || sens < GameCore.SENS_MIN) sens = GameCore.SENS_MIN;
         if (sens > GameCore.SENS_MAX) sens = GameCore.SENS_MAX;
@@ -236,7 +283,7 @@ public final class MainActivity extends Activity
         popupStrokeColor = prefs.getInt("popup_stroke_color", 0xFF0B1424);
         popupStrokeWidth = clampStroke(prefs.getFloat("popup_stroke_width", 4f));
         updateCheckOnStart = prefs.getBoolean("update_check_on_start", true);
-        appIcon = prefs.getInt("app_icon", 0) == 1 ? 1 : 0;
+        appIcon = prefs.getInt("app_icon", 1) == 0 ? 0 : 1;
         syncAppIconAlias();
         Theme.load(this);
 
@@ -537,8 +584,9 @@ public final class MainActivity extends Activity
 
     @Override
     public void applyLanguage(int value) {
-        lang = value == 1 ? 1 : 0;
-        prefs.edit().putInt("lang", lang).apply();
+        langSetting = normaliseLangSetting(value);
+        lang = resolveLang(langSetting, isSystemChinese());
+        prefs.edit().putInt("lang_setting", langSetting).putInt("lang", lang).apply();
         session.setLanguage(lang);
         if (settingsButton != null) settingsButton.setContentDescription(t("设置", "Settings"));
         hud.setLanguageTexts();
