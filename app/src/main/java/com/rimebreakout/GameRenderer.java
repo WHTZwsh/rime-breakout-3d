@@ -47,6 +47,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "uniform vec3 uColor;\n" +
             "uniform float uEmissive;\n" +
             "uniform float uSpec;\n" +
+            "uniform float uSpecScale;\n" +
             "uniform float uRim;\n" +
             "uniform float uAlpha;\n" +
             "uniform float uPattern;\n" +
@@ -64,7 +65,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    float diff = max(dot(n, l), 0.0);\n" +
             "    vec3 h = normalize(l + v);\n" +
             "    float nh = max(dot(n, h), 0.0);\n" +
-            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * uSpec;\n" +
+            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * uSpec * uSpecScale;\n" +
             "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * uRim;\n" +
             "    vec3 base = uColor;\n" +
             "    if (uPattern > 0.5) {\n" +
@@ -83,7 +84,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "        if (att > 0.0) {\n" +
             "            vec3 ld = dl / max(ll, 0.0001);\n" +
             "            float nl = max(dot(n, ld), 0.0);\n" +
-            "            float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * uSpec;\n" +
+            "            float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * uSpec * uSpecScale;\n" +
             "            col += uLightCol[i] * att * (1.2 * nl * base + sp * 0.9);\n" +
             "        }\n" +
             "    }\n" +
@@ -130,6 +131,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "uniform vec3 uLightCol[6];\n" +
             "uniform float uLightRad[6];\n" +
             "uniform float uGlow;\n" +
+            "uniform float uSpecScale;\n" +
             "varying vec3 vWorld;\n" +
             "varying vec3 vNormal;\n" +
             "varying vec3 vObj;\n" +
@@ -159,7 +161,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "        if (att > 0.0) {\n" +
             "            vec3 ld = dl / max(ll, 0.0001);\n" +
             "            float nl = max(dot(pn, ld), 0.0);\n" +
-            "            float sp = pow(max(dot(pn, normalize(ld + pv)), 0.0), 32.0);\n" +
+            "            float sp = pow(max(dot(pn, normalize(ld + pv)), 0.0), 32.0) * uSpecScale;\n" +
             "            col += uLightCol[i] * att * (nl * 0.16 + sp * 0.22);\n" +
             "        }\n" +
             "    }\n" +
@@ -200,6 +202,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "uniform vec3 uLightCol[6];\n" +
             "uniform float uLightRad[6];\n" +
             "uniform float uGlow;\n" +
+            "uniform float uSpecScale;\n" +
             "varying vec3 vWorld;\n" +
             "varying vec3 vNormal;\n" +
             "varying vec3 vObj;\n" +
@@ -212,7 +215,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "    float diff = max(dot(n, l), 0.0);\n" +
             "    vec3 h = normalize(l + v);\n" +
             "    float nh = max(dot(n, h), 0.0);\n" +
-            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vColor.a;\n" +
+            "    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vColor.a * uSpecScale;\n" +
             "    float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * vParams.y;\n" +
             "    vec3 base = vColor.rgb;\n" +
             "    if (vParams.w > 0.5) {\n" +
@@ -231,7 +234,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             "        if (att > 0.0) {\n" +
             "            vec3 ld = dl / max(ll, 0.0001);\n" +
             "            float nl = max(dot(n, ld), 0.0);\n" +
-            "            float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * vColor.a;\n" +
+            "            float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * vColor.a * uSpecScale;\n" +
             "            col += uLightCol[i] * att * (1.2 * nl * base + sp * 0.9);\n" +
             "        }\n" +
             "    }\n" +
@@ -265,6 +268,10 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
     private int uObjLightCol;
     private int uObjLightRad;
     private int uObjGlow;
+    private int uObjSpecScale;
+    private int uFloorSpecScale;
+    private int uInstSpecScale;
+    private float specScale = GameCore.SPEC_DEFAULT;
     private int uBgAspect;
     private int uBgTop;
     private int uBgBottom;
@@ -396,6 +403,8 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         uObjLightCol = GLES20.glGetUniformLocation(progObj, "uLightCol");
         uObjLightRad = GLES20.glGetUniformLocation(progObj, "uLightRad");
         uObjGlow = GLES20.glGetUniformLocation(progObj, "uGlow");
+        uObjSpecScale = GLES20.glGetUniformLocation(progObj, "uSpecScale");
+        uFloorSpecScale = GLES20.glGetUniformLocation(progFloor, "uSpecScale");
         uBgAspect = GLES20.glGetUniformLocation(progBg, "uAspect");
         uBgTop = GLES20.glGetUniformLocation(progBg, "uBgTop");
         uBgBottom = GLES20.glGetUniformLocation(progBg, "uBgBottom");
@@ -476,6 +485,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
             uInstLightCol = GLES20.glGetUniformLocation(progInst, "uLightCol");
             uInstLightRad = GLES20.glGetUniformLocation(progInst, "uLightRad");
             uInstGlow = GLES20.glGetUniformLocation(progInst, "uGlow");
+            uInstSpecScale = GLES20.glGetUniformLocation(progInst, "uSpecScale");
             GLES30.glGenBuffers(1, instVbo, 0);
             GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, instVbo[0]);
             GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, instArr.length * 4, null, GLES30.GL_DYNAMIC_DRAW);
@@ -510,7 +520,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(uFloorPos, 0f, 0f, -4.8f);
         GLES20.glUniformMatrix3fv(uFloorRot, 1, false, IDENT3, 0);
         GLES20.glUniform3f(uFloorScale, 10.8f, 1f, 13.2f);
-        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow);
+        uploadLights(uFloorLightPos, uFloorLightCol, uFloorLightRad, uFloorGlow, uFloorSpecScale);
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         plane.draw();
@@ -638,11 +648,12 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         }
     }
 
-    private void uploadLights(int posLoc, int colLoc, int radLoc, int glowLoc) {
+    private void uploadLights(int posLoc, int colLoc, int radLoc, int glowLoc, int specLoc) {
         GLES20.glUniform3fv(posLoc, MAX_LIGHTS, lightPos, 0);
         GLES20.glUniform3fv(colLoc, MAX_LIGHTS, lightCol, 0);
         GLES20.glUniform1fv(radLoc, MAX_LIGHTS, lightRad, 0);
         GLES20.glUniform1f(glowLoc, lightGlow);
+        if (specLoc >= 0) GLES20.glUniform1f(specLoc, specScale);
     }
 
     /** 引擎 1.0 debug_lines：将线段渲染为细长方块（每段 6 个 float），兼容 GLES 与 Vulkan 同一布局。 */
@@ -846,6 +857,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         int tail = Scene.TAIL_POS;
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
         lightGlow = Math.max(0f, Math.min(GameCore.GLOW_MAX, sceneGlow));
+        specScale = GameCore.clampSpecular(sceneBuf[tail + Scene.TAIL_SPECULAR]);
         float paddleHalfX = scenePaddleHalfX(tail);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         drawBackground(sceneGlow);
@@ -909,13 +921,13 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(progInst);
         GLES20.glUniformMatrix4fv(uInstViewProj, 1, false, viewProj, 0);
         GLES20.glUniform3f(uInstCamera, EYE[0], EYE[1], EYE[2]);
-        uploadLights(uInstLightPos, uInstLightCol, uInstLightRad, uInstGlow);
+        uploadLights(uInstLightPos, uInstLightCol, uInstLightRad, uInstGlow, uInstSpecScale);
         for (int g = 0; g < GROUPS; g++) drawInstGroup(g);
 
         GLES20.glUseProgram(progObj);
         GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
         GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
-        uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow);
+        uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow, uObjSpecScale);
         float ballR = currentBallRadius();
         Mesh ballMesh = currentBallMesh();
         currentBallRgb();
@@ -959,6 +971,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         int tail = Scene.TAIL_POS;
         float sceneGlow = sceneBuf[tail + Scene.TAIL_GLOW];
         lightGlow = Math.max(0f, Math.min(GameCore.GLOW_MAX, sceneGlow));
+        specScale = GameCore.clampSpecular(sceneBuf[tail + Scene.TAIL_SPECULAR]);
         float paddleHalfX = scenePaddleHalfX(tail);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
         drawBackground(sceneGlow);
@@ -967,7 +980,7 @@ public final class GameRenderer implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(progObj);
         GLES20.glUniformMatrix4fv(uViewProj, 1, false, viewProj, 0);
         GLES20.glUniform3f(uCamera, EYE[0], EYE[1], EYE[2]);
-        uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow);
+        uploadLights(uObjLightPos, uObjLightCol, uObjLightRad, uObjGlow, uObjSpecScale);
 
         GLES20.glEnable(GLES20.GL_DEPTH_TEST);
         GLES20.glDepthMask(true);

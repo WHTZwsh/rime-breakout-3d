@@ -33,6 +33,7 @@ import com.rimebreakout.ui.HudLayer;
 import com.rimebreakout.ui.Md3;
 import com.rimebreakout.ui.SettingsUi;
 import com.rimebreakout.ui.Theme;
+import com.rimebreakout.ui.UiInterpolator;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -88,6 +89,7 @@ public final class MainActivity extends Activity
 
     private boolean lighting = true;
     private float glow = GameCore.GLOW_DEFAULT;
+    private float specular = GameCore.SPEC_DEFAULT;
     private float paddleHalfX = GameCore.PADDLE_HALF_X;
     private boolean paddleTrail = true;
     private int paddleColor = GameCore.PADDLE_COLORS[0];
@@ -97,6 +99,7 @@ public final class MainActivity extends Activity
     private boolean showFps = false;
     private int fpsLimit = 60;
     private boolean frameInterp = false;
+    private boolean uiInterp = true;
     private boolean antialias = false;
     private int aaSamples = GameCore.AA_SAMPLES_DEFAULT;
     private int renderQuality = 2;
@@ -290,6 +293,7 @@ public final class MainActivity extends Activity
         rendererMode = prefs.getInt("renderer", 0) == 1 ? 1 : 0;
         lighting = prefs.getBoolean("lighting", true);
         glow = GameCore.clampGlow(prefs.getFloat("glow", GameCore.GLOW_DEFAULT));
+        specular = GameCore.clampSpecular(prefs.getFloat("specular", GameCore.SPEC_DEFAULT));
         paddleHalfX = GameCore.clampPaddleHalfX(prefs.getFloat("paddle_half_x", GameCore.PADDLE_HALF_X));
         paddleTrail = prefs.getBoolean("paddle_trail", true);
         paddleColor = prefs.getInt("paddle_color", GameCore.PADDLE_COLORS[0]);
@@ -300,6 +304,8 @@ public final class MainActivity extends Activity
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
         frameInterp = prefs.getBoolean("frame_interp", false);
+        uiInterp = prefs.getBoolean("ui_interp", true);
+        UiInterpolator.setEnabled(uiInterp);
         antialias = prefs.getBoolean("antialias", false);
         aaSamples = GameCore.clampAaSamples(prefs.getInt("aa_samples", GameCore.AA_SAMPLES_DEFAULT));
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
@@ -325,6 +331,7 @@ public final class MainActivity extends Activity
         session.setSensitivity(sens);
         session.setLighting(lighting);
         session.setGlow(glow);
+        session.setSpecular(specular);
         session.setPaddleHalfX(paddleHalfX);
         session.setPaddleTrail(paddleTrail);
         session.setPaddleColor(paddleColor);
@@ -606,6 +613,32 @@ public final class MainActivity extends Activity
         glow = GameCore.clampGlow(value);
         prefs.edit().putFloat("glow", glow).apply();
         session.setGlow(glow);
+        refreshUi();
+    }
+
+    @Override
+    public float specular() {
+        return specular;
+    }
+
+    @Override
+    public void applySpecular(float value) {
+        specular = GameCore.clampSpecular(value);
+        prefs.edit().putFloat("specular", specular).apply();
+        session.setSpecular(specular);
+        refreshUi();
+    }
+
+    @Override
+    public boolean uiInterp() {
+        return uiInterp;
+    }
+
+    @Override
+    public void applyUiInterp(boolean value) {
+        uiInterp = value;
+        prefs.edit().putBoolean("ui_interp", uiInterp).apply();
+        UiInterpolator.setEnabled(uiInterp);
         refreshUi();
     }
 

@@ -627,15 +627,42 @@ public final class Md3 {
         return v;
     }
 
+    private static Drawable[] chipBgCache;
+    private static Drawable chipMaskCache;
+    private static Context chipCacheContext;
+    private static int chipCacheSignature;
+
+    private static int chipSignature() {
+        return ((STYLE * 31 + CHIP_SEL_BG) * 31 + CHIP_UNSEL_BG) * 31 + CHIP_SHADOW_DP;
+    }
+
     public static void styleChip(TextView v, boolean selected, float sp) {
         if (v == null) return;
         Context c = v.getContext();
-        int fill = selected ? CHIP_SEL_BG : CHIP_UNSEL_BG;
-        int fg = selected ? CHIP_SEL_FG : CHIP_UNSEL_FG;
-        int bd = selected ? CHIP_SEL_BORDER_DP : CHIP_UNSEL_BORDER_DP;
-        Drawable bg = layeredBg(c, fill, RADIUS_CHIP, bd, CHIP_BORDER_COLOR, CHIP_SHADOW_DP, CARD_SHADOW_COLOR);
-        applyRippleBg(v, bg, RADIUS_CHIP);
-        v.setTextColor(fg);
+        boolean unchanged = Boolean.valueOf(selected).equals(v.getTag());
+        if (!unchanged || v.getBackground() == null || chipBgCache == null
+                || chipCacheContext != c || chipCacheSignature != chipSignature()) {
+            int sig = chipSignature();
+            if (chipBgCache == null || chipCacheContext != c || chipCacheSignature != sig) {
+                chipBgCache = new Drawable[2];
+                for (int i = 0; i < 2; i++) {
+                    boolean sel = i == 1;
+                    int fill = sel ? CHIP_SEL_BG : CHIP_UNSEL_BG;
+                    int bd = sel ? CHIP_SEL_BORDER_DP : CHIP_UNSEL_BORDER_DP;
+                    chipBgCache[i] = layeredBg(c, fill, RADIUS_CHIP, bd,
+                            CHIP_BORDER_COLOR, CHIP_SHADOW_DP, CARD_SHADOW_COLOR);
+                }
+                chipMaskCache = rounded(c, Color.WHITE, RADIUS_CHIP);
+                chipCacheContext = c;
+                chipCacheSignature = sig;
+            }
+            v.setBackground(new RippleDrawable(rippleTint(),
+                    chipBgCache[selected ? 1 : 0], chipMaskCache));
+            v.setForeground(null);
+            noFocusHighlight(v);
+            v.setTag(Boolean.valueOf(selected));
+        }
+        v.setTextColor(selected ? CHIP_SEL_FG : CHIP_UNSEL_FG);
         if (STYLE == Theme.STYLE_COMIC) {
             v.setTypeface(display(c));
             v.setAllCaps(true);

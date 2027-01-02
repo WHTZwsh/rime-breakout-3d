@@ -30,6 +30,7 @@ public final class HudLayer {
         float popupStrokeWidth();
         int popupStrokeColor();
         GameSession session();
+        default boolean uiInterp() { return true; }
     }
 
     private final Context ctx;
@@ -60,12 +61,18 @@ public final class HudLayer {
     private final float[] popupOut = new float[4];
     private boolean popupLoop = false;
     private int popupIdleFrames = 0;
+    private float hudScale = 1f;
+    private float statusScale = 1f;
+    private float sideScale = 1f;
+    private boolean hudInterpActive = false;
     private final Runnable popupTicker = new Runnable() {
         @Override
         public void run() {
             if (!popupLoop) return;
-            // 无跳字时每 3 帧检查一次，减少每帧跨线程集合快照与矩阵计算
-            if (popupIdleFrames <= 0 || !popupViews.isEmpty()) {
+            UiInterpolator.onFrame(System.nanoTime());
+            if (hudInterpActive) stepHudInterpolation();
+            boolean busy = !popupViews.isEmpty() || hudInterpActive;
+            if (popupIdleFrames <= 0 || busy) {
                 updatePopups(host.session());
                 popupIdleFrames = popupViews.isEmpty() ? 3 : 0;
             } else {
@@ -186,23 +193,56 @@ public final class HudLayer {
         popupStyleDirty = true;
     }
 
+    private float pulseHud(View v, float peak) {
+        float p = Math.max(1f, Math.min(1.14f, peak));
+        if (UiInterpolator.enabled() && host.uiInterp()) {
+            Motion.settle(v);
+            hudInterpActive = true;
+            return p;
+        }
+        Motion.pulse(v, peak);
+        return 1f;
+    }
+
+    private void stepHudInterpolation() {
+        hudScale = UiInterpolator.smooth(hudScale, 1f, 0.09f);
+        statusScale = UiInterpolator.smooth(statusScale, 1f, 0.10f);
+        sideScale = UiInterpolator.smooth(sideScale, 1f, 0.11f);
+        hudView.setScaleX(hudScale);
+        hudView.setScaleY(hudScale);
+        statusView.setScaleX(statusScale);
+        statusView.setScaleY(statusScale);
+        sideHudView.setScaleX(sideScale);
+        sideHudView.setScaleY(sideScale);
+        if (Math.abs(hudScale - 1f) < 0.0015f && Math.abs(statusScale - 1f) < 0.0015f
+                && Math.abs(sideScale - 1f) < 0.0015f) {
+            hudScale = 1f;
+            statusScale = 1f;
+            sideScale = 1f;
+            hudView.setScaleX(1f); hudView.setScaleY(1f);
+            statusView.setScaleX(1f); statusView.setScaleY(1f);
+            sideHudView.setScaleX(1f); sideHudView.setScaleY(1f);
+            hudInterpActive = false;
+        }
+    }
+
     public void postHud(final String hud, final String status, final String side) {
         if (!hud.equals(hudText)) {
             hudText = hud;
             hudView.setText(hud);
-            Motion.pulse(hudView, 1.055f);
+            hudScale = pulseHud(hudView, 1.055f);
         }
         if (!status.equals(statusText)) {
             statusText = status;
             statusView.setText(status);
             statusView.setVisibility(status.isEmpty() ? View.INVISIBLE : View.VISIBLE);
-            Motion.pulse(statusView, 1.07f);
+            statusScale = pulseHud(statusView, 1.07f);
         }
         if (!side.equals(sideText)) {
             sideText = side;
             sideHudView.setText(side.toUpperCase(Locale.US));
             sideHudView.setVisibility(side.isEmpty() ? View.GONE : View.VISIBLE);
-            Motion.pulse(sideHudView, 1.08f);
+            sideScale = pulseHud(sideHudView, 1.08f);
         }
     }
 
@@ -310,11 +350,11 @@ public final class HudLayer {
                 th = tv.getMeasuredHeight();
             }
             tv.setVisibility(View.VISIBLE);
-            tv.setX(sx - tw * 0.5f);
-            tv.setY(sy - th * 0.5f);
+            float targetX = sx - tw * 0.5f;
+            float targetY = sy - th * 0.5f;
             float fadeIn = Math.min(1f, t / 0.10f);
             float fadeOut = Math.min(1f, (1f - t) / 0.32f);
-            tv.setAlpha(Math.max(0f, Math.min(1f, Math.min(fadeIn, fadeOut))));
+            float targetAlpha = Math.max(0f, Math.min(1f, Math.min(fadeIn, fadeOut)));
             float scale = p.crit ? 1.14f : 1.0f;
             if (Motion.enabled()) {
                 if (t < 0.24f) {
@@ -324,8 +364,21 @@ public final class HudLayer {
             } else if (t < 0.16f) {
                 scale *= 0.80f + 0.34f * (t / 0.16f);
             }
-            tv.setScaleX(scale);
-            tv.setScaleY(scale);
+            boolean interp = UiInterpolator.enabled() && host.uiInterp();
+            if (interp) {
+                tv.setX(UiInterpolator.smooth(tv.getX(), targetX, 0.028f));
+                tv.setY(UiInterpolator.smooth(tv.getY(), targetY, 0.028f));
+                tv.setAlpha(UiInterpolator.smooth(tv.getAlpha(), targetAlpha, 0.035f));
+                float s = UiInterpolator.smooth(tv.getScaleX(), scale, 0.040f);
+                tv.setScaleX(s);
+                tv.setScaleY(s);
+            } else {
+                tv.setX(targetX);
+                tv.setY(targetY);
+                tv.setAlpha(targetAlpha);
+                tv.setScaleX(scale);
+                tv.setScaleY(scale);
+            }
         }
         Iterator<Map.Entry<Integer, ScorePopupView>> it = popupViews.entrySet().iterator();
         while (it.hasNext()) {

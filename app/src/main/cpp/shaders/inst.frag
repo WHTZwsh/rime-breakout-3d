@@ -32,7 +32,7 @@ void main() {
     float diff = max(dot(n, l), 0.0);
     vec3 h = normalize(l + v);
     float nh = max(dot(n, h), 0.0);
-    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vParams.x;
+    float spec = (pow(nh, 48.0) + 0.30 * pow(nh, 9.0)) * vParams.x * cam.lInfo.z;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * vParams.y;
     float hemi = 0.30 + 0.12 * (n.y * 0.5 + 0.5);
     float fill = max(dot(n, normalize(vec3(0.65, -0.15, -0.75))), 0.0) * 0.15;
@@ -51,7 +51,7 @@ void main() {
         if (att <= 0.0) continue;
         vec3 ld = d / max(dist, 0.0001);
         float nl = max(dot(n, ld), 0.0);
-        float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * vParams.x;
+        float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * vParams.x * cam.lInfo.z;
         vec3 lc = cam.lCol[i].rgb;
         col += lc * att * (1.2 * nl * base + sp * 0.9);
         acc += att * nl;

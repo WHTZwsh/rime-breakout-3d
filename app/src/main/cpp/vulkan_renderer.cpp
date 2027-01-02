@@ -1604,6 +1604,13 @@ static void update_camera(Ctx* c, float aspect, const float* scene) {
     }
     u->lInfo[0] = glow;
     u->lInfo[1] = (float) n;
+    float specScale = 1.0f;
+    if (scene && std::isfinite(scene[SCENE_TAIL + 17])) {
+        specScale = scene[SCENE_TAIL + 17];
+        if (specScale < 0.0f) specScale = 0.0f;
+        if (specScale > 2.0f) specScale = 2.0f;
+    }
+    u->lInfo[2] = specScale;
     if (!c->cameraMapped) {
         void* p = nullptr;
         if (vkMapMemory(c->device, c->cameraMem, 0, sizeof(CameraUBO), 0, &p) == VK_SUCCESS) {
@@ -2315,6 +2322,8 @@ int main(int argc, char** argv) {
     if (const char* v = std::getenv("RIME_BALL_SHAPE")) scene[SCENE_TAIL + 2] = (float) std::atoi(v);
     if (const char* v = std::getenv("RIME_BALL_RADIUS")) scene[SCENE_TAIL + 1] = (float) std::atof(v);
     if (const char* v = std::getenv("RIME_PADDLE_HALF_X")) scene[SCENE_TAIL + 16] = (float) std::atof(v);
+    scene[SCENE_TAIL + 17] = 1.0f;
+    if (const char* v = std::getenv("RIME_SPECULAR")) scene[SCENE_TAIL + 17] = (float) std::atof(v);
     if (const char* v = std::getenv("RIME_BALL_COLOR")) {
         float r = 0.86f, g = 0.95f, b = 1.0f;
         if (std::sscanf(v, "%f,%f,%f", &r, &g, &b) == 3) {

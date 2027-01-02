@@ -25,6 +25,7 @@ extern "C" {
     fn rjc_jni_GameSession_nativeSessionSetPaddleTrail(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
     fn rjc_jni_GameSession_nativeSessionSetLighting(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
     fn rjc_jni_GameSession_nativeSessionSetGlow(env: *mut c_void, cls: *mut c_void, p: i64, v: f32);
+    fn rjc_jni_GameSession_nativeSessionSetSpecular(env: *mut c_void, cls: *mut c_void, p: i64, v: f32);
     fn rjc_jni_GameSession_nativeSessionSetPaddleHalfX(env: *mut c_void, cls: *mut c_void, p: i64, v: f32);
     fn rjc_jni_GameSession_nativeSessionSetLanguage(env: *mut c_void, cls: *mut c_void, p: i64, v: i32);
     fn rjc_jni_GameSession_nativeSessionSetSensitivity(env: *mut c_void, cls: *mut c_void, p: i64, v: f32);
@@ -160,6 +161,11 @@ pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetLight
 #[no_mangle]
 pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetGlow(env: *mut c_void, cls: *mut c_void, p: i64, v: f32) {
     rjc_jni_GameSession_nativeSessionSetGlow(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetSpecular(env: *mut c_void, cls: *mut c_void, p: i64, v: f32) {
+    rjc_jni_GameSession_nativeSessionSetSpecular(env, cls, p, v);
 }
 
 #[no_mangle]

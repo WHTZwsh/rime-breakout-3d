@@ -35,6 +35,8 @@ public final class SettingsUi {
         boolean lighting();
         default float glow() { return GameCore.GLOW_DEFAULT; }
         default void applyGlow(float value) { }
+        default float specular() { return GameCore.SPEC_DEFAULT; }
+        default void applySpecular(float value) { }
         default float paddleHalfX() { return GameCore.PADDLE_HALF_X; }
         default void applyPaddleHalfX(float halfX) { }
         default boolean paddleTrail() { return true; }
@@ -84,6 +86,8 @@ public final class SettingsUi {
         default int fpsLimit() { return 60; }
         default void applyFpsLimit(int value) { }
         default boolean frameInterp() { return false; }
+        default boolean uiInterp() { return true; }
+        default void applyUiInterp(boolean value) { }
         default boolean antialias() { return false; }
         default void applyAntialias(boolean value) { }
         default int aaSamples() { return GameCore.AA_SAMPLES_DEFAULT; }
@@ -133,6 +137,8 @@ public final class SettingsUi {
     private static final float PADDLE_LEN_STEP = 0.05f;
     private static final int GLOW_STEPS = 20; // 0–200%，步进 10%
     private static final float GLOW_STEP = 0.1f;
+    private static final int SPEC_STEPS = 20;
+    private static final float SPEC_STEP = 0.1f;
     private static final int[] AA_LEVELS = {2, 4, 8};
     private static final int AA_STEPS = 2;
     private static final String[] APP_ICON_NAMES_ZH = {"深色", "浅色"};
@@ -143,19 +149,21 @@ public final class SettingsUi {
 
     private static final int SECTION_APPEARANCE = 0;
     private static final int SECTION_DISPLAY = 1;
-    private static final int SECTION_CONTROLS = 2;
-    private static final int SECTION_PHYSICS = 3;
-    private static final int SECTION_GENERAL = 4;
-    private static final int SECTION_POPUP = 5;
-    private static final int SECTION_MODS = 6;
-    private static final int SECTION_ABOUT = 7;
-    private static final int SECTION_COUNT = 8;
+    private static final int SECTION_MODEL = 2;
+    private static final int SECTION_CONTROLS = 3;
+    private static final int SECTION_PHYSICS = 4;
+    private static final int SECTION_GENERAL = 5;
+    private static final int SECTION_POPUP = 6;
+    private static final int SECTION_MODS = 7;
+    private static final int SECTION_ABOUT = 8;
+    private static final int SECTION_COUNT = 9;
 
     private final Context ctx;
     private final Host host;
     private final HudLayer hud;
     private Dialog dialog;
     private int selectedSection = SECTION_APPEARANCE;
+    private int lastModsLang = Integer.MIN_VALUE;
 
     private TextView dlgTitle;
     private TextView[] navLabels;
@@ -209,6 +217,9 @@ public final class SettingsUi {
     private TextView dlgGlowLabel;
     private TextView dlgGlowValue;
     private SeekBar dlgGlowBar;
+    private TextView dlgSpecLabel;
+    private TextView dlgSpecValue;
+    private SeekBar dlgSpecBar;
     private TextView dlgTrailLabel;
     private Md3.Switch dlgTrailSwitch;
     private TextView dlgShowFpsLabel;
@@ -217,6 +228,8 @@ public final class SettingsUi {
     private TextView[] dlgFpsLimitPills;
     private TextView dlgFrameInterpLabel;
     private Md3.Switch dlgFrameInterpSwitch;
+    private TextView dlgUiInterpLabel;
+    private Md3.Switch dlgUiInterpSwitch;
     private TextView dlgAaLabel;
     private Md3.Switch dlgAaSwitch;
     private TextView dlgAaStrengthLabel;
@@ -277,6 +290,7 @@ public final class SettingsUi {
         switch (i) {
             case SECTION_APPEARANCE: return t("外观与显示", "Appearance & display");
             case SECTION_DISPLAY: return t("画面", "Display");
+            case SECTION_MODEL: return t("模型", "Model");
             case SECTION_CONTROLS: return t("操控", "Controls");
             case SECTION_PHYSICS: return t("物理", "Physics");
             case SECTION_GENERAL: return t("通用", "General");
@@ -314,6 +328,9 @@ public final class SettingsUi {
         dlgGlowLabel = null;
         dlgGlowValue = null;
         dlgGlowBar = null;
+        dlgSpecLabel = null;
+        dlgSpecValue = null;
+        dlgSpecBar = null;
         dlgPaddleLenLabel = null;
         dlgPaddleLenValue = null;
         dlgPaddleLenBar = null;
@@ -325,6 +342,8 @@ public final class SettingsUi {
         dlgFpsLimitPills = null;
         dlgFrameInterpLabel = null;
         dlgFrameInterpSwitch = null;
+        dlgUiInterpLabel = null;
+        dlgUiInterpSwitch = null;
         dlgAaLabel = null;
         dlgAaSwitch = null;
         dlgAaStrengthLabel = null;
@@ -625,6 +644,7 @@ public final class SettingsUi {
         switch (selectedSection) {
             case SECTION_APPEARANCE: card = buildAppearanceCard(); break;
             case SECTION_DISPLAY: card = buildDisplayCard(); break;
+            case SECTION_MODEL: card = buildModelCard(); break;
             case SECTION_CONTROLS: card = buildControlsCard(); break;
             case SECTION_PHYSICS: card = buildPhysicsCard(); break;
             case SECTION_GENERAL: card = buildGeneralCard(); break;
@@ -985,6 +1005,39 @@ public final class SettingsUi {
         });
         displayCard.addView(dlgGlowBar, Md3.cardLp(ctx, 2));
 
+        LinearLayout specHead = new LinearLayout(ctx);
+        specHead.setOrientation(LinearLayout.HORIZONTAL);
+        specHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgSpecLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        specHead.addView(dlgSpecLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgSpecValue = Md3.label(ctx, specText(host.specular()), 14f, Md3.PRIMARY, true);
+        dlgSpecValue.setGravity(Gravity.END);
+        specHead.addView(dlgSpecValue);
+        displayCard.addView(specHead, Md3.cardLp(ctx, 10));
+
+        dlgSpecBar = Md3.slider(ctx, SPEC_STEPS, specProgress(host.specular()));
+        dlgSpecBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampSpecular(progress * SPEC_STEP);
+                host.applySpecular(v);
+                if (dlgSpecValue != null) {
+                    dlgSpecValue.setText(specText(v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        displayCard.addView(dlgSpecBar, Md3.cardLp(ctx, 2));
+
         dlgTrailLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgTrailSwitch = new Md3.Switch(ctx, host.paddleTrail());
         dlgTrailSwitch.setContentDescription(t("挡板滑动残影", "Paddle afterimage"));
@@ -1036,6 +1089,17 @@ public final class SettingsUi {
             }
         });
         displayCard.addView(Md3.rowToggle(ctx, dlgFrameInterpLabel, dlgFrameInterpSwitch), Md3.cardLp(ctx, 6));
+
+        dlgUiInterpLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgUiInterpSwitch = new Md3.Switch(ctx, host.uiInterp());
+        dlgUiInterpSwitch.setContentDescription(t("界面插帧", "UI interpolation"));
+        dlgUiInterpSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyUiInterp(isChecked);
+            }
+        });
+        displayCard.addView(Md3.rowToggle(ctx, dlgUiInterpLabel, dlgUiInterpSwitch), Md3.cardLp(ctx, 6));
 
         dlgAaLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgAaSwitch = new Md3.Switch(ctx, host.antialias());
@@ -1165,6 +1229,92 @@ public final class SettingsUi {
 
     // ------------------------------------------------------------------ 操控
 
+    private LinearLayout buildModelCard() {
+        LinearLayout modelCard = Md3.card(ctx);
+        dlgPaddleColorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        modelCard.addView(dlgPaddleColorLabel, Md3.cardLp(ctx, 2));
+        modelCard.addView(buildPaddleColorGrid(), Md3.cardLp(ctx, 2));
+
+        dlgBallAppearLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        modelCard.addView(dlgBallAppearLabel, Md3.cardLp(ctx, 16));
+
+        dlgBallShapeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        modelCard.addView(dlgBallShapeLabel, Md3.cardLp(ctx, 8));
+        modelCard.addView(buildBallShapeGrid(), Md3.cardLp(ctx, 4));
+
+        dlgBallColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        modelCard.addView(dlgBallColorLabel, Md3.cardLp(ctx, 10));
+        modelCard.addView(buildBallColorGrid(), Md3.cardLp(ctx, 2));
+
+        LinearLayout ballSizeHead = new LinearLayout(ctx);
+        ballSizeHead.setOrientation(LinearLayout.HORIZONTAL);
+        ballSizeHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgBallSizeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        ballSizeHead.addView(dlgBallSizeLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgBallSizeValue = Md3.label(ctx, String.format(Locale.US, "%.2f", host.ballRadius()),
+                13.5f, Md3.PRIMARY, true);
+        dlgBallSizeValue.setGravity(Gravity.END);
+        ballSizeHead.addView(dlgBallSizeValue);
+        modelCard.addView(ballSizeHead, Md3.cardLp(ctx, 12));
+
+        dlgBallSizeBar = Md3.slider(ctx, BALL_SIZE_STEPS, ballSizeProgress(host.ballRadius()));
+        dlgBallSizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampBallRadius(GameCore.BALL_RADIUS_MIN + progress * BALL_SIZE_STEP);
+                host.applyBallRadius(v);
+                if (dlgBallSizeValue != null) {
+                    dlgBallSizeValue.setText(String.format(Locale.US, "%.2f", v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        modelCard.addView(dlgBallSizeBar, Md3.cardLp(ctx, 2));
+
+        LinearLayout paddleLenHead = new LinearLayout(ctx);
+        paddleLenHead.setOrientation(LinearLayout.HORIZONTAL);
+        paddleLenHead.setGravity(Gravity.CENTER_VERTICAL);
+        dlgPaddleLenLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
+        paddleLenHead.addView(dlgPaddleLenLabel, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        dlgPaddleLenValue = Md3.label(ctx, paddleLenText(host.paddleHalfX()), 13.5f, Md3.PRIMARY, true);
+        dlgPaddleLenValue.setGravity(Gravity.END);
+        paddleLenHead.addView(dlgPaddleLenValue);
+        modelCard.addView(paddleLenHead, Md3.cardLp(ctx, 12));
+
+        dlgPaddleLenBar = Md3.slider(ctx, PADDLE_LEN_STEPS, paddleLenProgress(host.paddleHalfX()));
+        dlgPaddleLenBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                if (!fromUser) return;
+                float v = GameCore.clampPaddleHalfX(GameCore.PADDLE_HALF_X_MIN + progress * PADDLE_LEN_STEP);
+                host.applyPaddleHalfX(v);
+                if (dlgPaddleLenValue != null) {
+                    dlgPaddleLenValue.setText(paddleLenText(v));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+            }
+        });
+        modelCard.addView(dlgPaddleLenBar, Md3.cardLp(ctx, 2));
+        return modelCard;
+    }
+
     private LinearLayout buildControlsCard() {
         LinearLayout controlsCard = Md3.card(ctx);
         LinearLayout sensHead = new LinearLayout(ctx);
@@ -1212,89 +1362,16 @@ public final class SettingsUi {
         controlsCard.addView(scaleRow, Md3.cardLp(ctx, 0));
         dlgSensHint = Md3.label(ctx, "", 11.5f, Md3.ON_SURFACE_VARIANT, false);
         controlsCard.addView(dlgSensHint, Md3.cardLp(ctx, 6));
-
-        dlgPaddleColorLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        controlsCard.addView(dlgPaddleColorLabel, Md3.cardLp(ctx, 10));
-        controlsCard.addView(buildPaddleColorGrid(), Md3.cardLp(ctx, 2));
-
-        dlgBallAppearLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
-        controlsCard.addView(dlgBallAppearLabel, Md3.cardLp(ctx, 16));
-
-        dlgBallShapeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
-        controlsCard.addView(dlgBallShapeLabel, Md3.cardLp(ctx, 8));
-        controlsCard.addView(buildBallShapeGrid(), Md3.cardLp(ctx, 4));
-
-        dlgBallColorLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
-        controlsCard.addView(dlgBallColorLabel, Md3.cardLp(ctx, 10));
-        controlsCard.addView(buildBallColorGrid(), Md3.cardLp(ctx, 2));
-
-        LinearLayout ballSizeHead = new LinearLayout(ctx);
-        ballSizeHead.setOrientation(LinearLayout.HORIZONTAL);
-        ballSizeHead.setGravity(Gravity.CENTER_VERTICAL);
-        dlgBallSizeLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
-        ballSizeHead.addView(dlgBallSizeLabel, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        dlgBallSizeValue = Md3.label(ctx, String.format(Locale.US, "%.2f", host.ballRadius()),
-                13.5f, Md3.PRIMARY, true);
-        dlgBallSizeValue.setGravity(Gravity.END);
-        ballSizeHead.addView(dlgBallSizeValue);
-        controlsCard.addView(ballSizeHead, Md3.cardLp(ctx, 12));
-
-        dlgBallSizeBar = Md3.slider(ctx, BALL_SIZE_STEPS, ballSizeProgress(host.ballRadius()));
-        dlgBallSizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                float v = GameCore.clampBallRadius(GameCore.BALL_RADIUS_MIN + progress * BALL_SIZE_STEP);
-                host.applyBallRadius(v);
-                if (dlgBallSizeValue != null) {
-                    dlgBallSizeValue.setText(String.format(Locale.US, "%.2f", v));
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        controlsCard.addView(dlgBallSizeBar, Md3.cardLp(ctx, 2));
-
-        LinearLayout paddleLenHead = new LinearLayout(ctx);
-        paddleLenHead.setOrientation(LinearLayout.HORIZONTAL);
-        paddleLenHead.setGravity(Gravity.CENTER_VERTICAL);
-        dlgPaddleLenLabel = Md3.label(ctx, "", 13f, Md3.ON_SURFACE_VARIANT, false);
-        paddleLenHead.addView(dlgPaddleLenLabel, new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        dlgPaddleLenValue = Md3.label(ctx, paddleLenText(host.paddleHalfX()), 13.5f, Md3.PRIMARY, true);
-        dlgPaddleLenValue.setGravity(Gravity.END);
-        paddleLenHead.addView(dlgPaddleLenValue);
-        controlsCard.addView(paddleLenHead, Md3.cardLp(ctx, 12));
-
-        dlgPaddleLenBar = Md3.slider(ctx, PADDLE_LEN_STEPS, paddleLenProgress(host.paddleHalfX()));
-        dlgPaddleLenBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                if (!fromUser) return;
-                float v = GameCore.clampPaddleHalfX(GameCore.PADDLE_HALF_X_MIN + progress * PADDLE_LEN_STEP);
-                host.applyPaddleHalfX(v);
-                if (dlgPaddleLenValue != null) {
-                    dlgPaddleLenValue.setText(paddleLenText(v));
-                }
-            }
-
-            @Override
-            public void onStartTrackingTouch(SeekBar sb) {
-            }
-
-            @Override
-            public void onStopTrackingTouch(SeekBar sb) {
-            }
-        });
-        controlsCard.addView(dlgPaddleLenBar, Md3.cardLp(ctx, 2));
         return controlsCard;
+    }
+
+    private static String specText(float value) {
+        return Math.round(GameCore.clampSpecular(value) * 100f) + "%";
+    }
+
+    private static int specProgress(float value) {
+        int p = Math.round(GameCore.clampSpecular(value) / SPEC_STEP);
+        return Math.max(0, Math.min(SPEC_STEPS, p));
     }
 
     private String ballShapeName(int i) {
@@ -1845,6 +1922,17 @@ public final class SettingsUi {
                 dlgFpsLimitPills[i].setText(fpsLimitLabel(i));
                 Md3.styleChip(dlgFpsLimitPills[i], host.fpsLimit() == FPS_LIMITS[i], 10.5f);
             }
+        }
+        if (dlgSpecLabel != null) dlgSpecLabel.setText(t("反光强度", "Specular intensity"));
+        if (dlgSpecValue != null) dlgSpecValue.setText(specText(host.specular()));
+        if (dlgSpecBar != null) {
+            int p = specProgress(host.specular());
+            if (dlgSpecBar.getProgress() != p) dlgSpecBar.setProgress(p);
+        }
+        if (dlgUiInterpLabel != null) dlgUiInterpLabel.setText(t("界面插帧", "UI interpolation"));
+        if (dlgUiInterpSwitch != null) {
+            dlgUiInterpSwitch.setCheckedSilently(host.uiInterp());
+            dlgUiInterpSwitch.setContentDescription(t("界面插帧", "UI interpolation"));
         }
         if (dlgFrameInterpLabel != null) dlgFrameInterpLabel.setText(t("插帧", "Frame interpolation"));
         if (dlgFrameInterpSwitch != null) {

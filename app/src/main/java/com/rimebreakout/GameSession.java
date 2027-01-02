@@ -62,6 +62,7 @@ public final class GameSession {
     private final long sessionPtr;
     public volatile boolean lighting = true;
     public volatile float glow = GameCore.GLOW_DEFAULT;
+    public volatile float specular = GameCore.SPEC_DEFAULT;
     public volatile float paddleHalfX = GameCore.PADDLE_HALF_X;
     public volatile boolean paddleTrail = true;
     public volatile int paddleColor = GameCore.PADDLE_COLORS[0];
@@ -97,6 +98,7 @@ public final class GameSession {
     // 渲染线程已应用到 native 的状态
     private boolean appliedLighting = true;
     private float appliedGlow = GameCore.GLOW_DEFAULT;
+    private float appliedSpecular = GameCore.SPEC_DEFAULT;
     private float appliedPaddleHalfX = GameCore.PADDLE_HALF_X;
     private boolean appliedPaddleTrail = true;
     private boolean appliedPaused = false;
@@ -130,6 +132,7 @@ public final class GameSession {
         this.core = new GameCore(nativeSessionCore(sessionPtr), false);
         nativeSessionSetLighting(sessionPtr, lighting);
         nativeSessionSetGlow(sessionPtr, glow);
+        nativeSessionSetSpecular(sessionPtr, specular);
         nativeSessionSetPaddleHalfX(sessionPtr, paddleHalfX);
         nativeSessionSetPaddleTrail(sessionPtr, paddleTrail);
     }
@@ -178,6 +181,10 @@ public final class GameSession {
 
     public void setGlow(float value) {
         glow = GameCore.clampGlow(value);
+    }
+
+    public void setSpecular(float value) {
+        specular = GameCore.clampSpecular(value);
     }
 
     public void setPaddleHalfX(float halfX) {
@@ -262,6 +269,11 @@ public final class GameSession {
         if (Float.compare(gl, appliedGlow) != 0) {
             appliedGlow = gl;
             nativeSessionSetGlow(sessionPtr, gl);
+        }
+        float sp = specular;
+        if (Float.compare(sp, appliedSpecular) != 0) {
+            appliedSpecular = sp;
+            nativeSessionSetSpecular(sessionPtr, sp);
         }
         float ph = paddleHalfX;
         if (Float.compare(ph, appliedPaddleHalfX) != 0) {
@@ -511,6 +523,7 @@ public final class GameSession {
     private static native void nativeSessionSetPaddleTrail(long ptr, boolean v);
     private static native void nativeSessionSetLighting(long ptr, boolean v);
     private static native void nativeSessionSetGlow(long ptr, float v);
+    private static native void nativeSessionSetSpecular(long ptr, float v);
     private static native void nativeSessionSetPaddleHalfX(long ptr, float v);
     private static native void nativeSessionSetLanguage(long ptr, int v);
     private static native void nativeSessionSetSensitivity(long ptr, float v);

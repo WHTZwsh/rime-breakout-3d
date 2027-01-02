@@ -55,6 +55,14 @@ public final class GameCore {
         if (Float.isNaN(v)) return GLOW_DEFAULT;
         return v < GLOW_MIN ? GLOW_MIN : (v > GLOW_MAX ? GLOW_MAX : v);
     }
+    public static final float SPEC_MIN = 0.0f;
+    public static final float SPEC_MAX = 2.0f;
+    public static final float SPEC_DEFAULT = 1.0f;
+
+    public static float clampSpecular(float v) {
+        if (Float.isNaN(v)) return SPEC_DEFAULT;
+        return v < SPEC_MIN ? SPEC_MIN : (v > SPEC_MAX ? SPEC_MAX : v);
+    }
     public static final int AA_SAMPLES_MIN = 2;
     public static final int AA_SAMPLES_MAX = 8;
     public static final int AA_SAMPLES_DEFAULT = 4;

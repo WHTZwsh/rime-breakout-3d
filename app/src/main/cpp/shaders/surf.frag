@@ -24,7 +24,7 @@ void main() {
     vec3 l = normalize(vec3(-0.35, 0.9, 0.35));
     float diff = max(dot(n, l), 0.0);
     vec3 h = normalize(l + v);
-    float spec = pow(max(dot(n, h), 0.0), 48.0) * pc.pParams.x;
+    float spec = pow(max(dot(n, h), 0.0), 48.0) * pc.pParams.x * cam.lInfo.z;
     float rim = pow(1.0 - max(dot(n, v), 0.0), 2.5) * pc.pParams.y;
     vec3 col = base * (0.34 + 0.70 * diff) + vec3(spec) + base * rim + base * pc.pColor.a;
     float glow = cam.lInfo.x;
@@ -40,7 +40,7 @@ void main() {
         if (att <= 0.0) continue;
         vec3 ld = d / max(dist, 0.0001);
         float nl = max(dot(n, ld), 0.0);
-        float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * pc.pParams.x;
+        float sp = pow(max(dot(n, normalize(ld + v)), 0.0), 24.0) * pc.pParams.x * cam.lInfo.z;
         col += cam.lCol[i].rgb * att * (1.2 * nl * base + sp * 0.9);
     }
     float fog = smoothstep(30.0, 62.0, length(vWorld - cam.eye.xyz));

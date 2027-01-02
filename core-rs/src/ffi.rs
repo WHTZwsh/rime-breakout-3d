@@ -324,6 +324,11 @@ pub unsafe extern "C" fn rg_session_set_glow(p: *mut Session, v: f32) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_session_set_specular(p: *mut Session, v: f32) {
+    if !p.is_null() { (*p).set_specular(v); }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_session_set_paddle_half_x(p: *mut Session, v: f32) {
     if !p.is_null() { (*p).set_paddle_half_x(v); }
 }

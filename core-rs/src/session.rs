@@ -29,6 +29,7 @@ pub const TAIL_BALL_R: usize = 10;
 pub const TAIL_BALL_G: usize = 11;
 pub const TAIL_BALL_B: usize = 15;
 pub const TAIL_PADDLE_HALF_X: usize = 16;
+pub const TAIL_SPECULAR: usize = 17;
 pub const SCENE_PADDLE_R: usize = 10;
 pub const SCENE_PADDLE_G: usize = 11;
 pub const SCENE_PADDLE_B: usize = 12;
@@ -55,6 +56,7 @@ pub struct Session {
     pub particles: Vec<Particle>,
     pub lighting: bool,
     pub glow: f32,
+    pub specular: f32,
     pub paddle_trail: bool,
     pub paddle_color: [f32; 3],
     pub ball_shape: i32,
@@ -100,6 +102,7 @@ impl Session {
             particles: Vec::with_capacity(256),
             lighting: true,
             glow: GLOW_DEFAULT,
+            specular: SPEC_DEFAULT,
             paddle_trail: true,
             paddle_color: PADDLE_COLOR_DEFAULT,
             ball_shape: 0,
@@ -164,6 +167,11 @@ impl Session {
     pub fn set_glow(&mut self, v: f32) {
         if !v.is_finite() { return; }
         self.glow = clampf(v, GLOW_MIN, GLOW_MAX);
+    }
+
+    pub fn set_specular(&mut self, v: f32) {
+        if !v.is_finite() { return; }
+        self.specular = clampf(v, SPEC_MIN, SPEC_MAX);
     }
 
     pub fn set_paddle_half_x(&mut self, half_x: f32) {
@@ -568,6 +576,7 @@ impl Session {
         out[TAIL_POS + TAIL_BALL_G] = self.ball_color[1];
         out[TAIL_POS + TAIL_BALL_B] = self.ball_color[2];
         out[TAIL_POS + TAIL_PADDLE_HALF_X] = self.core.paddle_half_x;
+        out[TAIL_POS + TAIL_SPECULAR] = self.specular;
     }
 
     pub fn append_trail(&mut self, out: &mut [f32]) {

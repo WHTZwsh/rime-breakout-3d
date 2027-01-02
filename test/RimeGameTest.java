@@ -570,6 +570,42 @@ public final class RimeGameTest {
         System.out.printf("paddle length + glow OK: width tail=%.2f limit=%.2f glow=%.2f sceneFloats=%d%n", 1.55f * 2f, limit, 1.6f, GameSession.SCENE_FLOATS);
     }
 
+    private static void testSpecular() {
+        if (GameCore.clampSpecular(Float.NaN) != GameCore.SPEC_DEFAULT) throw new AssertionError("spec clamp nan");
+        if (GameCore.clampSpecular(-1f) != GameCore.SPEC_MIN) throw new AssertionError("spec clamp low");
+        if (GameCore.clampSpecular(5f) != GameCore.SPEC_MAX) throw new AssertionError("spec clamp high");
+        if (GameCore.clampSpecular(0.7f) != 0.7f) throw new AssertionError("spec clamp mid");
+        GameSession s = new GameSession(new GameSession.HudSink() {
+            @Override
+            public void postHud(String hud, String status) {
+            }
+        });
+        int tail = com.rimebreakout.mod.Scene.TAIL_POS;
+        float[] scene = new float[GameSession.SCENE_FLOATS];
+        s.packScene(scene);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR] - 1f) > 1e-5f) {
+            throw new AssertionError("default spec " + scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR]);
+        }
+        s.setSpecular(1.7f);
+        s.tick(1f / 60f);
+        s.packScene(scene);
+        if (Math.abs(scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR] - 1.7f) > 1e-5f) {
+            throw new AssertionError("spec not packed: " + scene[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR]);
+        }
+        com.rimebreakout.mod.Scene modScene = new com.rimebreakout.mod.Scene();
+        modScene.packBase(s);
+        if (Math.abs(modScene.data[tail + com.rimebreakout.mod.Scene.TAIL_SPECULAR] - 1.7f) > 1e-5f) {
+            throw new AssertionError("mod scene drop specular");
+        }
+        s.setSpecular(9f);
+        if (Math.abs(s.specular - GameCore.SPEC_MAX) > 1e-5f) throw new AssertionError("spec clamp high session " + s.specular);
+        s.setSpecular(-1f);
+        if (s.specular != GameCore.SPEC_MIN) throw new AssertionError("spec clamp low session " + s.specular);
+        s.setSpecular(GameCore.SPEC_DEFAULT);
+        s.dispose();
+        System.out.println("specular OK: range " + GameCore.SPEC_MIN + ".." + GameCore.SPEC_MAX + " default=" + GameCore.SPEC_DEFAULT);
+    }
+
     private static void testAntialias() {
         if (GameCore.AA_SAMPLES_DEFAULT != 4) throw new AssertionError("aa default " + GameCore.AA_SAMPLES_DEFAULT);
         if (GameCore.clampAaSamples(0) != 2 || GameCore.clampAaSamples(3) != 2) throw new AssertionError("aa clamp low");
@@ -1006,6 +1042,7 @@ public final class RimeGameTest {
         testSession();
         testSessionExtras();
         testPaddleLengthAndGlow();
+        testSpecular();
         testAntialias();
         testMods();
         testScorePopups();
