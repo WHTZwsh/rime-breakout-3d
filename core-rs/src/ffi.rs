@@ -354,6 +354,11 @@ pub unsafe extern "C" fn rg_session_set_aim_guide(p: *mut Session, v: i32) {
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn rg_session_set_frame_interp(p: *mut Session, v: i32) {
+    if !p.is_null() { (*p).set_frame_interp(v != 0); }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn rg_session_append_overlays(p: *mut Session, out: *mut f32, len: i32) {
     if p.is_null() || out.is_null() || len < FLOATS as i32 { return; }
     let slice = std::slice::from_raw_parts_mut(out, len as usize);

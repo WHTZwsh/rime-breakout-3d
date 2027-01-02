@@ -62,6 +62,7 @@ pub struct Session {
     pub aim_guide: bool,
     pub touch_target: f32,
     pub launch_queued: bool,
+    pub frame_interp: bool,
 
     particle_pool: Vec<Particle>,
     prev_bricks: Vec<(u32, [f32; 7])>,
@@ -76,12 +77,24 @@ pub struct Session {
     last_status: String,
     last_side: String,
     pub hud_dirty: bool,
+    interp_acc: f32,
+    interp_alpha: f32,
+    interp_prev_ball: [f32; 3],
+    interp_curr_ball: [f32; 3],
+    interp_prev_rot: [f32; 4],
+    interp_curr_rot: [f32; 4],
+    interp_prev_paddle: f32,
+    interp_curr_paddle: f32,
 }
 
 impl Session {
     pub fn new() -> Self {
+        let core = GameCore::new();
+        let bp = core.ball_pos;
+        let br = core.ball_rot;
+        let px = core.paddle_x;
         Self {
-            core: GameCore::new(),
+            core,
             particles: Vec::with_capacity(256),
             lighting: true,
             paddle_trail: true,
@@ -93,6 +106,7 @@ impl Session {
             aim_guide: true,
             touch_target: 0.0,
             launch_queued: false,
+            frame_interp: false,
             particle_pool: Vec::with_capacity(256),
             prev_bricks: Vec::with_capacity(MAX_BRICKS),
             cur_bricks: Vec::with_capacity(MAX_BRICKS),
@@ -106,6 +120,14 @@ impl Session {
             last_status: String::new(),
             last_side: String::new(),
             hud_dirty: false,
+            interp_acc: 0.0,
+            interp_alpha: 1.0,
+            interp_prev_ball: bp,
+            interp_curr_ball: bp,
+            interp_prev_rot: br,
+            interp_curr_rot: br,
+            interp_prev_paddle: px,
+            interp_curr_paddle: px,
         }
     }
 
@@ -173,6 +195,19 @@ impl Session {
 
     pub fn set_aim_guide(&mut self, enabled: bool) {
         self.aim_guide = enabled;
+    }
+
+    pub fn set_frame_interp(&mut self, enabled: bool) {
+        if self.frame_interp == enabled { return; }
+        self.frame_interp = enabled;
+        self.interp_acc = 0.0;
+        self.interp_alpha = 1.0;
+        self.interp_prev_ball = self.core.ball_pos;
+        self.interp_curr_ball = self.core.ball_pos;
+        self.interp_prev_rot = self.core.ball_rot;
+        self.interp_curr_rot = self.core.ball_rot;
+        self.interp_prev_paddle = self.core.paddle_x;
+        self.interp_curr_paddle = self.core.paddle_x;
     }
 
     pub fn debug_lines(&self, out: &mut [f32]) -> usize {
@@ -293,22 +328,85 @@ impl Session {
 
     pub fn tick(&mut self, dt: f32, hooks: &mut dyn HookBridge) {
         if !self.paused {
-            let target = self.touch_target;
-            let action = self.launch_queued;
-            self.launch_queued = false;
-            self.core.update(dt, target, action, hooks);
-            if self.paddle_trail {
-                self.sync_trail_level();
-                let (t, px) = (self.core.time, self.core.paddle_x);
-                self.push_trail_sample(t, px);
+            if self.frame_interp {
+                self.tick_interpolated(dt, hooks);
             } else {
-                self.clear_trail_history();
+                let target = self.touch_target;
+                let action = self.launch_queued;
+                self.launch_queued = false;
+                self.core.update(dt, target, action, hooks);
+                if self.paddle_trail {
+                    self.sync_trail_level();
+                    let (t, px) = (self.core.time, self.core.paddle_x);
+                    self.push_trail_sample(t, px);
+                } else {
+                    self.clear_trail_history();
+                }
+                self.update_effects(dt);
             }
-            self.update_effects(dt);
         } else {
             self.launch_queued = false;
         }
         self.update_hud(hooks);
+    }
+
+    fn tick_interpolated(&mut self, dt: f32, hooks: &mut dyn HookBridge) {
+        const STEP: f32 = 1.0 / 60.0;
+        let d = if !(dt > 0.0) { STEP } else if dt > 0.05 { 0.05 } else { dt };
+        self.interp_acc += d;
+        let mut steps = 0;
+        while self.interp_acc >= STEP && steps < 4 {
+            self.interp_prev_ball = self.core.ball_pos;
+            self.interp_prev_rot = self.core.ball_rot;
+            self.interp_prev_paddle = self.core.paddle_x;
+            let action = self.launch_queued;
+            self.launch_queued = false;
+            self.core.update(STEP, self.touch_target, action, hooks);
+            self.interp_curr_ball = self.core.ball_pos;
+            self.interp_curr_rot = self.core.ball_rot;
+            self.interp_curr_paddle = self.core.paddle_x;
+            let jump = {
+                let dx = self.interp_curr_ball[0] - self.interp_prev_ball[0];
+                let dy = self.interp_curr_ball[1] - self.interp_prev_ball[1];
+                let dz = self.interp_curr_ball[2] - self.interp_prev_ball[2];
+                dx * dx + dy * dy + dz * dz > 4.0
+            };
+            if jump {
+                self.interp_prev_ball = self.interp_curr_ball;
+                self.interp_prev_rot = self.interp_curr_rot;
+                self.interp_prev_paddle = self.interp_curr_paddle;
+            }
+            self.interp_acc -= STEP;
+            steps += 1;
+        }
+        if self.interp_acc > STEP { self.interp_acc = STEP; }
+        self.interp_alpha = (self.interp_acc / STEP).clamp(0.0, 1.0);
+        if self.paddle_trail {
+            self.sync_trail_level();
+            let (t, px) = (self.core.time, self.core.paddle_x);
+            if steps > 0 || self.trail_size == 0 {
+                self.push_trail_sample(t, px);
+            }
+        } else {
+            self.clear_trail_history();
+        }
+        self.update_effects(d);
+    }
+
+    fn interp_state(&self) -> ([f32; 3], [f32; 4], f32) {
+        let c = &self.core;
+        if !self.frame_interp {
+            return (c.ball_pos, c.ball_rot, c.paddle_x);
+        }
+        let a = self.interp_alpha;
+        let bp = [
+            self.interp_prev_ball[0] + (self.interp_curr_ball[0] - self.interp_prev_ball[0]) * a,
+            self.interp_prev_ball[1] + (self.interp_curr_ball[1] - self.interp_prev_ball[1]) * a,
+            self.interp_prev_ball[2] + (self.interp_curr_ball[2] - self.interp_prev_ball[2]) * a,
+        ];
+        let br = slerp_quat(self.interp_prev_rot, self.interp_curr_rot, a);
+        let px = self.interp_prev_paddle + (self.interp_curr_paddle - self.interp_prev_paddle) * a;
+        (bp, br, px)
     }
 
     fn spawn_burst(&mut self, x: f32, y: f32, z: f32, r: f32, g: f32, b: f32, count: i32) {
@@ -409,14 +507,15 @@ impl Session {
 
     pub fn pack_scene(&self, out: &mut [f32]) {
         let c = &self.core;
-        out[0] = c.ball_pos[0];
-        out[1] = c.ball_pos[1];
-        out[2] = c.ball_pos[2];
-        out[3] = c.ball_rot[0];
-        out[4] = c.ball_rot[1];
-        out[5] = c.ball_rot[2];
-        out[6] = c.ball_rot[3];
-        out[7] = c.paddle_x;
+        let (ball, rot, px) = self.interp_state();
+        out[0] = ball[0];
+        out[1] = ball[1];
+        out[2] = ball[2];
+        out[3] = rot[0];
+        out[4] = rot[1];
+        out[5] = rot[2];
+        out[6] = rot[3];
+        out[7] = px;
         out[SCENE_PADDLE_R] = self.paddle_color[0];
         out[SCENE_PADDLE_G] = self.paddle_color[1];
         out[SCENE_PADDLE_B] = self.paddle_color[2];
@@ -535,4 +634,39 @@ impl Session {
         }
         out[SURFACES_COUNT] = surf_count as f32;
     }
+}
+
+
+fn slerp_quat(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
+    let mut dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    let mut bq = b;
+    if dot < 0.0 {
+        dot = -dot;
+        bq = [-b[0], -b[1], -b[2], -b[3]];
+    }
+    if dot > 0.9995 {
+        let mut r = [
+            a[0] + (bq[0] - a[0]) * t,
+            a[1] + (bq[1] - a[1]) * t,
+            a[2] + (bq[2] - a[2]) * t,
+            a[3] + (bq[3] - a[3]) * t,
+        ];
+        let l = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]).sqrt();
+        if l > 1e-9 {
+            r[0] /= l; r[1] /= l; r[2] /= l; r[3] /= l;
+        } else {
+            r = [1.0, 0.0, 0.0, 0.0];
+        }
+        return r;
+    }
+    let theta = dot.clamp(-1.0, 1.0).acos();
+    let sin_t = theta.sin();
+    let wa = ((1.0 - t) * theta).sin() / sin_t;
+    let wb = (t * theta).sin() / sin_t;
+    [
+        a[0] * wa + bq[0] * wb,
+        a[1] * wa + bq[1] * wb,
+        a[2] * wa + bq[2] * wb,
+        a[3] * wa + bq[3] * wb,
+    ]
 }

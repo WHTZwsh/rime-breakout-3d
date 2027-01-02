@@ -11,16 +11,18 @@ fn step_dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 #[test]
-fn ball_height_is_locked_and_spin_is_disabled() {
+fn ball_height_is_locked_and_rolls_physically() {
     for &dt in &[1.0f32 / 60.0, 1.0f32 / 120.0] {
         for shape in 0..BALL_SHAPES {
             let mut c = GameCore::new();
             c.set_ball_shape(shape);
             c.load_level(2, &mut NullHooks);
-            c.update(dt, 0.0, true, &mut NullHooks);
             let hold_y = c.ball_half_y;
+            let start_rot = c.ball_rot;
+            c.update(dt, 0.0, true, &mut NullHooks);
             assert!((c.ball_pos[1] - hold_y).abs() < 1e-4, "shape {} hold y", shape);
             let mut prev = c.ball_pos;
+            let mut moved_rotation = false;
             for f in 0..900 {
                 let t = c.ball_pos[0].clamp(-2.8, 2.8);
                 let action = c.state == STATE_READY;
@@ -28,19 +30,53 @@ fn ball_height_is_locked_and_spin_is_disabled() {
                 if c.state == STATE_PLAYING {
                     assert!((c.ball_pos[1] - hold_y).abs() < 1e-4,
                         "shape {} dt {:.4} f{} height drifted: {} vs {}", shape, dt, f, c.ball_pos[1], hold_y);
-                    assert_eq!(c.ball_rot, [1.0, 0.0, 0.0, 0.0], "shape {} f{} ball spin", shape, f);
+                    let q = c.ball_rot;
+                    let qlen = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]).sqrt();
+                    assert!((qlen - 1.0).abs() < 1e-4, "shape {} f{} quaternion not unit: {}", shape, f, qlen);
+                    if (q[0] - start_rot[0]).abs() > 0.02 || q[1].abs() > 0.02 || q[2].abs() > 0.02 || q[3].abs() > 0.02 {
+                        moved_rotation = true;
+                    }
                     if let Some(i) = c.world.body_index(c.ball_id()) {
                         let b = &c.world.bodies[i];
-                        assert!(b.ang_vel.x.abs() < 1e-6 && b.ang_vel.y.abs() < 1e-6 && b.ang_vel.z.abs() < 1e-6,
-                            "shape {} f{} angular velocity {:?}", shape, f, b.ang_vel);
                         assert!(b.vel.y.abs() < 1e-6, "shape {} f{} vertical velocity {}", shape, f, b.vel.y);
                     }
                     assert!(step_dist(prev, c.ball_pos) < 0.45, "shape {} dt {:.4} f{} teleported", shape, dt, f);
                 }
                 prev = c.ball_pos;
             }
+            assert!(moved_rotation, "shape {} should rotate physically while rolling", shape);
         }
     }
+}
+
+#[test]
+fn ball_roll_rate_matches_translation() {
+    let mut c = GameCore::new();
+    c.load_level(3, &mut NullHooks);
+    c.update(1.0 / 60.0, 0.0, true, &mut NullHooks);
+    let mut prev_rot = c.ball_rot;
+    let mut prev_pos = c.ball_pos;
+    let r = c.ball_radius;
+    let mut checked = 0;
+    for _ in 0..8 {
+        c.update(1.0 / 60.0, 0.0, false, &mut NullHooks);
+        if c.state != STATE_PLAYING { break; }
+        let dot = (prev_rot[0] * c.ball_rot[0] + prev_rot[1] * c.ball_rot[1]
+            + prev_rot[2] * c.ball_rot[2] + prev_rot[3] * c.ball_rot[3]).abs().min(1.0);
+        let angle = 2.0 * dot.acos();
+        let dx = c.ball_pos[0] - prev_pos[0];
+        let dz = c.ball_pos[2] - prev_pos[2];
+        let moved = (dx * dx + dz * dz).sqrt();
+        if moved > 0.05 {
+            let expected = moved / r;
+            let err = (angle - expected).abs() / expected;
+            assert!(err < 0.15, "roll angle {} vs distance/r {} (err {})", angle, expected, err);
+            checked += 1;
+        }
+        prev_rot = c.ball_rot;
+        prev_pos = c.ball_pos;
+    }
+    assert!(checked >= 4, "should verify several straight rolling frames");
 }
 
 #[test]

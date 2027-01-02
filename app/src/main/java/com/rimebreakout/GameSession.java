@@ -77,6 +77,7 @@ public final class GameSession {
     public volatile boolean ballCcd = false;
     public volatile boolean debugDraw = false;
     public volatile boolean aimGuide = true;
+    public volatile boolean frameInterp = false;
     private final float[] debugLineBuf = new float[8192];
     public volatile com.rimebreakout.mod.ModRuntime mods;
     public volatile int modGeneration = 0;
@@ -98,6 +99,7 @@ public final class GameSession {
     private boolean appliedBallCcd = false;
     private boolean appliedDebugDraw = false;
     private boolean appliedAimGuide = true;
+    private boolean appliedFrameInterp = false;
     private int appliedLanguage = 1;
     private float appliedSensitivity = GameCore.SENS_DEFAULT;
     private int appliedPaddleColor = -1;
@@ -206,6 +208,10 @@ public final class GameSession {
         aimGuide = value;
     }
 
+    public void setFrameInterp(boolean value) {
+        frameInterp = value;
+    }
+
     /** 引擎 1.0 调试线框（每 6 个 float 一条线段）；仅 debugDraw 开启时向 native 拉取，返回写入的 float 数。 */
     public int debugLines(float[] out) {
         if (destroyed || sessionPtr == 0L || !debugDraw) return 0;
@@ -262,6 +268,11 @@ public final class GameSession {
         if (ag != appliedAimGuide) {
             appliedAimGuide = ag;
             nativeSessionSetAimGuide(sessionPtr, ag);
+        }
+        boolean fi = frameInterp;
+        if (fi != appliedFrameInterp) {
+            appliedFrameInterp = fi;
+            nativeSessionSetFrameInterp(sessionPtr, fi);
         }
         int lang = language;
         if (lang != appliedLanguage) {
@@ -345,7 +356,7 @@ public final class GameSession {
         long due = lastRenderNano + interval;
         long tolerance = frameSlotToleranceNanos(fpsLimit);
         if (now + tolerance < due) return -1L;
-        return now - due > interval ? now : due;
+        return now > due + tolerance ? now : due;
     }
 
     /** 渲染线程按帧率上限放行一帧；返回 false 时跳过绘制与物理推进。 */
@@ -482,6 +493,7 @@ public final class GameSession {
     private static native void nativeSessionSetMeshFloor(long ptr, boolean v);
     private static native void nativeSessionSetDebugDraw(long ptr, boolean v);
     private static native void nativeSessionSetAimGuide(long ptr, boolean v);
+    private static native void nativeSessionSetFrameInterp(long ptr, boolean v);
     private static native void nativeSessionAppendOverlays(long ptr, float[] out);
     private static native int nativeSessionDebugLines(long ptr, float[] out);
 

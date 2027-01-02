@@ -699,7 +699,7 @@ impl GameCore {
             b.set_velocity(Vec3::new(vx, 0.0, 0.0));
         }
         self.world.step(dt);
-        self.lock_ball_pose();
+        self.lock_ball_pose(dt);
         if let Some(idx) = self.world.body_index(self.paddle_id) {
             self.paddle_x = self.world.bodies[idx].pos.x;
         }
@@ -714,8 +714,10 @@ impl GameCore {
         }
     }
 
-    fn lock_ball_pose(&mut self) {
+    fn lock_ball_pose(&mut self, dt: f32) {
         let by = self.ball_half_y;
+        let r = self.ball_radius.max(1e-3);
+        let mut spin = None;
         if let Some(idx) = self.world.body_index(self.ball_id) {
             let b = &mut self.world.bodies[idx];
             b.pos.y = by;
@@ -727,7 +729,40 @@ impl GameCore {
             b.gravity_scale = 0.0;
             b.update_inertia();
             b.update_aabb();
+            if b.vel.x != 0.0 || b.vel.z != 0.0 {
+                spin = Some((b.vel.z / r, -b.vel.x / r));
+            }
         }
+        if let Some((wx, wz)) = spin {
+            self.advance_ball_spin(wx, 0.0, wz, dt);
+        }
+    }
+
+    fn advance_ball_spin(&mut self, wx: f32, wy: f32, wz: f32, dt: f32) {
+        if !(wx.is_finite() && wy.is_finite() && wz.is_finite()) || dt <= 0.0 {
+            return;
+        }
+        if wx * wx + wy * wy + wz * wz < 1e-8 {
+            return;
+        }
+        let q = self.ball_rot;
+        let (qw, qx, qy, qz) = (q[0], q[1], q[2], q[3]);
+        let h = 0.5 * dt;
+        let nw = -wx * qx - wy * qy - wz * qz;
+        let nx = wx * qw + wy * qz - wz * qy;
+        let ny = wy * qw + wz * qx - wx * qz;
+        let nz = wz * qw + wx * qy - wy * qx;
+        let mut rw = qw + nw * h;
+        let mut rx = qx + nx * h;
+        let mut ry = qy + ny * h;
+        let mut rz = qz + nz * h;
+        let len = (rw * rw + rx * rx + ry * ry + rz * rz).sqrt();
+        if len > 1e-9 && len.is_finite() {
+            rw /= len; rx /= len; ry /= len; rz /= len;
+        } else {
+            rw = 1.0; rx = 0.0; ry = 0.0; rz = 0.0;
+        }
+        self.ball_rot = [rw, rx, ry, rz];
     }
 
     fn hold_ball(&mut self) {
@@ -745,7 +780,6 @@ impl GameCore {
         if let Some(idx) = self.world.body_index(self.ball_id) {
             let b = &self.world.bodies[idx];
             self.ball_pos = [b.pos.x, b.pos.y, b.pos.z];
-            self.ball_rot = [b.rot.w, b.rot.x, b.rot.y, b.rot.z];
         }
     }
 

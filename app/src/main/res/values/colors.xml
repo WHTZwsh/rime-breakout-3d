@@ -5,4 +5,6 @@
     <color name="rime_on_surface">#FFE6E0E9</color>
     <color name="rime_on_surface_variant">#FFCAC4D0</color>
     <color name="rime_ripple">#33D0BCFF</color>
+    <color name="ic_launcher_bg_light">#FFF2F5F8</color>
+    <color name="ic_launcher_bg_dark">#FF1B1F27</color>
 </resources>

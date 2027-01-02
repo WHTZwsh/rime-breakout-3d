@@ -70,7 +70,10 @@ struct CameraUBO {
 struct Ctx {
     int width = 0;
     int height = 0;
+    int reqWidth = 0;
+    int reqHeight = 0;
     int needRecreate = 0;
+    std::vector<float> linesBuf;
 #ifndef VK_OFFSCREEN_TEST
     ANativeWindow* window = nullptr;
     VkSurfaceKHR surface = VK_NULL_HANDLE;
@@ -1612,27 +1615,26 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(c->phys, c->surface, &caps) != VK_SUCCESS) return 0;
     VkExtent2D ext;
     VkSurfaceTransformFlagBitsKHR preTransform;
+    bool hasCurrentExtent = caps.currentExtent.width != 0xFFFFFFFFu && caps.currentExtent.width > 0 && caps.currentExtent.height > 0;
     if ((caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) != 0) {
         preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
-        ext.width = (uint32_t) wantW;
-        ext.height = (uint32_t) wantH;
-        if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
-        if (ext.width > caps.maxImageExtent.width) ext.width = caps.maxImageExtent.width;
-        if (ext.height < caps.minImageExtent.height) ext.height = caps.minImageExtent.height;
-        if (ext.height > caps.maxImageExtent.height) ext.height = caps.maxImageExtent.height;
-    } else {
-        preTransform = caps.currentTransform;
-        if (caps.currentExtent.width != 0xFFFFFFFFu) {
-            ext = caps.currentExtent;
-        } else {
+        if (hasCurrentExtent) ext = caps.currentExtent;
+        else {
             ext.width = (uint32_t) wantW;
             ext.height = (uint32_t) wantH;
-            if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
-            if (ext.width > caps.maxImageExtent.width) ext.width = caps.maxImageExtent.width;
-            if (ext.height < caps.minImageExtent.height) ext.height = caps.minImageExtent.height;
-            if (ext.height > caps.maxImageExtent.height) ext.height = caps.maxImageExtent.height;
+        }
+    } else {
+        preTransform = caps.currentTransform;
+        if (hasCurrentExtent) ext = caps.currentExtent;
+        else {
+            ext.width = (uint32_t) wantW;
+            ext.height = (uint32_t) wantH;
         }
     }
+    if (ext.width < caps.minImageExtent.width) ext.width = caps.minImageExtent.width;
+    if (ext.width > caps.maxImageExtent.width) ext.width = caps.maxImageExtent.width;
+    if (ext.height < caps.minImageExtent.height) ext.height = caps.minImageExtent.height;
+    if (ext.height > caps.maxImageExtent.height) ext.height = caps.maxImageExtent.height;
     if (ext.width == 0 || ext.height == 0) return 0;
     uint32_t count = caps.minImageCount + 1;
     if (caps.maxImageCount > 0 && count > caps.maxImageCount) count = caps.maxImageCount;
@@ -1649,17 +1651,7 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     ci.preTransform = preTransform;
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR) ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
-    VkPresentModeKHR pm = VK_PRESENT_MODE_FIFO_KHR;
-    uint32_t pmCount = 0;
-    if (vkGetPhysicalDeviceSurfacePresentModesKHR(c->phys, c->surface, &pmCount, nullptr) == VK_SUCCESS && pmCount > 0) {
-        std::vector<VkPresentModeKHR> modes(pmCount);
-        if (vkGetPhysicalDeviceSurfacePresentModesKHR(c->phys, c->surface, &pmCount, modes.data()) == VK_SUCCESS) {
-            for (uint32_t i = 0; i < pmCount; i++) {
-                if (modes[i] == VK_PRESENT_MODE_MAILBOX_KHR) { pm = VK_PRESENT_MODE_MAILBOX_KHR; break; }
-            }
-        }
-    }
-    ci.presentMode = pm;
+    ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
     ci.clipped = VK_TRUE;
     if (vkCreateSwapchainKHR(c->device, &ci, nullptr, &c->swapchain) != VK_SUCCESS) return 0;
     if (vkGetSwapchainImagesKHR(c->device, c->swapchain, &c->imageCount, nullptr) != VK_SUCCESS || c->imageCount == 0) return 0;
@@ -1702,6 +1694,8 @@ static int create_swapchain(Ctx* c, int wantW, int wantH) {
     }
     c->width = (int) ext.width;
     c->height = (int) ext.height;
+    c->reqWidth = wantW;
+    c->reqHeight = wantH;
     c->needRecreate = 0;
     return 1;
 }
@@ -1713,7 +1707,7 @@ static int recreate_swapchain(Ctx* c, int w, int h) {
 
 static int draw_frame_android(Ctx* c, const float* scene, int w, int h, const float* lines = nullptr, int lineCount = 0) {
     if (w <= 0 || h <= 0) return 0;
-    if (!c->swapchain || c->needRecreate || w != c->width || h != c->height) {
+    if (!c->swapchain || c->needRecreate || w != c->reqWidth || h != c->reqHeight) {
         if (!recreate_swapchain(c, w, h)) return 1;
     }
     uint32_t slot = c->frameSlot;
@@ -1761,9 +1755,9 @@ static int draw_frame_android(Ctx* c, const float* scene, int w, int h, const fl
     pi.pSwapchains = &c->swapchain;
     pi.pImageIndices = &img;
     VkResult pr = vkQueuePresentKHR(c->queue, &pi);
-    if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) {
+    if (pr == VK_ERROR_OUT_OF_DATE_KHR) {
         c->needRecreate = 1;
-    } else if (pr != VK_SUCCESS) {
+    } else if (pr != VK_SUCCESS && pr != VK_SUBOPTIMAL_KHR) {
         return 1;
     }
     c->frameSlot = (slot + 1) % MAX_FRAMES;
@@ -2002,22 +1996,21 @@ extern "C" JNIEXPORT jint JNICALL Java_com_rimebreakout_VulkanNative_render(JNIE
     if (env->GetArrayLength(scene) < SCENE_FLOATS) return 1;
     float buf[SCENE_FLOATS];
     env->GetFloatArrayRegion(scene, 0, SCENE_FLOATS, buf);
-    std::vector<float> lbuf;
+    Ctx* c = (Ctx*) (intptr_t) handle;
     const float* lptr = nullptr;
     int lcount = 0;
-    if (lines && lineCount >= 6) {
+    if (lines && lineCount >= 6 && c) {
         jint avail = env->GetArrayLength(lines);
         jint n = lineCount < avail ? lineCount : avail;
         if (n > 16384) n = 16384;
         n -= n % 6;
         if (n >= 6) {
-            lbuf.resize((size_t) n);
-            env->GetFloatArrayRegion(lines, 0, n, lbuf.data());
-            lptr = lbuf.data();
+            if ((int) c->linesBuf.size() < (int) n) c->linesBuf.resize((size_t) n);
+            env->GetFloatArrayRegion(lines, 0, n, c->linesBuf.data());
+            lptr = c->linesBuf.data();
             lcount = (int) n;
         }
     }
-    Ctx* c = (Ctx*) (intptr_t) handle;
     return draw_frame_android(c, buf, (int) w, (int) h, lptr, lcount);
 }
 

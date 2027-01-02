@@ -29,6 +29,7 @@ extern void rg_session_set_ball_ccd(void* p, int32_t v);
 extern void rg_session_set_mesh_floor(void* p, int32_t v);
 extern void rg_session_set_debug_draw(void* p, int32_t v);
 extern void rg_session_set_aim_guide(void* p, int32_t v);
+extern void rg_session_set_frame_interp(void* p, int32_t v);
 extern void rg_session_append_overlays(void* p, float* out, int32_t len);
 extern int32_t rg_session_debug_lines(void* p, float* out, int32_t cap);
 extern void* rg_session_new(void);
@@ -400,6 +401,11 @@ void rjc_jni_GameCore_nativeHitBrick(JNIEnv* env, jclass cls, jlong p, jint body
  void rjc_jni_GameSession_nativeSessionSetAimGuide(JNIEnv* env, jclass cls, jlong p, jboolean v) {
     (void)env; (void)cls;
     rg_session_set_aim_guide((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
+}
+
+ void rjc_jni_GameSession_nativeSessionSetFrameInterp(JNIEnv* env, jclass cls, jlong p, jboolean v) {
+    (void)env; (void)cls;
+    rg_session_set_frame_interp((void*)(intptr_t)p, v == JNI_TRUE ? 1 : 0);
 }
 
  void rjc_jni_GameSession_nativeSessionAppendOverlays(JNIEnv* env, jclass cls, jlong p, jfloatArray out) {

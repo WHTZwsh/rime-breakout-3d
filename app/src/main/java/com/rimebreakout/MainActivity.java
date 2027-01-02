@@ -94,6 +94,7 @@ public final class MainActivity extends Activity
     private int ballColor = GameCore.BALL_COLORS[0];
     private boolean showFps = false;
     private int fpsLimit = 60;
+    private boolean frameInterp = false;
     private int renderQuality = 2;
     private boolean parallelSolve = false;
     private boolean meshFloor = false;
@@ -292,6 +293,7 @@ public final class MainActivity extends Activity
         ballColor = prefs.getInt("ball_color", GameCore.BALL_COLORS[0]);
         showFps = prefs.getBoolean("show_fps", false);
         fpsLimit = clampFpsLimit(prefs.getInt("fps_limit", 60));
+        frameInterp = prefs.getBoolean("frame_interp", false);
         renderQuality = clampQuality(prefs.getInt("render_quality", 2));
         parallelSolve = prefs.getBoolean("parallel_solve", false);
         meshFloor = prefs.getBoolean("mesh_floor", false);
@@ -321,6 +323,7 @@ public final class MainActivity extends Activity
         session.setBallColor(ballColor);
         session.setShowFps(showFps);
         session.setFpsLimit(fpsLimit);
+        session.setFrameInterp(frameInterp);
         session.setParallelSolve(parallelSolve);
         session.setMeshFloor(meshFloor);
         session.setBallCcd(ballCcd);
@@ -412,14 +415,22 @@ public final class MainActivity extends Activity
         if (Build.VERSION.SDK_INT < 23) return;
         try {
             Display display = getWindowManager().getDefaultDisplay();
-            float want = preferredSurfaceRate();
+            float want = fpsLimit == 0 ? 120f : (float) fpsLimit;
+            if (want < 90f) return;
+            Display.Mode[] modes = display.getSupportedModes();
+            long maxArea = 0L;
+            for (Display.Mode m : modes) {
+                long area = (long) m.getPhysicalWidth() * m.getPhysicalHeight();
+                if (area > maxArea) maxArea = area;
+            }
             Display.Mode best = null;
-            for (Display.Mode m : display.getSupportedModes()) {
+            for (Display.Mode m : modes) {
+                long area = (long) m.getPhysicalWidth() * m.getPhysicalHeight();
+                if (area < maxArea) continue;
                 if (best == null) { best = m; continue; }
                 float dr = Math.abs(m.getRefreshRate() - want);
                 float br = Math.abs(best.getRefreshRate() - want);
-                if (dr < br - 0.01f || (Math.abs(dr - br) <= 0.01f
-                        && (long) m.getPhysicalWidth() * m.getPhysicalHeight() > (long) best.getPhysicalWidth() * best.getPhysicalHeight())) {
+                if (dr < br - 0.01f || (Math.abs(dr - br) <= 0.01f && m.getRefreshRate() > best.getRefreshRate())) {
                     best = m;
                 }
             }
@@ -674,6 +685,19 @@ public final class MainActivity extends Activity
         prefs.edit().putInt("fps_limit", fpsLimit).apply();
         session.setFpsLimit(fpsLimit);
         applySurfaceFrameRate();
+        refreshUi();
+    }
+
+    @Override
+    public boolean frameInterp() {
+        return frameInterp;
+    }
+
+    @Override
+    public void applyFrameInterp(boolean value) {
+        frameInterp = value;
+        prefs.edit().putBoolean("frame_interp", value).apply();
+        session.setFrameInterp(value);
         refreshUi();
     }
 

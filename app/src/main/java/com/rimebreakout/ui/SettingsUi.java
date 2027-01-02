@@ -79,6 +79,8 @@ public final class SettingsUi {
         default void applyShowFps(boolean value) { }
         default int fpsLimit() { return 60; }
         default void applyFpsLimit(int value) { }
+        default boolean frameInterp() { return false; }
+        default void applyFrameInterp(boolean value) { }
         default int renderQuality() { return 2; }
         default void applyRenderQuality(int value) { }
         default int appIcon() { return 0; }
@@ -193,6 +195,8 @@ public final class SettingsUi {
     private Md3.Switch dlgShowFpsSwitch;
     private TextView dlgFpsLimitLabel;
     private TextView[] dlgFpsLimitPills;
+    private TextView dlgFrameInterpLabel;
+    private Md3.Switch dlgFrameInterpSwitch;
     private TextView dlgQualityLabel;
     private TextView[] dlgQualityPills;
     private TextView dlgUpdateLabel;
@@ -288,6 +292,8 @@ public final class SettingsUi {
         dlgShowFpsSwitch = null;
         dlgFpsLimitLabel = null;
         dlgFpsLimitPills = null;
+        dlgFrameInterpLabel = null;
+        dlgFrameInterpSwitch = null;
         dlgQualityLabel = null;
         dlgQualityPills = null;
         dlgUpdateLabel = null;
@@ -950,6 +956,17 @@ public final class SettingsUi {
         }
         displayCard.addView(Md3.rowScrollable(ctx, dlgFpsLimitLabel, chipRow4(dlgFpsLimitPills)),
                 Md3.cardLp(ctx, 8));
+
+        dlgFrameInterpLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
+        dlgFrameInterpSwitch = new Md3.Switch(ctx, host.frameInterp());
+        dlgFrameInterpSwitch.setContentDescription(t("插帧", "Frame interpolation"));
+        dlgFrameInterpSwitch.setOnCheckedChangeListener(new Md3.Switch.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(Md3.Switch view, boolean isChecked) {
+                host.applyFrameInterp(isChecked);
+            }
+        });
+        displayCard.addView(Md3.rowToggle(ctx, dlgFrameInterpLabel, dlgFrameInterpSwitch), Md3.cardLp(ctx, 6));
 
         dlgQualityLabel = Md3.label(ctx, "", 14f, Md3.ON_SURFACE, false);
         dlgQualityPills = new TextView[QUALITY_LABELS_ZH.length];
@@ -1644,6 +1661,11 @@ public final class SettingsUi {
                 dlgFpsLimitPills[i].setText(fpsLimitLabel(i));
                 Md3.styleChip(dlgFpsLimitPills[i], host.fpsLimit() == FPS_LIMITS[i], 10.5f);
             }
+        }
+        if (dlgFrameInterpLabel != null) dlgFrameInterpLabel.setText(t("插帧", "Frame interpolation"));
+        if (dlgFrameInterpSwitch != null) {
+            dlgFrameInterpSwitch.setCheckedSilently(host.frameInterp());
+            dlgFrameInterpSwitch.setContentDescription(t("插帧", "Frame interpolation"));
         }
         if (dlgMeshFloorLabel != null) dlgMeshFloorLabel.setText(t("三角网格地面", "Triangle mesh floor"));
         if (dlgMeshFloorSwitch != null) {

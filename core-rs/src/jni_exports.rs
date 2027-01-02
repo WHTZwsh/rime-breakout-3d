@@ -44,6 +44,7 @@ extern "C" {
     fn rjc_jni_GameSession_nativeSessionSetMeshFloor(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
     fn rjc_jni_GameSession_nativeSessionSetDebugDraw(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
     fn rjc_jni_GameSession_nativeSessionSetAimGuide(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
+    fn rjc_jni_GameSession_nativeSessionSetFrameInterp(env: *mut c_void, cls: *mut c_void, p: i64, v: u8);
     fn rjc_jni_GameSession_nativeSessionAppendOverlays(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void);
     fn rjc_jni_GameSession_nativeSessionDebugLines(env: *mut c_void, cls: *mut c_void, p: i64, out: *mut c_void) -> i32;
     fn rjc_jni_GameCore_nativeHitBrick(env: *mut c_void, cls: *mut c_void, p: i64, bodyId: i32, hp: i32, maxHp: i32, mult: i32, jcore: *mut c_void);
@@ -257,6 +258,11 @@ pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetDebug
 #[no_mangle]
 pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetAimGuide(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
     rjc_jni_GameSession_nativeSessionSetAimGuide(env, cls, p, v);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn Java_com_rimebreakout_GameSession_nativeSessionSetFrameInterp(env: *mut c_void, cls: *mut c_void, p: i64, v: u8) {
+    rjc_jni_GameSession_nativeSessionSetFrameInterp(env, cls, p, v);
 }
 
 #[no_mangle]
