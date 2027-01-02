@@ -340,7 +340,7 @@ impl GameCore {
         self.world.parallel_threads = 0;
     }
 
-    /// 引擎 0.9：球体 CCD 开关（仅球体形状生效；凸包 / 复合等不参与扫掠）。
+    /// 引擎 1.1.0：球体 CCD 开关（扫掠源为球体，目标端支持全部形状族）。
     pub fn set_ball_ccd(&mut self, enabled: bool) {
         self.ball_ccd = enabled;
         if let Some(i) = self.world.body_index(self.ball_id) {
